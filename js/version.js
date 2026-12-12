@@ -1,6 +1,16 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 export const CHANGES = [
+  {
+    v: '0.3.0', date: '2026-12-12', title: 'Tanıma modeli: dokun, seçsin',
+    items: [
+      'Telefonda çalışan tanıma modeli: pencereyi, insanı, arabayı, eşyayı kenarlarıyla tanır. Bir kere iner (yaklaşık 22 MB), sonra internetsiz çalışır; fotoğrafların hiçbir yere gitmez',
+      'Gece stüdyosu: dokunduğun pencere tam şekliyle yanar; "Pencereleri bul" artık her pencerenin gerçek şeklini çıkarır',
+      'Nesne silme: silmek istediğin şeye dokunman yeterli; "Nesneleri bul" fotoğraftaki insanları, arabaları, saksıları listeler',
+      'Arka plan kaldırma: konuyu kendisi bulur (insan, ürün, ev), istersen dokunup değiştirirsin; kenarlar tam çözünürlükte yeniden hesaplanır',
+      'Ayarlar > Tanıma modeli: durum, indir ve sil düğmeleri',
+    ],
+  },
   {
     v: '0.2.0', date: '2026-12-12', title: 'Bütün araçlar geldi',
     items: [

@@ -6,6 +6,7 @@ import { ADVANCED_TOOLS, ALTERS_REALITY, runTool, unsharp, dilate } from '../cor
 import { cache as assetCache, assetCanvas, importCanvasAsset, downscale } from './assets.js';
 import { getAsset } from '../core/store.js';
 import { clamp } from '../core/util.js';
+import { aiReady, checkAI, objectMask, selectAt, personMask, detect, alphaFromMask, growMask } from '../core/ai.js';
 
 const PREVIEW = 900, FULL_CAP = 3200, ERASE_WORK = 720;
 
@@ -46,7 +47,12 @@ export async function openAdvanced(ed, layerId, startTool = null) {
   const base = getData(baseC);
   const PW = base.width, PH = base.height;
   let tool = startTool || 'denoise', opts = {}, mask = new Uint8Array(PW * PH), result = null, before = false, busy = false, picking = false, timer = 0;
-  const optsFor = t => { const o = {}; for (const [k, , v] of (ADVANCED_TOOLS.find(x => x.id === t)?.sliders || [])) o[k] = v; if (t === 'recolor') { o.from = o.from || null; o.to = '#2f5fd0'; } if (t === 'erase') o.brush = 28; return o; };
+  // tanıma modeli: silmede dokun-seç ve nesne bulma, arka plan kaldırmada konu seçimi
+  let ai = aiReady(), objs = null, subj = null, subjMask = null;
+  if (!ai) checkAI().then(st => { if (st.status === 'ready') { ai = true; opts = { ...opts, ...modelDefaults(tool) }; drawControls(); if (tool === 'cutout') soon(0); } }).catch(() => {});
+  const modelDefaults = t => t === 'erase' ? { pick: ai ? 'tap' : 'brush' } : t === 'cutout' ? { engine: ai ? 'model' : 'color' } : {};
+  const optsFor = t => { const o = {}; for (const [k, , v] of (ADVANCED_TOOLS.find(x => x.id === t)?.sliders || [])) o[k] = v; if (t === 'recolor') { o.from = o.from || null; o.to = '#2f5fd0'; } if (t === 'erase') o.brush = 28; return { ...o, ...modelDefaults(t) }; };
+  const useModelCut = () => tool === 'cutout' && opts.engine === 'model' && ai;
   opts = optsFor(tool);
 
   const pv = h('canvas', { class: 'adv-canvas', id: 'adv-canvas', width: PW, height: PH });
@@ -71,6 +77,13 @@ export async function openAdvanced(ed, layerId, startTool = null) {
     if (tool === 'erase' && !mask.some(v => v)) { result = null; paint(); return; }
     if (tool === 'recolor' && !opts.from) { result = null; paint(); return; }
     busy = true; busyTag.classList.remove('hidden');
+    if (useModelCut()) {
+      try {
+        if (!subjMask) { busyTag.textContent = 'Konu aranıyor…'; ({ subj, m: subjMask } = await findSubject(baseC, subj)); }
+        result = withAlpha(base, alphaFromMask(subjMask, PW, PH, (opts.feather ?? 40) / 100));
+      } catch (e) { toast('Konu seçilemedi: ' + (e.message || e), { kind: 'bad' }); result = null; }
+      busy = false; busyTag.classList.add('hidden'); busyTag.textContent = 'Hesaplanıyor…'; paint(); return;
+    }
     try { result = await runAsync(tool, base, { ...opts, mask: tool === 'erase' ? dilate(mask, PW, PH, 1) : null }); }
     catch (e) { toast('Önizleme yapılamadı: ' + (e.message || e), { kind: 'bad' }); result = null; }
     busy = false; busyTag.classList.add('hidden'); paint();
@@ -84,7 +97,9 @@ export async function openAdvanced(ed, layerId, startTool = null) {
   const stroke = (p) => { if (last) { const n = Math.ceil(Math.hypot(p[0] - last[0], p[1] - last[1]) / 3); for (let i = 1; i <= n; i++) dab(last[0] + (p[0] - last[0]) * i / n, last[1] + (p[1] - last[1]) * i / n); } else dab(p[0], p[1]); last = p; };
   ov.addEventListener('pointerdown', e => {
     if (tool === 'recolor' || picking) { const [x, y] = posOf(e).map(Math.floor); const p = (clamp(y, 0, PH - 1) * PW + clamp(x, 0, PW - 1)) * 4; opts.from = '#' + [base.data[p], base.data[p + 1], base.data[p + 2]].map(v => v.toString(16).padStart(2, '0')).join(''); picking = false; drawControls(); soon(0); return; }
+    if (useModelCut()) { const [x, y] = posOf(e); subj = { type: 'tap', nx: x / PW, ny: y / PH }; subjMask = null; soon(0); return; }
     if (tool !== 'erase') return;
+    if (opts.pick === 'tap' && ai) { const [x, y] = posOf(e); tapErase(x / PW, y / PH); return; }
     drawing = true; last = null; ov.setPointerCapture?.(e.pointerId); stroke(posOf(e)); paint();
   });
   ov.addEventListener('pointermove', e => { if (!drawing) return; stroke(posOf(e)); paint(); });
@@ -97,19 +112,31 @@ export async function openAdvanced(ed, layerId, startTool = null) {
   const drawChips = () => {
     chips.replaceChildren(...groups.map(g => h('div', { class: 'adv-group' }, h('div', { class: 'tiny' }, g),
       h('div', { class: 'chips' }, ADVANCED_TOOLS.filter(t => t.group === g).map(t => h('button', { type: 'button', class: 'chip' + (t.id === tool ? ' on' : ''), 'data-tool': t.id, id: 'adv-t-' + t.id, title: t.hint,
-        onclick: () => { tool = t.id; opts = optsFor(t.id); result = null; drawChips(); drawControls(); soon(0); } }, t.label))))));
+        onclick: () => { tool = t.id; opts = optsFor(t.id); result = null; subj = null; subjMask = null; drawChips(); drawControls(); soon(0); } }, t.label))))));
   };
   const controls = h('div', { class: 'col adv-controls', id: 'adv-controls' });
   function drawControls() {
     const t = ADVANCED_TOOLS.find(x => x.id === tool);
     controls.replaceChildren(h('div', { class: 'hint' }, t.hint));
     if (tool === 'erase') {
-      controls.append(
-        h('div', { class: 'tiny' }, 'Silmek istediğin şeyin üstünü parmağınla boya, sonra "Sil"e dokun. Küçük ve orta boy nesnelerde en iyi sonucu verir.'),
-        slider({ label: 'Fırça', value: opts.brush, min: 6, max: 120, unit: 'px', onInput: v => { opts.brush = v; } }),
+      controls.append(...[
+        ai && opts.pick === 'tap' ? null : h('div', { class: 'tiny' }, 'Silmek istediğin şeyin üstünü parmağınla boya, sonra "Sil"e dokun. Küçük ve orta boy nesnelerde en iyi sonucu verir.'),
+        ai ? h('div', { class: 'chips', id: 'adv-erase-pick' },
+          h('button', { type: 'button', class: 'chip' + (opts.pick === 'tap' ? ' on' : ''), id: 'adv-pick-tap', onclick: () => { opts.pick = 'tap'; drawControls(); } }, 'Dokunarak seç'),
+          h('button', { type: 'button', class: 'chip' + (opts.pick !== 'tap' ? ' on' : ''), id: 'adv-pick-brush', onclick: () => { opts.pick = 'brush'; drawControls(); } }, 'Fırça')) : null,
+        ai && opts.pick === 'tap' ? h('div', { class: 'tiny' }, 'Silmek istediğin şeye dokun: tanıma modeli onu kenarlarıyla seçer. Birden fazla şeye dokunabilirsin.') : null,
+        opts.pick !== 'tap' || !ai ? slider({ label: 'Fırça', value: opts.brush, min: 6, max: 120, unit: 'px', onInput: v => { opts.brush = v; } }) : null,
+        ai ? h('div', { class: 'btnrow' }, btn('Nesneleri bul', () => findObjects(), { icon: 'search', cls: 'sm', id: 'adv-find-objs' })) : null,
+        objs ? h('div', { class: 'chips', id: 'adv-objs' }, objs.length ? objs.map((o, i) => h('button', { type: 'button', class: 'chip' + (o.done ? ' on' : ''), id: 'adv-obj-' + i, onclick: () => pickObject(o) }, `${o.label} %${Math.round(o.score * 100)}`)) : [h('span', { class: 'tiny' }, 'Tanıdık bir nesne bulunamadı; dokunarak seçebilirsin.')]) : null,
         h('div', { class: 'btnrow' },
           btn('Sil', () => preview(), { icon: 'wand', cls: 'primary sm', id: 'adv-erase-run' }),
-          btn('Boyamayı temizle', () => { mask.fill(0); result = null; paint(); }, { cls: 'sm', id: 'adv-erase-clear' })));
+          btn('Seçimi temizle', () => { mask.fill(0); result = null; if (objs) objs.forEach(o => o.done = false); drawControls(); paint(); }, { cls: 'sm', id: 'adv-erase-clear' }))].filter(Boolean));
+    }
+    if (tool === 'cutout' && ai) {
+      controls.append(h('div', { class: 'chips', id: 'adv-cut-engine' },
+        h('button', { type: 'button', class: 'chip' + (opts.engine === 'model' ? ' on' : ''), id: 'adv-cut-model', onclick: () => { opts.engine = 'model'; drawControls(); soon(0); } }, 'Tanıma modeli'),
+        h('button', { type: 'button', class: 'chip' + (opts.engine !== 'model' ? ' on' : ''), id: 'adv-cut-color', onclick: () => { opts.engine = 'color'; drawControls(); soon(0); } }, 'Renk farkı')),
+        h('div', { class: 'tiny' }, opts.engine === 'model' ? 'Konuyu kendim seçtim; başka bir şey istiyorsan fotoğrafta ona dokun. İnsan, araba, ürün, eşya hepsi olur.' : 'Sade, tek renk zeminli fotoğraflarda zemin rengini siler.'));
     }
     if (tool === 'recolor') {
       controls.append(
@@ -117,9 +144,43 @@ export async function openAdvanced(ed, layerId, startTool = null) {
           btn('Yeniden seç', () => { picking = true; toast('Fotoğrafta bir renge dokun', { ms: 1400 }); }, { cls: 'sm ghost' })),
         colorField('Yeni renk', opts.to, v => { opts.to = v; soon(); }, v => { opts.to = v; soon(0); }));
     }
-    for (const [k, label] of (t.sliders || [])) controls.append(slider({ label, value: opts[k], min: 0, max: 100, unit: '%', onInput: v => { opts[k] = v; soon(); }, onChange: v => { opts[k] = v; soon(0); } }));
+    for (const [k, label] of (t.sliders || [])) if (!(useModelCut() && k === 'tolerance')) controls.append(slider({ label, value: opts[k], min: 0, max: 100, unit: '%', onInput: v => { opts[k] = v; soon(); }, onChange: v => { opts[k] = v; soon(0); } }));
     if (tool === 'upscale') controls.append(h('div', { class: 'tiny' }, 'Uygula\'ya dokununca fotoğraf iki katına büyütülüp keskinleştirilir. Yapay zeka gibi detay uydurmaz; yazı ve yüz gibi ince detaylar sınırlı kalır.'));
     if (ALTERS_REALITY.has(tool)) controls.append(h('div', { class: 'tiny warn' }, 'Bu araç fotoğraftaki gerçeği değiştirir. Dışa aktarmada "Temsili görseldir" yazısını eklemeyi hatırlatırım.'));
+  }
+
+  // ——— tanıma modeli yardımcıları ———
+  const work = async (label, fn) => { busy = true; busyTag.textContent = label; busyTag.classList.remove('hidden'); try { return await fn(); } catch (e) { toast('Seçilemedi: ' + (e.message || e), { kind: 'bad' }); return null; } finally { busy = false; busyTag.classList.add('hidden'); busyTag.textContent = 'Hesaplanıyor…'; } };
+  async function tapErase(nx, ny) {
+    if (busy) return;
+    const o = await work('Seçiliyor…', () => objectMask(baseC, nx, ny, { W: PW, H: PH }));
+    if (!o) { toast('Orada bir nesne seçemedim; fırçayla boyayabilirsin', { ms: 1800 }); return; }
+    addToMask(growMask(o.bin, PW, PH, Math.max(2, Math.round(Math.min(PW, PH) / 200))));
+  }
+  function addToMask(bin, clip) {
+    let n = 0;
+    for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) { const i = y * PW + x; if (bin[i] && (!clip || (x >= clip.x0 && x <= clip.x1 && y >= clip.y0 && y <= clip.y1))) { if (!mask[i]) n++; mask[i] = 1; } }
+    result = null; paint();
+    if (n) toast('Seçildi. Silmek için "Sil"e dokun.', { ms: 1400 });
+    return n;
+  }
+  async function findObjects() {
+    if (busy) return;
+    const r = await work('Nesneler aranıyor…', () => detect(baseC));
+    if (!r) return;
+    objs = r.slice(0, 12); drawControls();
+  }
+  async function pickObject(o) {
+    if (busy) return;
+    const cx = o.x + o.w / 2, cy = o.y + o.h / 2, size = Math.min(1, Math.max(0.15, Math.max(o.w * PW, o.h * PH) / Math.max(PW, PH) * 1.5));
+    const r = await work(o.label + ' seçiliyor…', () => objectMask(baseC, cx, cy, { W: PW, H: PH, crops: size >= 1 ? [1] : [size, 1] }));
+    const pad = 0.12, clip = { x0: Math.floor((o.x - o.w * pad) * PW), y0: Math.floor((o.y - o.h * pad) * PH), x1: Math.ceil((o.x + o.w * (1 + pad)) * PW), y1: Math.ceil((o.y + o.h * (1 + pad)) * PH) };
+    let n = r ? addToMask(growMask(r.bin, PW, PH, Math.max(2, Math.round(Math.min(PW, PH) / 200))), clip) : 0;
+    if (!n) { // model kutunun içinden bir şey seçemediyse kutunun kendisi boyanır
+      const b = new Uint8Array(PW * PH); for (let y = Math.max(0, clip.y0); y <= Math.min(PH - 1, clip.y1); y++) for (let x = Math.max(0, clip.x0); x <= Math.min(PW - 1, clip.x1); x++) b[y * PW + x] = 1;
+      addToMask(b);
+    }
+    o.done = true; drawControls();
   }
 
   const L = () => ed.doc.layers.find(l => l.id === layerId);
@@ -132,7 +193,7 @@ export async function openAdvanced(ed, layerId, startTool = null) {
 
   async function apply() {
     if (busy) return;
-    if (tool === 'erase' && !mask.some(v => v)) return toast('Önce silinecek yeri boya');
+    if (tool === 'erase' && !mask.some(v => v)) return toast(opts.pick === 'tap' && ai ? 'Önce silinecek şeye dokun' : 'Önce silinecek yeri boya');
     if (tool === 'recolor' && !opts.from) return toast('Önce fotoğrafta değişecek renge dokun');
     busy = true; applyBtn.disabled = true; busyTag.textContent = 'Tam çözünürlükte uygulanıyor…'; busyTag.classList.remove('hidden');
     try {
@@ -141,7 +202,8 @@ export async function openAdvanced(ed, layerId, startTool = null) {
       const src = await assetCanvas(Lc.assetId, cap);
       if (!src) throw new Error('Fotoğrafın aslı bulunamadı');
       let out;
-      if (tool === 'erase') out = await eraseFull(src, mask, PW, PH);
+      if (useModelCut()) out = await cutoutFull(src, subj, subjMask, PW, PH, (opts.feather ?? 40) / 100);
+      else if (tool === 'erase') out = await eraseFull(src, mask, PW, PH);
       else if (tool === 'upscale') out = upscale2x(src);
       else {
         const full = getData(src);
@@ -181,6 +243,40 @@ export async function openAdvanced(ed, layerId, startTool = null) {
 }
 
 // ——— tam çözünürlükte silme: yalnızca boyanan bölge, kenarı yumuşak dikişle ———
+// Fotoğrafın konusunu bul: dokunulan nokta, yoksa insan, yoksa en belirgin nesne, yoksa orta
+async function findSubject(c, subj) {
+  if (subj?.type === 'tap') return { subj, m: await selectAt(c, subj.nx, subj.ny) };
+  const d = await detect(c, { min: 0.4 }).catch(() => []);
+  const big = d.filter(o => o.w * o.h > 0.01).sort((a, b) => b.score * Math.sqrt(b.w * b.h) - a.score * Math.sqrt(a.w * a.h));
+  const top = big[0];
+  if (top && top.name === 'person') return { subj: { type: 'person' }, m: await personMask(c) };
+  const nx = top ? top.x + top.w / 2 : 0.5, ny = top ? top.y + top.h / 2 : 0.55;
+  return { subj: { type: 'object', nx, ny }, m: await selectAt(c, nx, ny) };
+}
+function withAlpha(img, alpha) {
+  const d = new Uint8ClampedArray(img.data); for (let i = 0; i < alpha.length; i++) d[i * 4 + 3] = Math.min(d[i * 4 + 3], alpha[i]);
+  return { width: img.width, height: img.height, data: d };
+}
+// Tam çözünürlük: önizlemede bulunan konunun çevresine yakından yeniden bakılır, kenarlar daha net çıkar
+async function cutoutFull(src, subj, pm, PW, PH, feather) {
+  const W = src.width, H = src.height;
+  const pa = alphaFromMask(pm, PW, PH, 0);
+  let x0 = PW, y0 = PH, x1 = -1, y1 = -1;
+  for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) if (pa[y * PW + x] > 25) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) throw new Error('Konu bulunamadı');
+  const padX = (x1 - x0) * 0.08 + 4, padY = (y1 - y0) * 0.08 + 4;
+  const rx0 = Math.max(0, x0 - padX) / PW, ry0 = Math.max(0, y0 - padY) / PH, rx1 = Math.min(PW, x1 + padX) / PW, ry1 = Math.min(PH, y1 + padY) / PH;
+  const region = { x: rx0, y: ry0, w: rx1 - rx0, h: ry1 - ry0 };
+  let m;
+  if (subj?.type === 'person') m = await personMask(src, { region });
+  else m = await selectAt(src, subj?.nx ?? 0.5, subj?.ny ?? 0.5, { region });
+  const alpha = alphaFromMask(m, W, H, feather);
+  const x = src.getContext('2d', { willReadFrequently: true }); const id = x.getImageData(0, 0, W, H);
+  for (let i = 0; i < alpha.length; i++) id.data[i * 4 + 3] = Math.min(id.data[i * 4 + 3], alpha[i]);
+  const out = document.createElement('canvas'); out.width = W; out.height = H; out.getContext('2d').putImageData(id, 0, 0);
+  return out;
+}
+
 async function eraseFull(src, mask, PW, PH) {
   const W = src.width, H = src.height, sx = W / PW, sy = H / PH;
   let x0 = PW, y0 = PH, x1 = -1, y1 = -1;

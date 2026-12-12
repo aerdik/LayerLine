@@ -1,0 +1,9 @@
+Layerline cihaz içi tanıma paketi
+
+Bu klasördeki dosyalar Google MediaPipe projesine aittir ve Apache License 2.0 ile dağıtılır.
+- vision_bundle.mjs, wasm/*: @mediapipe/tasks-vision 0.10.35 (npm)
+- models/magic_touch.tflite: MediaPipe Interactive Segmenter (dokunarak seçme)
+- models/efficientdet_lite0.tflite: MediaPipe Object Detector (COCO nesneleri)
+- models/selfie_segmenter.tflite: MediaPipe Image Segmenter (insan / arka plan)
+Kaynak: https://ai.google.dev/edge/mediapipe , lisans: https://www.apache.org/licenses/LICENSE-2.0
+Dosyalar değiştirilmeden kullanılmıştır. Hepsi cihazda çalışır; fotoğraflar hiçbir sunucuya gönderilmez.

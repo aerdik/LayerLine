@@ -13,6 +13,7 @@ import { listPresets, loadCustomLuts } from './develop.js';
 import { customLuts } from '../core/luts.js';
 import { clearFxCache } from '../core/effects.js';
 import { uid } from '../core/util.js';
+import { onAI, checkAI, downloadAI, deleteAI, aiDownloadSize } from '../core/ai.js';
 
 export const STARTUP = [{ value: 'start', label: 'Ana ekran' }, { value: 'last', label: 'Son çalışma' }, { value: 'batch', label: 'Toplu düzenleme' }, { value: 'sd', label: 'Karttan aktar' }, { value: 'clients', label: 'Müşteriler' }];
 const LAYOUT_KEYS = ['tools', 'startOrder', 'startHidden', 'iconSize', 'uiScale', 'panelAlpha', 'accent', 'shortcuts', 'startup'];
@@ -132,6 +133,23 @@ export async function openSettings(app, section) {
     btn('Önbelleği temizle', async () => { clearFxCache(); try { (await import('../core/devcache.js')).clearDevCache?.(); } catch {} toast('Önbellek temizlendi'); }, { icon: 'restore', cls: 'sm', id: 'set-cache-clear' }),
     btn('Dışa aktarma ayarlarını sıfırla', async () => { await kv.del('exportLast').catch(() => {}); toast('Dışa aktarma ayarları varsayılana döndü'); }, { cls: 'sm ghost' }));
 
+  // Tanıma modeli (cihaz içi, internetsiz)
+  const aig = group('ai', 'Tanıma modeli');
+  const aiBox = h('div', { class: 'col', id: 'set-ai-box' });
+  aig.append(h('div', { class: 'tiny' }, 'Pencereyi, insanı, arabayı, eşyayı kenarlarıyla tanır: dokunarak seçme, nesne silme, arka plan kaldırma ve gece stüdyosu bununla çalışır. Telefonda çalışır; fotoğrafların hiçbir yere gönderilmez. Bir kere iner, sonra internetsiz çalışır.'), aiBox,
+    h('div', { class: 'row' }, h('span', { class: 'grow small' }, 'İlk açılışta kendiliğinden indir'), toggle('', app.settings.aiAuto !== false, v => app.setSetting('aiAuto', v))));
+  let offAI = null;
+  const drawAI = st => {
+    if (offAI && !body.isConnected) { offAI(); return; } // ayarlar kapandı
+    const size = formatBytes(st.total || aiDownloadSize());
+    const line = { ready: 'Hazır, internetsiz çalışıyor', downloading: `İniyor… %${Math.round((st.progress || 0) * 100)} (${formatBytes(st.bytes || 0)} / ${size})`, missing: `Henüz inmedi (${size})`, error: 'İndirilemedi: ' + (st.error || ''), unsupported: 'Bu tarayıcı desteklemiyor', unknown: 'Bakılıyor…' }[st.status] || st.status;
+    aiBox.replaceChildren(h('div', { class: 'row' }, icon(st.status === 'ready' ? 'check' : 'info'), h('span', { class: 'grow small', id: 'set-ai-status' }, line)),
+      st.status === 'downloading' ? h('div', { class: 'meter' }, h('i', { style: { width: Math.round((st.progress || 0) * 100) + '%' } })) : null,
+      st.status === 'missing' || st.status === 'error' ? btn('Şimdi indir', () => downloadAI().then(() => toast('Tanıma modeli hazır')).catch(e => toast('İndirilemedi: ' + (e.message || e), { kind: 'bad' })), { icon: 'download', cls: 'sm', id: 'set-ai-dl' }) : null,
+      st.status === 'ready' ? btn('Modeli sil', async () => { if (!(await confirmBox('Tanıma modeli silinsin mi?', `${size} yer açılır. Dokunarak seçme ve tam şekilli pencere ışığı model tekrar inene kadar çalışmaz.`, { ok: 'Sil', danger: true }))) return; await deleteAI(); toast('Tanıma modeli silindi'); }, { cls: 'sm ghost', id: 'set-ai-del' }) : null);
+  };
+  offAI = onAI(drawAI); checkAI();
+
   // Depolama
   const st = group('storage', 'Depolama ve yedek');
   const info = await storageInfo();
@@ -187,6 +205,7 @@ export async function openSettings(app, section) {
     for (const f of fs) lic.append(h('div', { class: 'license' }, h('span', {}, f.family), h('span', { class: 'tiny' }, f.replaces ? `${f.replaces} yerine` : ''), h('small', {}, f.copyright || '')));
   }
   lic.append(h('div', { class: 'license' }, h('span', {}, 'Arayüz ikonları'), h('span', {}), h('small', {}, 'Layerline için çizildi.')));
+  lic.append(h('div', { class: 'license' }, h('span', {}, 'Tanıma modeli (MediaPipe)'), h('span', { class: 'tiny' }, 'Apache 2.0'), h('small', {}, 'Google LLC. Magic Touch, EfficientDet-Lite0, Selfie Segmenter.')));
   ab.append(h('h3', { style: { marginTop: '8px' } }, 'Lisanslar'), lic);
   if (errs.length) ab.append(h('h3', { style: { marginTop: '8px' } }, 'Hata kaydı'), h('div', { class: 'tiny' }, `${errs.length} kayıt. Bir sorun yaşarsan bunu bana iletebilirsin.`),
     btn('Hata kaydını kopyala', async () => { try { await navigator.clipboard.writeText(errs.map(e => `${new Date(e.at).toISOString()} v${e.v} ${e.msg}`).join('\n')); toast('Kopyalandı'); } catch { toast('Kopyalanamadı', { kind: 'bad' }); } }, { cls: 'sm' }));

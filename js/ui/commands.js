@@ -50,6 +50,7 @@ export const COMMANDS = [
   { id: 'rename', title: 'Çalışmanın adını değiştir', icon: 'pen', where: 'Üstteki ada dokun', keywords: 'ad isim yeniden adlandır' },
   { id: 'new', title: 'Yeni çalışma', icon: 'plus', where: 'Başlangıç ekranı', keywords: 'yeni oluştur boş proje başla' },
   { id: 'settings', title: 'Ayarlar', icon: 'gear', where: 'Sağ üst › dişli', keywords: 'ayar tercih görünüm renk tema' },
+  { id: 'ai-model', title: 'Tanıma modeli (dokunarak seçme)', icon: 'wand', where: 'Ayarlar › Tanıma modeli', keywords: 'yapay zeka model tanıma tanima dokun seç sec nesne pencere insan araba arka plan kaldır sil otomatik seçim maske indir' },
   { id: 'backup', title: 'Yedek al / yedekten dön', icon: 'backup', where: 'Ayarlar › Depolama', keywords: 'yedek yedekle icloud dosyalar geri yükle aktar taşı' },
   { id: 'storage', title: 'Depolama ve kalıcı kayıt', icon: 'folder', where: 'Ayarlar › Depolama', keywords: 'depolama alan yer kayıt silinmesin kalıcı' },
   { id: 'trash', title: 'Silinen çalışmalar', icon: 'trash', where: 'Ayarlar › Silinenler', keywords: 'çöp cop silinen geri getir kurtar' },

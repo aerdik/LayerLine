@@ -135,6 +135,20 @@ export function findWindows(img, max = 30) {
 }
 
 // ——— ışıkları ekle (screen karışımı; ışık yalnızca etki alanında hesaplanır) ———
+// pencere maskesi: { w, h, b64 } → çözülmüş hali bir kere hesaplanır
+const maskCache = new Map();
+export function windowMask(L) {
+  const m = L && L.m; if (!m || !m.b64 || !m.w || !m.h) return null;
+  const key = m.w + 'x' + m.h + ':' + m.b64;
+  let v = maskCache.get(key);
+  if (!v) {
+    try { const s = atob(m.b64); v = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) v[i] = s.charCodeAt(i); } catch { return null; }
+    if (v.length !== m.w * m.h) return null;
+    if (maskCache.size > 200) maskCache.clear();
+    maskCache.set(key, v);
+  }
+  return { w: m.w, h: m.h, v };
+}
 export function addLights(nightImg, dayImg, lights, o = {}) {
   const W = nightImg.width, H = nightImg.height; const out = mk(W, H); out.data.set(nightImg.data);
   const q = out.data, dd = dayImg ? dayImg.data : null, glowK = (o.glow ?? NIGHT_DEFAULTS.glow) / 100;
@@ -151,17 +165,21 @@ export function addLights(nightImg, dayImg, lights, o = {}) {
     const cx = L.x * W, cy = L.y * H;
     if (L.kind === 'window') {
       const ww = Math.max(2, L.w * W), wh = Math.max(2, L.h * H), x0 = Math.round(cx - ww / 2), y0 = Math.round(cy - wh / 2);
+      // modelle seçilmiş pencerenin gerçek şekli (varsa): dikdörtgenin içinde yalnız cam yanar
+      const mk2 = windowMask(L), mAt = mk2 ? (x, y) => { const mx = Math.min(mk2.w - 1, Math.max(0, ((x - x0 + 0.5) / ww * mk2.w) | 0)), my = Math.min(mk2.h - 1, Math.max(0, ((y - y0 + 0.5) / wh * mk2.h) | 0)); return mk2.v[my * mk2.w + mx] / 255; } : () => 1;
       // camın içi: gündüz koyu olan yerler (cam) yanar, açık olan (çerçeve, perde kenarı) silüet kalır
       let mean = 0, cnt = 0;
-      if (dd) for (let y = Math.max(0, y0); y < Math.min(H, y0 + wh); y++) for (let x = Math.max(0, x0); x < Math.min(W, x0 + ww); x++) { const p = (y * W + x) * 4; mean += lumOf(dd[p], dd[p + 1], dd[p + 2]) / 255; cnt++; }
+      if (dd) for (let y = Math.max(0, y0); y < Math.min(H, y0 + wh); y++) for (let x = Math.max(0, x0); x < Math.min(W, x0 + ww); x++) { const mw = mAt(x, y); if (mw < 0.5) continue; const p = (y * W + x) * 4; mean += lumOf(dd[p], dd[p + 1], dd[p + 2]) / 255; cnt++; }
       mean = cnt ? mean / cnt : 0.5;
       for (let y = Math.max(0, y0); y < Math.min(H, y0 + wh); y++) for (let x = Math.max(0, x0); x < Math.min(W, x0 + ww); x++) {
-        const p = (y * W + x) * 4;
+        const p = (y * W + x) * 4, mw = mAt(x, y);
+        if (mw < 1) screen(p, cr, cg, cb, (1 - mw) * 0.55 * I * glowK * 1.4); // şeklin dışı: taşan ışık
+        if (mw <= 0.01) continue;
         const dl = dd ? lumOf(dd[p], dd[p + 1], dd[p + 2]) / 255 : mean;
         const glass = clamp01(0.92 + (mean - dl) * 2.4);
         // içeride biraz derinlik: alt-orta daha sıcak ve parlak
         const vy = (y - y0) / wh, vx = Math.abs((x - x0) / ww - 0.5) * 2, depth = 0.88 + 0.12 * vy - 0.1 * vx * vx;
-        const a = clamp01(I * 1.18 * glass * depth);
+        const a = clamp01(I * 1.18 * glass * depth) * mw;
         const tr = 0.18 + cr * 0.82, tg = 0.12 + cg * 0.82, tb = 0.05 + cb * 0.78;
         q[p] = q[p] + (tr * 255 - q[p]) * a; q[p + 1] = q[p + 1] + (tg * 255 - q[p + 1]) * a; q[p + 2] = q[p + 2] + (tb * 255 - q[p + 2]) * a;
       }

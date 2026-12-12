@@ -88,10 +88,14 @@ async function boot() {
   if (!consent || consent.version < CONSENT_VERSION) await showConsent(false);
   // Safari'nin verileri kendiliğinden silmemesi için kalıcı depolama iste
   requestPersist().then(ok => kv.set('persisted', ok)).catch(() => {});
+  // tanıma modeli: onaydan sonra arka planda bir kere iner (Ayarlar > Tanıma modeli'nden kapatılabilir)
+  if (app.settings.aiAuto !== false && navigator.serviceWorker?.controller && navigator.onLine !== false) setTimeout(() => {
+    import('./core/ai.js').then(async ai => { const st = await ai.checkAI(); if (st.status === 'missing') await ai.downloadAI(); }).catch(e => console.warn('tanıma modeli', e));
+  }, 6000);
   await fontsP;
   registerCommands('app', {
     settings: () => app.openSettings(), backup: () => app.openSettings('storage'), storage: () => app.openSettings('storage'),
-    trash: () => app.openSettings('trash'), about: () => app.openSettings('about'), consent: () => app.showConsent(true),
+    trash: () => app.openSettings('trash'), 'ai-model': () => app.openSettings('ai'), about: () => app.openSettings('about'), consent: () => app.showConsent(true),
     update: () => app.openSettings('about'), accent: () => app.openSettings('look'), new: () => app.openStart(),
     batch: () => app.openBatch(), sd: () => app.openImport(), calendar: () => app.openCalendar(),
     clients: () => app.openClients(), templates: () => app.openTemplates({}), 'client-new': () => app.openClients().then(() => document.getElementById('cl-new')?.click()),
