@@ -1,6 +1,6 @@
 // Editördeki Marka paneli: müşteri değiştir, şablon alanlarını düzenle, aynı tasarımı diğer boyutlarda kur,
 // müşteri logosu ve hazır yazı ekle, açıklama ve etiketler.
-import { h, icon, btn, toast, sheet, field } from './dom.js';
+import { h, icon, btn, toast, sheet, field, promptBox } from './dom.js';
 import { SIZE_PRESETS, createDoc, createImageLayer, addLayer, uniqueName } from '../core/doc.js';
 import { tplById } from '../core/templates.js';
 import { applyBinding, instantiate, slotFillOf, captionFor, emptySlots } from '../core/tplengine.js';
@@ -10,7 +10,8 @@ import { loadAssets, cache as assetCache } from './assets.js';
 import { hooks, clientFonts } from './tplhooks.js';
 import { fieldsForm } from './tplpick.js';
 import { debounce } from '../core/util.js';
-import { invalidateTextCache } from '../core/render.js';
+import { invalidateTextCache, renderToCanvas } from '../core/render.js';
+import { makeUserTemplate, saveUserTemplate } from '../core/usertpl.js';
 
 const LOGO_LABELS = { color: 'Renkli', white: 'Beyaz', black: 'Siyah' };
 
@@ -97,6 +98,11 @@ export async function openBrandSheet(app, ed) {
       client?.hashtags ? btn('Etiketleri ekle', () => { const tags = normalizeHashtags(client.hashtags); if ((doc.caption || '').includes(tags)) return toast('Etiketler zaten açıklamada'); doc.caption = ((doc.caption || '').trimEnd() + '\n\n' + tags).trimStart(); cap.value = doc.caption; ed.commit('caption', { refresh: false }); }, { icon: 'tag', cls: 'sm' }) : null,
       h('span', { class: 'tiny' }, 'Dışa aktarırken panoya kopyalanır.'))));
 
+    // Şablonlarım
+    body.append(h('div', { class: 'brand-sec', id: 'brand-mytpl' }, h('h4', {}, 'Şablonlarım'),
+      h('div', { class: 'tiny' }, 'Bu tasarımı kendi şablonun olarak sakla. Şablon kütüphanesinde "Şablonlarım" altında durur; başka müşteri seçip tek dokunuşla aynı tasarımı kurarsın.'),
+      h('div', { class: 'btnrow' }, btn('Şablon olarak kaydet', () => saveAsTemplate(ed, client, () => s.close()), { icon: 'stack', cls: 'sm primary', id: 'brand-save-tpl' }))));
+
     const empty = emptySlots(doc).length;
     if (empty) body.prepend(h('div', { class: 'banner warn' }, icon('image'), h('span', { class: 'grow small' }, `${empty} fotoğraf alanı boş. Boş alana iki kez dokunarak fotoğraf koyabilirsin.`)));
   }
@@ -111,4 +117,18 @@ export async function openBrandSheet(app, ed) {
 
   draw();
   return s;
+}
+
+export async function saveAsTemplate(ed, client, after) {
+  const doc = ed.doc;
+  const name = await promptBox('Şablon adı', (doc.name || 'Şablonum').split(' · ')[0], { placeholder: 'Ör. Satılık daire · sarı bant' });
+  if (!name) return null;
+  await ed.flush?.();
+  let thumb = null;
+  try { const c = renderToCanvas(doc, assetCache, 320); thumb = c.toDataURL('image/jpeg', 0.8); } catch (e) { console.warn('şablon küçük resmi', e); }
+  const rec = makeUserTemplate(doc, { label: name, thumb, sector: client?.sector || null });
+  try { await saveUserTemplate(rec); } catch (e) { toast(e.message || 'Kaydedilemedi', { kind: 'bad' }); return null; }
+  toast(`"${rec.label}" Şablonlarım’a eklendi`, { kind: 'ok', ms: 3200 });
+  after?.();
+  return rec;
 }

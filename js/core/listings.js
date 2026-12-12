@@ -248,9 +248,30 @@ export function fieldsForListing(tpl, listing, base = {}) {
     if (v != null && d.type === 'price' && src.fiyatNot === 'aylık' && d.key === 'fiyat') v = fmtThousands(v) + ' ₺ / ay';
     f[d.key] = v == null ? '' : String(v);
   }
+  // Özellik satırları (oz1, oz2…): ilandan çıkan bilgilerle doldurulur, kalanlar boş kalır ve tasarımdan çıkar
+  const ozKeys = (tpl.fields || []).filter(d => /^oz\d+$/.test(d.key)).map(d => d.key);
+  if (ozKeys.length && !ozKeys.some(k => src[k])) {
+    const facts = listingFacts(src);
+    ozKeys.forEach((k, i) => { f[k] = facts[i] || ''; });
+  }
+  if (tpl.fields?.some(d => d.key === 'ozet') && src.ozet == null) f.ozet = listingFacts(src).slice(0, 3).join(' · ');
   // "Satıldı" şablonunun alt başlığı: başlık + konum
   if (tpl.fields?.some(d => d.key === 'durum2') && src.baslik && src.konum && f.baslik === src.baslik) f.baslik = `${src.baslik} · ${src.konum.split(/\s*·\s*/)[0]}`;
   return f;
+}
+
+export function listingFacts(src) {
+  const out = [];
+  if (src.m2) out.push(`${src.m2} m²`);
+  if (src.oda) out.push(src.oda);
+  if (src.kat) out.push(src.kat);
+  if (src.tip && !out.some(x => x.toLocaleLowerCase('tr-TR').includes(String(src.tip).toLocaleLowerCase('tr-TR')))) out.push(src.tip);
+  if (src.ada || src.parsel) out.push([src.ada && `Ada ${src.ada}`, src.parsel && `Parsel ${src.parsel}`].filter(Boolean).join(' · '));
+  if (src.yil) out.push(`${src.yil} model`);
+  if (src.km) out.push(`${src.km} km`);
+  if (src.yakit) out.push(src.yakit);
+  if (src.vites) out.push(src.vites);
+  return out;
 }
 
 // "Haftanın ilanları": dörder dörder özet satırları

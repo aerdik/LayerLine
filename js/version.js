@@ -1,6 +1,17 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.8.0';
+export const VERSION = '0.9.0';
 export const CHANGES = [
+  {
+    v: '0.9.0', date: '2026-12-12', title: 'Şablon kütüphanesi ve 12 yeni emlak şablonu',
+    items: [
+      'Şablondan başla artık bir kütüphane: üstteki kutucuklarla İlan, Ticari / arsa, Kaydırmalı, Satıldı / duyuru, Tanıtım ve Şablonlarım arasında geçersin',
+      '12 yeni emlak şablonu: şeritli ilan (danışmanlı ve fiyatlı), eğik bantlı ilan (danışmanlı ve fiyatlı), dükkan / ticari (büyük m², özellik şeridi, 4 fotoğraf), arsa, ortalı başlık, kolaj, lüks villa, kaydırmalı gönderi kapağı ve detay sayfası, danışman tanıtımı',
+      'Özellik satırlarının yanında ikon kutusu var: Otomatik bırakırsan yazıya göre ikonu kendisi seçer (m², oda, kat, otopark, havuz…), istersen 20 ikondan birini sen seçersin',
+      'Boş bıraktığın özellik satırı tasarımdan çıkar, alttakiler yukarı kayar, arkadaki panel de kısalır. Editördeki Marka panelinden değiştirince de aynı şekilde çalışır',
+      'Şablonlarım: beğendiğin bir tasarımı Marka > "Şablon olarak kaydet" ile kendi şablonun yap. Kütüphanede başka müşteri seçip tek dokunuşla aynı tasarımı kurarsın; logo, renk, kişi ve iletişim bilgileri o müşteriye göre değişir. Adını değiştirebilir, silebilirsin',
+      'Listeden gönderide yeni şablonların özellik satırları ilandaki m², oda, kat, ada/parsel bilgisiyle kendiliğinden dolar',
+    ],
+  },
   {
     v: '0.8.0', date: '2026-12-12', title: 'Listeden toplu gönderi, parsel sınırı, elle eleme',
     items: [

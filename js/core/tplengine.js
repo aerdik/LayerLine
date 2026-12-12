@@ -4,6 +4,32 @@
 import { uid, clamp, clone } from './util.js';
 import { hexToRgb, withAlpha, textOn, contrast, pickLogoVariant } from './brand.js';
 import { DEFAULT_COLORS, igHandle, webShort, personOf, sectorOf } from './clients.js';
+import { iconById } from './vector.js';
+
+// ——— Özellik satırı ikonları: şablonda her satırın ikonu seçilebilir; "Otomatik" yazıya bakar ———
+export const FEATURE_ICONS = [
+  ['Otomatik', ''], ['Ölçü / m²', 'olcu'], ['Oda / yatak', 'yatak'], ['Kat / merdiven', 'merdiven'], ['Banyo', 'banyo'],
+  ['Balkon', 'balkon'], ['Havuz', 'havuz'], ['Otopark', 'otopark'], ['Bahçe / ağaç', 'agac'], ['Güvenlik', 'kalkan'],
+  ['Asansör / bina', 'bina'], ['Ev', 'ev'], ['Villa', 'villa'], ['Arsa', 'arsa'], ['Konum', 'konum'], ['Anahtar', 'anahtar'],
+  ['Onay işareti', 'onay'], ['Yıldız', 'yildiz'], ['Telefon', 'ahize'], ['Web', 'kure'],
+];
+export const ICON_CHOICES = FEATURE_ICONS.map(x => x[0]);
+const AUTO_ICON = [
+  [/m²|m2\b|metrekare|dönüm|metre/, 'olcu'], [/\d\s*\+\s*\d|oda|yatak|stüdyo/, 'yatak'], [/kat\b|katı|dubleks|tripleks/, 'merdiven'],
+  [/banyo|ebeveyn|wc|duş/, 'banyo'], [/balkon|teras/, 'balkon'], [/havuz|deniz|göl/, 'havuz'], [/otopark|garaj/, 'otopark'],
+  [/bahçe|peyzaj|yeşil|ağaç|zeytin|bağ/, 'agac'], [/güvenlik|kamera|site/, 'kalkan'], [/asansör|bina|yaşında|sıfır/, 'bina'],
+  [/arsa|tarla|imar|parsel|ada\b/, 'arsa'], [/mah|cadde|merkez|yakın|dakika|konum|yol/, 'konum'], [/anahtar|teslim/, 'anahtar'],
+  [/doğalgaz|kombi|ısıtma|klima|yerden/, 'yildiz'],
+];
+export function autoIcon(text) {
+  const t = String(text || '').toLocaleLowerCase('tr-TR');
+  for (const [re, id] of AUTO_ICON) if (re.test(t)) return id;
+  return 'onay';
+}
+function iconFor(choice, text) {
+  const hit = FEATURE_ICONS.find(x => x[0] === choice || x[1] === choice);
+  return iconById(hit && hit[1] ? hit[1] : autoIcon(text)) || iconById('onay');
+}
 
 // ——— Renk belirteçleri ———
 // "primary", "dark@0.6" (saydamlık), "on:primary" (zemine göre okunaklı), "secondary^dark"
@@ -114,6 +140,13 @@ export function fillSlot(L, asset) {
 // ——— Katman üreticileri (şablon tanımlarında kullanılır) ———
 const BASE = () => ({ id: uid('ly'), name: '', rot: 0, opacity: 1, blend: 'normal', visible: true, locked: false, flipX: false, flipY: false, effects: [] });
 const C = (b) => ({ x: b[0] + b[2] / 2, y: b[1] + b[3] / 2, w: b[2], h: b[3] });
+// showIf: "{oz1}" boşsa katman gizlenir. row: { g, i, step, key } aynı gruptaki boş satırlar atlanır, alttakiler yukarı kayar.
+function extra(L, o) {
+  if (o.showIf) L.showIf = o.showIf;
+  if (o.row) L.row = { g: o.row.g, i: o.row.i, step: o.row.step, key: o.row.key, base: null };
+  if (o.rowBox) L.rowBox = { g: o.rowBox.g, step: o.rowBox.step, n: o.rowBox.n, top: null, h0: null };
+  return L;
+}
 
 export function makeKit(ctx) {
   const { colors, fonts } = ctx;
@@ -125,7 +158,7 @@ export function makeKit(ctx) {
     rect(b, o = {}) {
       const fill = o.fill ? { on: true, type: o.fill2 ? 'linear' : 'solid', color: col(o.fill), color2: col(o.fill2 || o.fill), angle: o.angle ?? 90 } : { on: false, type: 'solid', color: '#000000', color2: '#000000', angle: 90 };
       const stroke = o.stroke ? { on: true, color: col(o.stroke), width: o.sw || 4 * u } : { on: false, color: '#000000', width: 4 };
-      return { ...BASE(), type: 'shape', kind: o.kind || 'rect', name: o.name || 'Şekil', ...C(b), fill, stroke, radius: o.radius || 0, points: o.points || 5, roles: { fill: o.fill || null, fill2: o.fill2 || null, stroke: o.stroke || null }, opacity: o.opacity ?? 1 };
+      return extra({ ...BASE(), type: 'shape', kind: o.kind || 'rect', name: o.name || 'Şekil', ...C(b), fill, stroke, radius: o.radius || 0, points: o.points || 5, roles: { fill: o.fill || null, fill2: o.fill2 || null, stroke: o.stroke || null }, opacity: o.opacity ?? 1 }, o);
     },
     ellipse(b, o = {}) { return this.rect(b, { ...o, kind: 'ellipse', name: o.name || 'Daire' }); },
     star(b, o = {}) { return this.rect(b, { ...o, kind: 'star', name: o.name || 'Yıldız' }); },
@@ -134,7 +167,7 @@ export function makeKit(ctx) {
       return { ...BASE(), type: 'shape', kind: 'line', name: o.name || 'Çizgi', x: x + w / 2, y, w, h: Math.max(8, sw), fill: { on: false, type: 'solid', color: '#000000', color2: '#000000', angle: 90 }, stroke: { on: true, color: col(o.color || 'light'), width: sw }, radius: 0, points: 5, roles: { stroke: o.color || 'light' }, strikeOf: o.strikeOf || null };
     },
     photo(slot, b, o = {}) {
-      return { ...BASE(), type: 'image', name: o.name || 'Fotoğraf alanı', slot, assetId: null, natW: 0, natH: 0, ...C(b), crop: { x: 0, y: 0, w: 1, h: 1 }, adjust: {}, fit: { zoom: 1, px: 0.5, py: 0.5 }, radius: o.radius || 0, mask: o.mask || null, autoFill: slot === 'kisi' };
+      return extra({ ...BASE(), type: 'image', name: o.name || 'Fotoğraf alanı', slot, assetId: null, natW: 0, natH: 0, ...C(b), crop: { x: 0, y: 0, w: 1, h: 1 }, adjust: {}, fit: { zoom: 1, px: 0.5, py: 0.5 }, radius: o.radius || 0, mask: o.mask || null, autoFill: slot === 'kisi' }, o);
     },
     text(bind, b, o = {}) {
       const font = o.font || 'body';
@@ -151,6 +184,20 @@ export function makeKit(ctx) {
         tk: o.key || null,
         ...C(b),
       };
+      return extra(L, o);
+    },
+    // Serbest şekil: d yolu vb alanında (eğik bant, köşe süsü)
+    path(d, b, o = {}) { return extra({ ...this.rect(b, o), kind: 'path', name: o.name || 'Şekil', d, vb: o.vb || [100, 100] }, o); },
+    // Çokgen: noktalar kutu içinde 0..1 oranında
+    poly(pts, b, o = {}) {
+      const d = 'M' + pts.map(([x, y]) => `${Math.round(x * 1000)} ${Math.round(y * 1000)}`).join(' L') + ' Z';
+      return this.path(d, b, { name: 'Çokgen', ...o, vb: [1000, 1000] });
+    },
+    // İkon: o.pick alanı ikonu seçer ("Otomatik" ise o.textKey alanının yazısına bakar)
+    icon(id, b, o = {}) {
+      const ic = iconById(id) || iconById('onay');
+      const L = this.path(ic.d, b, { name: 'İkon: ' + ic.label, ...o, fill: o.fill || 'secondary' });
+      if (o.pick) L.iconBind = { key: o.pick, text: o.textKey || null };
       return L;
     },
     logo(b, bg = 'photo', o = {}) {
@@ -178,7 +225,7 @@ export function buildTemplate(tpl, { W, H, client, fields = {}, preset = null })
     for (const L of layers) {
       const t0 = L.y - L.h / 2, b0 = L.y + L.h / 2;
       let nt = t0 + top, nb = b0 + top;
-      const full = L.type === 'image' || (L.type === 'shape' && L.kind === 'rect' && (L.w >= W - eps || (t0 <= eps && b0 >= Hb - eps)));
+      const full = L.type === 'image' || (L.type === 'shape' && (L.kind === 'rect' || (L.kind === 'path' && L.w >= W - eps)) && (L.w >= W - eps || (t0 <= eps && b0 >= Hb - eps)));
       if (full && t0 <= eps) nt = 0;
       if (full && b0 >= Hb - eps) nb = H;
       L.y = (nt + nb) / 2; L.h = nb - nt;
@@ -230,6 +277,11 @@ export function applyBinding(doc, { client, defs = [], hooks = {} }) {
         if (!t.trim()) L.text = ' ';
       }
     }
+    if (L.iconBind && L.type === 'shape') {
+      const ic = iconFor(vals[L.iconBind.key], L.iconBind.text ? vals[L.iconBind.text] : '');
+      L.d = ic.d; L.vb = [100, 100]; L.name = 'İkon: ' + ic.label;
+    }
+    if (L.showIf && L.type !== 'text') hideIf(L, !resolveBind(L.showIf, vals).trim());
     // kişi fotoğrafı
     if (L.type === 'image' && L.slot === 'kisi' && L.autoFill !== false) {
       if (person?.photo?.assetId) fillSlot(L, { id: person.photo.assetId, w: person.photo.w, h: person.photo.h });
@@ -237,8 +289,43 @@ export function applyBinding(doc, { client, defs = [], hooks = {} }) {
     // marka logosu
     if (L.brandLogo) setLogo(L, client, colors, fonts);
   }
+  packRows(doc, vals);
   if (hooks.layout) fitAll(doc, hooks.layout);
   return doc;
+}
+
+function hideIf(L, hide) {
+  if (hide) { if (L.visible !== false) { L.visible = false; L.autoHidden = true; } }
+  else if (L.autoHidden) { L.visible = true; L.autoHidden = false; }
+}
+// Boş özellik satırlarını atla: dolu satırlar sırayla yukarıdan dizilir
+export function packRows(doc, vals) {
+  const rows = doc.layers.filter(L => L.row);
+  if (!rows.length) return;
+  const boxes = doc.layers.filter(L => L.rowBox);
+  const groups = new Map();
+  for (const L of rows) {
+    if (L.row.base == null) L.row.base = L.type === 'text' && L.tf ? L.tf.top : L.y;
+    const g = groups.get(L.row.g) || new Map();
+    g.set(L.row.i, L.row.key); groups.set(L.row.g, g);
+  }
+  for (const [gname, g] of groups) {
+    const filled = [...g.keys()].sort((a, b) => a - b).filter(i => resolveBind(g.get(i), vals).trim());
+    for (const L of rows) if (L.row.g === gname) {
+      const r = filled.indexOf(L.row.i);
+      hideIf(L, r < 0);
+      if (r < 0) continue;
+      const pos = L.row.base + (r - L.row.i) * L.row.step;
+      if (L.type === 'text' && L.tf) L.tf.top = pos; else L.y = pos;
+    }
+    // satırları saran panel dolu satır sayısına göre kısalır
+    for (const B of boxes) if (B.rowBox.g === gname) {
+      if (B.rowBox.top == null) { B.rowBox.top = B.y - B.h / 2; B.rowBox.h0 = B.h; }
+      B.h = Math.max(0, B.rowBox.h0 - (B.rowBox.n - filled.length) * B.rowBox.step);
+      B.y = B.rowBox.top + B.h / 2;
+      hideIf(B, !filled.length);
+    }
+  }
 }
 
 function bgColorAt(bgTok, colors) { return bgTok === 'photo' ? 'photo' : resolveColor(bgTok, colors); }
@@ -322,6 +409,9 @@ export function detachOnPatch(L, p) {
   if (('assetId' in p) && L.brandLogo) L.brandLogo = false;
   if ('assetId' in p && L.slot === 'kisi') L.autoFill = false;
   if ('visible' in p && L.brandLogo) L.userHidden = !p.visible;
+  if (('x' in p || 'y' in p || 'size' in p || 'w' in p) && L.row) L.row = null;
+  if (('x' in p || 'y' in p || 'w' in p || 'h' in p) && L.rowBox) L.rowBox = null;
+  if ('visible' in p) { L.showIf = null; if (L.row) L.row = null; }
   if (('x' in p || 'y' in p || 'w' in p || 'h' in p) && L.brandLogo) { L.logoBox = { b: [ (p.x ?? L.x) - (p.w ?? L.w) / 2, (p.y ?? L.y) - (p.h ?? L.h) / 2, p.w ?? L.w, p.h ?? L.h ], align: 'c' }; }
 }
 

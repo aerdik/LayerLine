@@ -107,6 +107,8 @@ export async function gcAssets() {
     for (const k of ['original', 'color', 'white', 'black']) if (c.logos?.[k]?.assetId) used.add(c.logos[k].assetId);
     for (const pp of c.people || []) if (pp.photo?.assetId) used.add(pp.photo.assetId);
   }
+  // Şablonlarım'daki fotoğraf ve logolar da korunur
+  for (const t of (await kv.get('userTemplates').catch(() => null)) || []) useDoc(t);
   const keep = new Set((await kv.get('pinnedAssets')) || []);
   const ids = await store.keys('assets');
   let removed = 0;

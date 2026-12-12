@@ -543,3 +543,12 @@ input[type=color]::-webkit-color-swatch-wrapper { padding: 3px; } input[type=col
 .bt-color { flex: none; }
 .bt-flag.pick.on { background: #1f8f4e; border-color: #1f8f4e; color: #fff; }
 .bt-flag.reject.on { background: #b23a33; border-color: #b23a33; color: #fff; }
+/* Şablon kütüphanesi */
+.tpl-groups { margin-top: 4px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.tpl-groups::-webkit-scrollbar { display: none; }
+.tpl-groups .chip { white-space: nowrap; flex: none; }
+.tf-iconrow { gap: 6px; align-items: stretch; }
+.tf-iconrow > .inp:first-child { flex: 1; min-width: 0; }
+.tf-iconrow .ic-sel { flex: none; width: 118px; font-size: .86em; padding-left: 8px; padding-right: 4px; }
+.badge.acc { background: var(--acc); color: #fff; border-color: var(--acc); }
+.tpl-card.mine { border-color: var(--acc); }

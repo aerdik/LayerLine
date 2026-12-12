@@ -100,7 +100,7 @@ async function boot() {
     trash: () => app.openSettings('trash'), 'ai-model': () => app.openSettings('ai'), about: () => app.openSettings('about'), consent: () => app.showConsent(true),
     update: () => app.openSettings('about'), accent: () => app.openSettings('look'), new: () => app.openStart(),
     batch: () => app.openBatch(), 'bulk-posts': () => app.openBulkPosts(), sd: () => app.openImport(), calendar: () => app.openCalendar(),
-    clients: () => app.openClients(), templates: () => app.openTemplates({}), 'client-new': () => app.openClients().then(() => document.getElementById('cl-new')?.click()),
+    clients: () => app.openClients(), templates: () => app.openTemplates({}), 'my-templates': () => app.openTemplates({ group: 'mine' }), 'client-new': () => app.openClients().then(() => document.getElementById('cl-new')?.click()),
   });
   // "?p=id" ile doğrudan açılış (kestirme / ana ekran kısayolu için)
   const params = new URLSearchParams(location.search);
