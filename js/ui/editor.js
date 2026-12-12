@@ -5,6 +5,7 @@ import { History } from '../core/history.js';
 import {
   createTextLayer, createShapeLayer, createImageLayer, addLayer, removeLayer, updateLayer, moveLayer, duplicateLayer,
   findLayer, layerIndex, touch, assetIdsOf, uniqueName,
+  syncFollowers,
 } from '../core/doc.js';
 import {
   hitTest, pointInLayer, handlePositions, hitHandle, resizeFromHandle, angleFrom, normAngle, snapAngle,
@@ -67,6 +68,7 @@ export async function openEditor(app, doc) {
     brand: () => openBrand(), layers: () => panels.showTab('layers', true), canvas: () => { select(null); panels.showTab('props', true); },
     develop: () => { const L = selected(); const img = L && L.type === 'image' && L.assetId ? L : E.doc.layers.slice().reverse().find(l => l.type === 'image' && l.assetId); if (!img) return toast('Önce bir fotoğraf koy'); import('./develop.js').then(m => m.openDevelop(api(), img.id)); },
     advanced: (tool) => { const L = selected(); const img = L && L.type === 'image' && L.assetId ? L : E.doc.layers.slice().reverse().find(l => l.type === 'image' && l.assetId); if (!img) return toast('Önce bir fotoğraf koy'); import('./advanced.js').then(m => m.openAdvanced(api(), img.id, typeof tool === 'string' ? tool : null)); },
+    behind: () => { const L = selected(); const img = L && L.type === 'image' && L.assetId && !L.follow ? L : E.doc.layers.slice().reverse().find(l => l.type === 'image' && l.assetId && !l.follow); if (!img) return toast('Önce bir fotoğraf koy'); import('./behind.js').then(m => m.openBehind(api(), img.id)); },
     night: () => { const L = selected(); const img = L && L.type === 'image' && L.assetId ? L : E.doc.layers.slice().reverse().find(l => l.type === 'image' && l.assetId); if (!img) return toast('Önce bir fotoğraf koy'); import('./night.js').then(m => m.openNight(api(), img.id)); },
     logostudio: () => import('./logo.js').then(m => m.openLogoStudio(app, api())),
     draw: () => { const L = selected(); import('./draw.js').then(m => m.openDraw(api(), L && L.drawing ? L.id : null)); },
@@ -98,6 +100,7 @@ export async function openEditor(app, doc) {
   function draw() { if (!E.raf) E.raf = requestAnimationFrame(paint); }
   function paint() {
     E.raf = 0; if (E.destroyed) return;
+    syncFollowers(E.doc);
     const { doc, view } = E;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--stage') || '#0d0e10';
@@ -212,7 +215,7 @@ export async function openEditor(app, doc) {
     return c.toDataURL('image/jpeg', 0.75);
   }
   function commit(key = null, { refresh = true } = {}) {
-    touch(E.doc);
+    syncFollowers(E.doc); touch(E.doc);
     E.hist.push(E.doc, key);
     E.dirty = true; persist();
     updateUndo();
@@ -663,7 +666,7 @@ export async function openEditor(app, doc) {
     'font': () => panels.focusLayerSetting('font'), 'text-shadow': () => panels.focusLayerSetting('shadow'), 'text-stroke': () => panels.focusLayerSetting('stroke'),
     'align': () => panels.focusLayerSetting('align'), 'resize': () => panels.focusLayerSetting('size'), 'rotate': () => panels.focusLayerSetting('size'), 'flip': () => panels.focusLayerSetting('flip'), 'lock': () => panels.focusLayerSetting('lock'),
     'brand': () => openBrand(), 'other-sizes': () => openBrand().then(() => setTimeout(() => document.getElementById('brand-sizes')?.scrollIntoView({ behavior: 'smooth' }), 300)), 'fill-photo': () => E.api.fillEmptySlots(), 'save-template': async () => { const [{ saveAsTemplate }, { getClient }] = await Promise.all([import('./brandsheet.js'), import('../core/clients.js')]); saveAsTemplate(E.api, await getClient(E.doc.clientId)); },
-    'draw': () => toolFns.draw(), 'night': () => toolFns.night(), 'versions': () => toolFns.versions(), 'calendar': () => toolFns.calendar(),
+    'draw': () => toolFns.draw(), 'night': () => toolFns.night(), 'behind': () => toolFns.behind(), 'versions': () => toolFns.versions(), 'calendar': () => toolFns.calendar(),
     'heal': () => toolFns.advanced('erase'), 'remove-bg': () => toolFns.advanced('cutout'), 'denoise': () => toolFns.advanced('denoise'), 'dehaze': () => toolFns.advanced('dehaze'),
     'window-balance': () => toolFns.advanced('window'), 'grass': () => toolFns.advanced('grass'), 'recolor': () => toolFns.advanced('recolor'), 'upscale': () => toolFns.advanced('upscale'), 'spots': () => toolFns.advanced('spots'), 'art': () => toolFns.advanced('art-sketch'), 'sky': () => toolFns.advanced('sky'), 'skin': () => toolFns.advanced('skin'), 'glare': () => toolFns.advanced('glare'), 'moire': () => toolFns.advanced('moire'), 'hdr': () => toolFns.advanced('hdr'), 'focus': () => toolFns.advanced('focus'), 'screen': () => toolFns.advanced('screen'), 'liquify': () => toolFns.advanced('liquify'), 'colormatch': () => toolFns.advanced('colormatch'), 'wallclean': () => toolFns.advanced('wallclean'),
     'add-icon': () => import('./logo.js').then(m => m.openIconPicker(api())), 'vectorize': () => import('./logo.js').then(m => m.openVectorize(api())), 'logo-kit': () => import('./logo.js').then(m => m.openLogoKit(api())), 'logo-studio': () => toolFns.logostudio(), 'logo-starter': () => import('./logo.js').then(m => m.openLogoStarter(app, { clientId: E.doc.clientId })),

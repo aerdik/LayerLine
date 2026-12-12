@@ -1,6 +1,7 @@
 // Sektöre göre hazır şablonlar. Her şablon müşteri kartından renk, font, logo ve bilgileri alır;
 // sonra her şey serbestçe düzenlenebilen katmanlara dönüşür. Ölçüler 1080 genişliğe göre yazılır (u).
 import { ICON_CHOICES } from './tplengine.js';
+import { CAMPAIGN } from './tplcampaign.js';
 
 export const KINDS = { gonderi: 'Gönderi', story: 'Story', profil: 'Profil' };
 
@@ -1329,11 +1330,12 @@ export const TEMPLATES = [
       return { bg: 'primary', layers: [k.logo([W * 0.17, H * 0.3, W * 0.66, H * 0.4], 'primary')] };
     },
   },
+  ...CAMPAIGN,
 ];
 
 // Kütüphane grupları (şablon ekranındaki çipler)
 // Şablon kütüphanesindeki gruplar (sıra ekrandaki sıradır)
-export const TPL_GROUPS = { ilan: 'İlan', ticari: 'Ticari / arsa', urun: 'Ürün / menü', kampanya: 'Kampanya / indirim', carousel: 'Kaydırmalı', duyuru: 'Satıldı / duyuru', tanitim: 'Tanıtım', profil: 'Profil' };
+export const TPL_GROUPS = { kampanyaseti: 'Kampanya seti', ilan: 'İlan', ticari: 'Ticari / arsa', urun: 'Ürün / menü', kampanya: 'Kampanya / indirim', carousel: 'Kaydırmalı', duyuru: 'Satıldı / duyuru', tanitim: 'Tanıtım', profil: 'Profil' };
 // Grup adı müşterinin sektörüne göre değişir (yemekçi için "Menü / ürün", galeri için "Araç ilanı"…)
 const GROUP_BY_SECTOR = {
   ilan: { galeri: 'Araç ilanı' },

@@ -161,6 +161,7 @@ const C = (b) => ({ x: b[0] + b[2] / 2, y: b[1] + b[3] / 2, w: b[2], h: b[3] });
 // showIf: "{oz1}" boşsa katman gizlenir. row: { g, i, step, key } aynı gruptaki boş satırlar atlanır, alttakiler yukarı kayar.
 function extra(L, o) {
   if (o.showIf) L.showIf = o.showIf;
+  if (o.behind) L.behind = true; // "yazıyı konunun arkasına al" bu yazının arkasına koyar
   if (o.row) L.row = { g: o.row.g, i: o.row.i, step: o.row.step, key: o.row.key, base: null };
   if (o.rowBox) L.rowBox = { g: o.rowBox.g, step: o.rowBox.step, n: o.rowBox.n, top: null, h0: null };
   return L;

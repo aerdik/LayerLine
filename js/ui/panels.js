@@ -10,6 +10,7 @@ import { splitSpec } from '../core/split.js';
 import { openDevelop, adjustClip, pasteInto, compactAdjust, autoParts, autoFor } from './develop.js';
 import { cache as assetCache } from './assets.js';
 import { fxSection } from './fxpanel.js';
+import { FONT_PAIRS, pairPatches, pairFamilies } from '../core/fontpairs.js';
 import { fontState, CATEGORIES, ensureFont, nearestWeight, getFavorites, toggleFavorite, getRecent, pushRecent, addCustomFont, turkishCheck } from './fonts.js';
 
 const SW = ['#ffffff', '#000000', '#1d1d1f', '#c8102e', '#012169', '#beaf87', '#e8a33d', '#2e7d5b', '#4f8cff', '#ff5d8f'];
@@ -87,7 +88,7 @@ export function buildPanels(E, ed) {
       if (L.parcel) items.push(q('shape', 'Parseli düzenle', () => import('./parcel.js').then(m => m.openParcel(ed, L.id)), 'q-parcel-edit'));
       if (L.type === 'image' && L.assetId) items.push(q('sun', 'Düzenle', () => openDevelop(ed, L.id), 'q-develop'));
       if (L.type === 'image' && L.assetId) if (L.drawing) items.push(q('pen', 'Çizimi düzenle', () => import('./draw.js').then(m => m.openDraw(ed, L.id)), 'q-draw'));
-      if (L.type === 'image' && L.assetId && !L.drawing) items.push(q('brush', 'İleri', () => import('./advanced.js').then(m => m.openAdvanced(ed, L.id)), 'q-advanced'), q('moon', 'Gece', () => import('./night.js').then(m => m.openNight(ed, L.id)), 'q-night'), q('palette', 'Sanat', () => import('./advanced.js').then(m => m.openAdvanced(ed, L.id, 'art-sketch')), 'q-art'), q('shape', 'Parsel', () => import('./parcel.js').then(m => m.openParcel(ed, null)), 'q-parcel'), q('blur', 'Plaka', () => import('./plate.js').then(m => m.openPlate(ed)), 'q-plate'));
+      if (L.type === 'image' && L.assetId && !L.drawing) items.push(q('brush', 'İleri', () => import('./advanced.js').then(m => m.openAdvanced(ed, L.id)), 'q-advanced'), q('moon', 'Gece', () => import('./night.js').then(m => m.openNight(ed, L.id)), 'q-night'), q('text', 'Arkaya yazı', () => import('./behind.js').then(m => m.openBehind(ed, L.id)), 'q-behind'), q('palette', 'Sanat', () => import('./advanced.js').then(m => m.openAdvanced(ed, L.id, 'art-sketch')), 'q-art'), q('shape', 'Parsel', () => import('./parcel.js').then(m => m.openParcel(ed, null)), 'q-parcel'), q('blur', 'Plaka', () => import('./plate.js').then(m => m.openPlate(ed)), 'q-plate'));
       if (L.type === 'image' || L.type === 'logo') items.push(q('image', L.assetId ? 'Değiştir' : L.type === 'logo' ? 'Logo koy' : 'Fotoğraf koy', () => ed.replaceImage(), 'q-replace'));
       items.push(q('blend', 'Karışım', () => { showTab('props', true); setTimeout(() => focusLayerSetting('blend'), 260); }));
       items.push(q('fx', 'Efekt', () => { showTab('props', true); setTimeout(() => focusLayerSetting('effects'), 260); }, 'q-fx'));
@@ -359,7 +360,8 @@ export function buildPanels(E, ed) {
       pane.append(h('h4', { id: 'set-advanced' }, 'İleri araçlar'), h('div', { class: 'tiny' }, 'Silme, kumlanma, sis, pencere dengeleme, çim, renk değiştirme, arka plan kaldırma, büyütme.'),
         h('div', { class: 'btnrow' }, btn('İleri araçlar', () => import('./advanced.js').then(m => m.openAdvanced(ed, L.id)), { icon: 'brush', id: 'set-advanced-open' }),
           btn('Sil', () => import('./advanced.js').then(m => m.openAdvanced(ed, L.id, 'erase')), { icon: 'wand', cls: 'sm' }),
-          btn('Gece stüdyosu', () => import('./night.js').then(m => m.openNight(ed, L.id)), { icon: 'moon', cls: 'sm', id: 'set-night-open' })),
+          btn('Gece stüdyosu', () => import('./night.js').then(m => m.openNight(ed, L.id)), { icon: 'moon', cls: 'sm', id: 'set-night-open' }),
+          btn('Yazıyı konunun arkasına al', () => import('./behind.js').then(m => m.openBehind(ed, L.id)), { icon: 'text', cls: 'sm', id: 'set-behind-open' })),
         L.edits && L.edits.length ? h('div', { class: 'tiny' + (L.altered ? ' warn' : '') }, `Bu fotoğrafa ${L.edits.length} ileri düzenleme yapıldı${L.altered ? '; gerçeği değiştiren düzenleme var, dışa aktarmada "Temsili görseldir" yazısı önerilir' : ''}. Orijinal saklı.`) : null);
     }
     if (L.fit) {
@@ -464,10 +466,36 @@ export function buildPanels(E, ed) {
     const fav = await getFavorites(); const rec = await getRecent();
     const list = h('div', { class: 'fontlist' });
     const search = h('input', { class: 'inp', type: 'search', placeholder: 'Font ara…', oninput: () => { q = search.value.trim().toLocaleLowerCase('tr'); draw(); } });
-    const cats = [{ value: 'all', label: 'Hepsi' }, { value: 'fav', label: '★ Favoriler' }, { value: 'recent', label: 'Son' }, ...CATEGORIES.map(c => ({ value: c.id, label: c.label }))];
+    const cats = [{ value: 'all', label: 'Hepsi' }, { value: 'pairs', label: 'Eşleşmeler' }, { value: 'fav', label: '★ Favoriler' }, { value: 'recent', label: 'Son' }, ...CATEGORIES.map(c => ({ value: c.id, label: c.label }))];
+    const catOf = f => fontState.byFamily.get(f)?.cat || '';
+    async function applyPair(pr) {
+      const patches = pairPatches(ed.doc.layers, pr, catOf, nearestWeight);
+      const ids = Object.keys(patches);
+      if (!ids.length) { toast('Bu çalışmada değiştirilecek yazı yok'); return; }
+      await Promise.all(ids.map(id => ensureFont(patches[id].font, patches[id].weight).catch(() => {})));
+      invalidateTextCache();
+      for (const id of ids) ed.livePatch(id, patches[id]);
+      ed.commit('pair'); refresh();
+      toast(`${pr.name}: ${ids.length} yazıya uygulandı. Beğenmezsen Geri al.`, { ms: 2200 });
+      draw();
+    }
+    function drawPairs() {
+      const rows = FONT_PAIRS.filter(pr => !q || (pr.name + ' ' + pairFamilies(pr).join(' ')).toLocaleLowerCase('tr').includes(q)).map(pr => {
+        const hd = pr.head, ac = pr.accent, bd = pr.body;
+        return h('div', { class: 'frow pair', role: 'button', tabindex: 0, 'data-pair': pr.id, onclick: () => applyPair(pr) },
+          h('span', { class: 'fp' },
+            h('b', { style: { fontFamily: `"${hd.family}", "UI"`, fontWeight: nearestWeight(hd.family, hd.weight), textTransform: hd.upper ? 'uppercase' : 'none', letterSpacing: ((hd.tracking || 0) / 1000) + 'em', fontSize: '22px', display: 'block', lineHeight: '1.1' } }, sample.value || 'Satılık Villa'),
+            h('i', { style: { fontFamily: `"${ac.family}", "UI"`, fontStyle: 'normal', fontSize: '22px', display: 'block', lineHeight: '1.2' } }, 'hayalinizdeki ev'),
+            h('span', { style: { fontFamily: `"${bd.family}", "UI"`, fontWeight: nearestWeight(bd.family, bd.weight), fontSize: '14px', display: 'block' } }, '3+1 · 145 m² · Bahçeli'),
+            h('small', {}, `${pr.name} · ${pairFamilies(pr).join(' + ')}`)));
+      });
+      list.replaceChildren(h('div', { class: 'tiny' }, 'Dokununca çalışmadaki bütün yazılara uygulanır: en büyük yazılar başlık, el yazısıyla olanlar vurgu, diğerleri metin olur.'), ...rows);
+      for (const pr of FONT_PAIRS) for (const f of pairFamilies(pr)) ensureFont(f, 400).catch(() => {});
+    }
     const seg = segmented(cats, cat, v => { cat = v; draw(); });
     const sample = h('input', { class: 'inp', type: 'text', placeholder: 'Önizleme yazısı', value: L.text.split('\n')[0].slice(0, 30) || 'Işıklı Şehir Ğüzel', oninput: () => draw() });
     function draw() {
+      if (cat === 'pairs') { drawPairs(); return; }
       let fs = fontState.list;
       if (cat === 'fav') fs = fav.map(f => fontState.byFamily.get(f)).filter(Boolean);
       else if (cat === 'recent') fs = rec.map(f => fontState.byFamily.get(f)).filter(Boolean);

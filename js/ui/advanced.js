@@ -415,7 +415,7 @@ export async function openAdvanced(ed, layerId, startTool = null) {
 
 // ——— tam çözünürlükte silme: yalnızca boyanan bölge, kenarı yumuşak dikişle ———
 // Fotoğrafın konusunu bul: dokunulan nokta, yoksa insan, yoksa en belirgin nesne, yoksa orta
-async function findSubject(c, subj) {
+export async function findSubject(c, subj) {
   if (subj?.type === 'tap') return { subj, m: await selectAt(c, subj.nx, subj.ny) };
   const d = await detect(c, { min: 0.4 }).catch(() => []);
   const big = d.filter(o => o.w * o.h > 0.01).sort((a, b) => b.score * Math.sqrt(b.w * b.h) - a.score * Math.sqrt(a.w * a.h));
@@ -429,7 +429,7 @@ function withAlpha(img, alpha) {
   return { width: img.width, height: img.height, data: d };
 }
 // Tam çözünürlük: önizlemede bulunan konunun çevresine yakından yeniden bakılır, kenarlar daha net çıkar
-async function cutoutFull(src, subj, pm, PW, PH, feather) {
+export async function cutoutFull(src, subj, pm, PW, PH, feather) {
   const W = src.width, H = src.height;
   const pa = alphaFromMask(pm, PW, PH, 0);
   let x0 = PW, y0 = PH, x1 = -1, y1 = -1;

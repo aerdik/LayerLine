@@ -1,6 +1,19 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.12.1';
+export const VERSION = '0.13.0';
 export const CHANGES = [
+  {
+    v: '0.13.0', date: '2026-12-12', title: 'Kampanya seti, yazıyı konunun arkasına alma, font eşleşmeleri',
+    items: [
+      'Yeni şablon grubu: Kampanya seti. 10 hazır düzen: iri başlık, konunun arkasında yazı, vurgu bandı, çerçeveli kart, iri sayı, köşe yazısı, ikiye bölünmüş (anahtar teslim), telefon bantlı iç sayfa, portföy kapağı ve kapanış sayfası',
+      'Setteki sayfaların hepsinde altta aynı yerde "HEMEN ARAYIN!" bandı var: iri telefon ve logo müşteri kartından kendiliğinden gelir. Bant yazısını istediğin gibi değiştirebilirsin',
+      'Başlıklar iri ve dar fontla (Türkçe harfli), vurgular el yazısıyla yazılır. Renkler müşterinin renklerinden gelir. Bütün yazılar örnek metindir, dokunup değiştir',
+      'Yazıyı konunun arkasına al: fotoğrafı seç › Arkaya yazı. Ev, insan ya da araba ayrılıp başlığın önüne geçer, başlık evin arkasında görünür. Yanlış yeri seçerse öne çıkacak şeye dokun. İnternetsiz çalışır (tanıma modeli gerekir)',
+      'Fotoğrafta yazı yoksa araç kendisi büyük bir "SATILIK" başlığı koyar. Telefon ve alt bant gibi küçük yazılar konunun önünde kalır',
+      'Öne alınan konu fotoğrafı izler: fotoğrafı taşır, döndürür, kırpar ya da renklerini ayarlarsan konu da onunla gider. Fotoğrafı değiştirirsen eski konu gizlenir. Geri almak için Geri al ya da "Önde: konu" katmanını sil',
+      'Font eşleşmeleri: font listesinde yeni Eşleşmeler sekmesi. 18 hazır ikili (Kampanya, Lüks, Modern, Kurumsal, Restoran, Otomotiv, Butik…). Birine dokununca başlık, el yazısı ve metin fontları tek seferde değişir',
+      'Nerede bulurum? panelinde "arkaya yazı", "konu önde" gibi aramalar artık bu araca götürüyor',
+    ],
+  },
   {
     v: '0.12.1', date: '2026-12-12', title: 'Gece stüdyosu ve otomatik ayar yenilendi',
     items: [

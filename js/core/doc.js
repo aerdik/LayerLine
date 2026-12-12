@@ -231,3 +231,22 @@ export function migrateDoc(d) {
   doc.v = DOC_VERSION;
   return doc;
 }
+
+// Konu kopyası (yazı konunun arkasında): kopya katman, kaynak fotoğrafın yerini, kırpmasını ve düzenlemesini izler.
+// Fotoğraf değiştirilirse (başka görsel konursa) eski konu yanlış durur: o zaman gizlenir.
+export const FOLLOW_KEYS = ['x', 'y', 'w', 'h', 'rot', 'flipX', 'flipY', 'crop', 'fit', 'adjust'];
+export function syncFollowers(doc) {
+  let changed = false;
+  for (const L of doc.layers) {
+    if (!L.follow) continue;
+    const S = doc.layers.find(l => l.id === L.follow); if (!S) continue;
+    if (L.followAsset && S.assetId !== L.followAsset) { if (L.visible) { L.visible = false; changed = true; } continue; }
+    for (const k of FOLLOW_KEYS) {
+      const v = S[k];
+      if (v === undefined) continue;
+      const same = v && typeof v === 'object' ? JSON.stringify(v) === JSON.stringify(L[k]) : v === L[k];
+      if (!same) { L[k] = v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v; changed = true; }
+    }
+  }
+  return changed;
+}
