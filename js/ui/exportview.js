@@ -1,7 +1,8 @@
 // Dışa aktarma ekranı: önizleme (tasarım, akış, profil, carousel), boyut, biçim, filigran,
 // netleştirme, açıklama; Fotoğraflar'a kaydet, onay için düşük çözünürlüklü kopya.
 import { h, icon, btn, iconBtn, toast, segmented, slider, toggle, colorField, field, pickFiles, promptBox } from './dom.js';
-import { EXPORT_DEFAULTS, outputSize, splitRects, watermarkRect, WM_POSITIONS, tileGrid, fileNames, unsharp, captionTrim } from '../core/exportcore.js';
+import { EXPORT_DEFAULTS, outputSize, splitRects, watermarkRect, WM_POSITIONS, tileGrid, fileNames, unsharp, captionTrim, proofLabelText } from '../core/exportcore.js';
+import { listVersions } from '../core/versions.js';
 import { splitSpec, tileCount, splitTiles, tileLabel } from '../core/split.js';
 import { renderToCanvas } from '../core/render.js';
 import { saveProject, kv, listProjects } from '../core/store.js';
@@ -31,6 +32,9 @@ export async function openExport(app, docIn) {
   // müşterinin geçmiş işleri (profil önizlemesi için)
   const pastThumbs = docIn.clientId ? listProjects().then(ps => ps.filter(p => p.clientId === docIn.clientId && p.id !== docIn.id && p.thumb).slice(0, 12).map(p => p.thumb)).catch(() => []) : Promise.resolve([]);
   let previewMode = 'design';
+  // Onay etiketi: son elle kaydedilen sürümün adı (v1, v2…) ve tarih, onay görselinin altına yazılır
+  const lastVer = docIn.id ? (await listVersions(docIn.id).catch(() => [])).find(v => !v.auto && v.label) : null;
+  const proofL = { on: saved.proofLabel?.on !== false, version: lastVer?.label || '', note: saved.proofLabel?.note ?? 'Onay bekliyor' };
 
   const logos = doc.layers.filter(l => l.type === 'logo' && l.assetId);
   if (opt.watermark.kind === 'logo' && !opt.watermark.assetId && logos[0]) opt.watermark.assetId = logos[0].assetId;
@@ -48,7 +52,7 @@ export async function openExport(app, docIn) {
   const onKey = e => { if (e.key === 'Escape' && !document.querySelector('.sheet-wrap,.modal-wrap,.savebox')) close(); };
   document.addEventListener('keydown', onKey);
   function close() { persistOpts(); document.removeEventListener('keydown', onKey); root.remove(); }
-  function persistOpts() { const o = clone(opt); delete o.caption; kv.set('exportLast', o).catch(() => {}); if ((docIn.caption || '') !== opt.caption) { docIn.caption = opt.caption; doc.caption = opt.caption; saveProject(docIn).catch(() => {}); } }
+  function persistOpts() { const o = clone(opt); delete o.caption; o.proofLabel = { on: proofL.on, note: proofL.note }; kv.set('exportLast', o).catch(() => {}); if ((docIn.caption || '') !== opt.caption) { docIn.caption = opt.caption; doc.caption = opt.caption; saveProject(docIn).catch(() => {}); } }
 
   // --- seçenekler ---
   function drawOpts() {
@@ -102,6 +106,12 @@ export async function openExport(app, docIn) {
     opts.append(h('h4', {}, 'Açıklama'), cap, h('div', { class: 'row' }, capInfo, btn('Panoya kopyala', async () => { toast((await copyText(opt.caption)) ? 'Açıklama kopyalandı' : 'Kopyalanamadı', { kind: 'ok' }); }, { icon: 'clipboard', cls: 'sm' })));
     opts.append(h('div', { class: 'tiny' }, 'Kaydedilen dosyalara konum ve cihaz bilgisi (EXIF) eklenmez. Renkler sRGB olarak kaydedilir; Instagram’da renk kayması olmaz.'));
     // Düğmeler
+    // Onay etiketi
+    const pv = h('input', { class: 'inp', id: 'ex-proof-ver', value: proofL.version, placeholder: 'Sürüm (ör. v2)', oninput: () => { proofL.version = pv.value; pInfo.textContent = proofLabelText({ ...proofL, client: vars.musteri }); } });
+    const pn = h('input', { class: 'inp', id: 'ex-proof-note', value: proofL.note, placeholder: 'Not (ör. Onay bekliyor)', oninput: () => { proofL.note = pn.value; pInfo.textContent = proofLabelText({ ...proofL, client: vars.musteri }); } });
+    const pInfo = h('div', { class: 'tiny', id: 'ex-proof-text' }, proofLabelText({ ...proofL, client: vars.musteri }));
+    opts.append(h('h4', {}, 'Onay görseli'), Object.assign(toggle('Altına sürüm, tarih ve not yaz', proofL.on, v => { proofL.on = v; }), { id: 'ex-proof-on' }), h('div', { class: 'row' }, pv, pn), pInfo,
+      h('div', { class: 'tiny' }, lastVer ? `Son kayıtlı sürüm: ${lastVer.label}.` : 'Sürüm geçmişinde kayıtlı sürüm yok; istersen buraya kendin yaz.'));
     opts.append(h('div', { class: 'actions' },
       btn(parts > 1 && opt.split ? `Fotoğraflar’a kaydet (${parts} parça)` : 'Fotoğraflar’a kaydet / paylaş', () => doExport(), { icon: 'download', cls: 'primary', id: 'ex-save' }),
       btn('Onay için gönder', () => doExport({ proof: true }), { icon: 'share', title: 'Müşteriye düşük çözünürlüklü, filigranlı kopya' }),
@@ -149,7 +159,14 @@ export async function openExport(app, docIn) {
     });
     if (wm.on && wm.pos !== 'tile' && rects.length > 1) for (const pc of outs) await drawWatermark(pc.getContext('2d'), 0, 0, pc.width, pc.height, wm);
     if (altered && opt.repLabel) for (const pc of outs) drawRepLabel(pc.getContext('2d'), pc.width, pc.height);
+    if (proof && proofL.on) { const t = proofLabelText({ ...proofL, client: vars.musteri }); if (t) for (const pc of outs) drawProofBand(pc.getContext('2d'), pc.width, pc.height, t); }
     return outs;
+  }
+  function drawProofBand(x, W, H, text) {
+    const fs = Math.max(12, Math.round(Math.min(W, H) * 0.028)), bh = Math.round(fs * 2.1);
+    x.save(); x.fillStyle = 'rgba(0,0,0,.72)'; x.fillRect(0, H - bh, W, bh);
+    x.font = `600 ${fs}px Inter, system-ui, sans-serif`; x.textBaseline = 'middle'; x.textAlign = 'center'; x.fillStyle = '#fff';
+    x.fillText(text, W / 2, H - bh / 2, W - fs * 2); x.restore();
   }
   function drawRepLabel(x, W, H) {
     const fs = Math.max(11, Math.round(Math.min(W, H) * 0.022)), pad = Math.round(fs * 0.8);

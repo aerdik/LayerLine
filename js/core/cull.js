@@ -120,3 +120,41 @@ export function quietCorner(img, frac = 0.22) {
   }
   return { corner: best.corner, bright: best.bright };
 }
+
+// ——— Elle eleme: yıldız (0–5), renk etiketi, seçildi / reddedildi bayrağı, ada göre arama ———
+export const LABEL_COLORS = [
+  { id: 'red', label: 'Kırmızı', hex: '#ff5a4f' }, { id: 'yellow', label: 'Sarı', hex: '#ffd23f' }, { id: 'green', label: 'Yeşil', hex: '#2bd96b' },
+  { id: 'blue', label: 'Mavi', hex: '#3fa9ff' }, { id: 'purple', label: 'Mor', hex: '#b37bff' },
+];
+export const nextColor = c => { const i = LABEL_COLORS.findIndex(x => x.id === c); return i === LABEL_COLORS.length - 1 ? '' : LABEL_COLORS[i + 1].id; };
+// Aynı yıldıza tekrar dokununca sıfırlanır
+export const setStars = (cur, n) => (cur === n ? 0 : Math.max(0, Math.min(5, n)));
+const fold = s => String(s || '').toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i');
+// f: { flag: 'all'|'pick'|'reject'|'none', minStars, color, q } → eşleşen öğelerin sırası (asıl dizideki yerleri)
+export function filterItems(items, f = {}) {
+  const q = fold(f.q).trim();
+  const out = [];
+  items.forEach((it, i) => {
+    const flag = it.flag || '';
+    if (f.flag === 'pick' && flag !== 'pick') return;
+    if (f.flag === 'reject' && flag !== 'reject') return;
+    if (f.flag === 'none' && flag) return;
+    if (f.minStars && (it.stars || 0) < f.minStars) return;
+    if (f.color && it.color !== f.color) return;
+    if (q && !fold(it.name).includes(q)) return;
+    out.push(i);
+  });
+  return out;
+}
+export function cullCounts(items) {
+  const c = { all: items.length, pick: 0, reject: 0, none: 0, stars: [0, 0, 0, 0, 0, 0], colors: {} };
+  for (const it of items) { c[it.flag || 'none']++; c.stars[it.stars || 0]++; if (it.color) c.colors[it.color] = (c.colors[it.color] || 0) + 1; }
+  return c;
+}
+// Bayrak dizideki yeri de belirler: reddedilen dışarıda kalır, seçilen geri alınır
+export function applyFlag(it, flag) {
+  const nf = it.flag === flag ? '' : flag;
+  it.flag = nf;
+  if (nf === 'reject') it.skip = true; else if (nf === 'pick') it.skip = false;
+  return it;
+}

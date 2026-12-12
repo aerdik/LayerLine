@@ -79,3 +79,10 @@ export function unsharp(data, w, h, amount = 0.35) {
 }
 
 export function captionTrim(s) { return String(s || '').replace(/\r/g, '').slice(0, 2200); }
+
+// Onay görselinin alt bandındaki yazı: "v2 · 12.12.2026 · Onay bekliyor"
+export function proofLabelText({ version = '', date = new Date(), note = 'Onay bekliyor', client = '' } = {}) {
+  const d = date instanceof Date ? date : new Date(date);
+  const ds = isNaN(d) ? '' : `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
+  return [String(version || '').trim(), String(client || '').trim(), ds, String(note || '').trim()].filter(Boolean).join(' · ').slice(0, 120);
+}

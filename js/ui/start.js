@@ -114,6 +114,7 @@ export async function renderStart(app) {
   const cal = await import('./calendar.js').then(m => m.calendarSummary()).catch(() => ({ total: 0, today: 0, late: 0, upcoming: 0 }));
   const brandGrid = h('div', { class: 'grid' },
     h('button', { class: 'tile accent', type: 'button', id: 'ws-templates', onclick: () => app.openTemplates({}) }, icon('stack'), h('b', {}, 'Şablondan başla'), h('small', {}, 'Yeni ilan, satıldı, menü, kampanya… müşterinin logosu ve renkleriyle')),
+    h('button', { class: 'tile', type: 'button', id: 'ws-bulk', onclick: () => app.openBulkPosts({}) }, icon('copy'), h('b', {}, 'Listeden gönderi'), h('small', {}, 'İlan listesini yapıştır, her ilana bir gönderi')),
     h('button', { class: 'tile', type: 'button', id: 'ws-clients', onclick: () => app.openClients() }, icon('user'), h('b', {}, 'Müşteriler'), h('small', {}, clients.length ? `${clients.length} müşteri kartı` : 'Logo, renk ve bilgileri bir kere gir')),
     h('button', { class: 'tile' + (cal.today || cal.late ? ' accent' : ''), type: 'button', id: 'ws-calendar', onclick: () => app.openCalendar() }, icon('clock'), h('b', {}, 'İçerik takvimi'),
       h('small', {}, cal.today ? `Bugün ${cal.today} gönderi paylaşılacak` : cal.late ? `${cal.late} gönderinin tarihi geçti` : cal.upcoming ? `${cal.upcoming} planlı gönderi` : 'Kime, ne zaman, ne paylaşılacak')));

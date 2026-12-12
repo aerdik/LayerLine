@@ -32,7 +32,7 @@ export async function openVersions(app, ed, makeThumb) {
     toast(`${v.label} olarak kaydedildi`); draw();
   }, { icon: 'plus', cls: 'primary', id: 'ver-save' });
   const s = sheet({ title: 'Sürüm geçmişi', body: h('div', { class: 'col' },
-    h('div', { class: 'tiny' }, 'Eski bir hale dönmek şimdiki hali silmez; o da listede saklanır. Onay görseline sürüm adını (v1, v2…) yazdırabilirsin.'),
+    h('div', { class: 'tiny' }, 'Eski bir hale dönmek şimdiki hali silmez; o da listede saklanır. Onay için gönderdiğin görselin altına son sürüm adı (v1, v2…) ve tarih kendiliğinden yazılır.'),
     h('div', { class: 'btnrow' }, saveBtn), list) });
   await draw();
   return { close: () => s.close(), get items() { return items; } };

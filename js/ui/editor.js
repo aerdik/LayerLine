@@ -532,7 +532,7 @@ export async function openEditor(app, doc) {
     'add-icon': () => import('./logo.js').then(m => m.openIconPicker(api())), 'vectorize': () => import('./logo.js').then(m => m.openVectorize(api())), 'logo-kit': () => import('./logo.js').then(m => m.openLogoKit(api())), 'logo-studio': () => toolFns.logostudio(), 'logo-starter': () => import('./logo.js').then(m => m.openLogoStarter(app, { clientId: E.doc.clientId })),
     'export-vector': () => import('./vexportui.js').then(m => m.openVectorExport(api())), 'logo-package': () => import('./logo.js').then(m => m.openLogoKit(api())),
     'text-to-shape': () => import('./vectortools.js').then(m => m.textToShape(api())), 'shape-combine': () => import('./vectortools.js').then(m => m.openCombine(api())),
-    'pen': () => import('./vectortools.js').then(m => m.openPen(api())), 'mockups': () => import('./mockups.js').then(m => m.openMockups(api())),
+    'pen': () => import('./vectortools.js').then(m => m.openPen(api())), 'parcel': () => import('./parcel.js').then(m => m.openParcel(api(), null)), 'mockups': () => import('./mockups.js').then(m => m.openMockups(api())),
     'hide-area': () => addHide('blur'), 'effects': () => panels.focusLayerSetting('effects'),
     'front': () => arrange('front'), 'back': () => arrange('back'), 'gradient-text': () => panels.focusLayerSetting('fill'),
   });

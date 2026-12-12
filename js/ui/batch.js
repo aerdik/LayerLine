@@ -11,12 +11,12 @@ import { getAsset, kv } from '../core/store.js';
 import { openDevelop, compactAdjust, autoParts, autoFor, listPresets, loadCustomLuts } from './develop.js';
 import { shareOrDownload } from './share.js';
 import { safeFileName } from '../core/util.js';
-import { coverScore, quietCorner } from '../core/cull.js';
+import { coverScore, quietCorner, LABEL_COLORS, nextColor, setStars, filterItems, cullCounts, applyFlag } from '../core/cull.js';
 import { listClients } from '../core/clients.js';
 
 const SESSION = 'batchSession';
 export async function loadSession() { return (await kv.get(SESSION)) || { items: [], opts: {} }; }
-async function saveSession(s) { await kv.set(SESSION, { items: s.items.map(i => ({ assetId: i.assetId, adjust: i.adjust || {}, skip: !!i.skip, name: i.name || '' })), opts: s.opts }); }
+async function saveSession(s) { await kv.set(SESSION, { items: s.items.map(i => ({ assetId: i.assetId, adjust: i.adjust || {}, skip: !!i.skip, name: i.name || '', stars: i.stars || 0, color: i.color || '', flag: i.flag || '' })), opts: s.opts, filter: s.filter }); }
 
 // Bütün dizi için otomatik ayarları hesapla (UI'dan bağımsız; test edilebilir)
 export function computeBatch(items, imgs, opts) {
@@ -52,6 +52,26 @@ export async function openBatch(app, { assetIds = null } = {}) {
   let showBefore = false, busy = false;
 
   const grid = h('div', { class: 'bt-grid', id: 'bt-grid' });
+  // Elle eleme: süzgeç (kabul / ret / yıldız / renk / ad)
+  S.filter = { flag: 'all', minStars: 0, color: '', q: '', ...(S.filter || {}) };
+  const F = S.filter;
+  const cullBar = h('div', { class: 'cull-bar', id: 'bt-cull' });
+  const searchInp = h('input', { class: 'inp cull-q', id: 'bt-q', type: 'search', placeholder: 'Adına göre ara', value: F.q, oninput: () => { F.q = searchInp.value; saveSession(S); drawGrid(); } });
+  function drawCullBar() {
+    const c = cullCounts(S.items);
+    const chip = (id, label, n) => h('button', { class: 'chip' + (F.flag === id ? ' on' : ''), id: 'bt-f-' + id, onclick: () => { F.flag = id; saveSession(S); drawGrid(); } }, `${label} ${n}`);
+    const starSel = h('select', { class: 'inp cull-stars', id: 'bt-minstars', onchange: () => { F.minStars = +starSel.value; saveSession(S); drawGrid(); } },
+      [0, 1, 2, 3, 4, 5].map(n => h('option', { value: n, selected: F.minStars === n }, n ? '★'.repeat(n) + ' ve üstü' : 'Her yıldız')));
+    const dots = LABEL_COLORS.map(col => h('button', { class: 'cull-dot' + (F.color === col.id ? ' on' : ''), id: 'bt-fc-' + col.id, title: col.label + ' etiketliler', style: { background: col.hex }, onclick: () => { F.color = F.color === col.id ? '' : col.id; saveSession(S); drawGrid(); } }, c.colors[col.id] ? String(c.colors[col.id]) : ''));
+    cullBar.replaceChildren(
+      h('div', { class: 'chips' }, chip('all', 'Hepsi', c.all), chip('pick', 'Seçilen', c.pick), chip('reject', 'Reddedilen', c.reject), chip('none', 'İşaretsiz', c.none)),
+      h('div', { class: 'cull-row' }, starSel, h('div', { class: 'cull-dots' }, dots), searchInp),
+      c.reject ? btn(`Reddedilenleri kaldır (${c.reject})`, async () => {
+        if (!(await confirmBox('Reddedilenleri kaldır', `${c.reject} fotoğraf listeden çıkarılsın mı? Fotoğrafların kendisi silinmez.`, { ok: 'Kaldır' }))) return;
+        S.items = S.items.filter(i => i.flag !== 'reject'); await saveSession(S); drawGrid();
+      }, { icon: 'trash', cls: 'sm ghost', id: 'bt-drop-rejects' }) : null,
+      h('div', { class: 'tiny' }, 'Yıldız ver, renkle işaretle, kabul ya da ret et. Reddedilenler dizide yer almaz.'));
+  }
   const countEl = h('span', { class: 'badge' });
   const thumbs = new Map();
   function thumbFor(it, before) {
@@ -80,16 +100,25 @@ export async function openBatch(app, { assetIds = null } = {}) {
   function drawGrid() {
     const cover = coverIndex();
     countEl.textContent = `${S.items.filter(i => !i.skip).length}/${S.items.length}`;
+    drawCullBar();
     if (!S.items.length) { grid.replaceChildren(h('div', { class: 'empty', style: { gridColumn: '1/-1' } }, 'Fotoğraf ekle. 20 fotoğrafı tek tuşla, her birini kendine göre düzelteceğim.')); return; }
-    grid.replaceChildren(...S.items.map((it, k) => {
+    const shown = filterItems(S.items, F);
+    if (!shown.length) { grid.replaceChildren(h('div', { class: 'empty', style: { gridColumn: '1/-1' } }, 'Bu süzgece uyan fotoğraf yok.', h('br'), btn('Süzgeci temizle', () => { Object.assign(F, { flag: 'all', minStars: 0, color: '', q: '' }); searchInp.value = ''; saveSession(S); drawGrid(); }, { cls: 'sm', id: 'bt-f-clear' }))); return; }
+    grid.replaceChildren(...shown.map(k => {
+      const it = S.items[k];
       const img = h('img', { src: thumbFor(it, showBefore), alt: '' });
       const hold = v => () => { img.src = thumbFor(it, v || showBefore); };
       img.addEventListener('pointerdown', hold(true)); ['pointerup', 'pointerleave', 'pointercancel'].forEach(e => img.addEventListener(e, hold(false)));
       return h('div', { class: 'bt-card' + (it.skip ? ' skip' : ''), id: 'bt-card-' + k },
-        h('div', { class: 'bt-img' }, img, it.skip ? h('span', { class: 'bt-tag' }, 'Dışarıda') : k === cover ? h('span', { class: 'bt-tag cover', title: 'En net, dengeli ve renkli kare' }, k === 0 ? 'Kapak' : 'Kapak önerisi') : null),
+        h('div', { class: 'bt-img' }, img, it.skip ? h('span', { class: 'bt-tag' }, it.flag === 'reject' ? 'Reddedildi' : 'Dışarıda') : k === cover ? h('span', { class: 'bt-tag cover', title: 'En net, dengeli ve renkli kare' }, k === 0 ? 'Kapak' : 'Kapak önerisi') : null),
+        h('div', { class: 'bt-cull' },
+          h('div', { class: 'bt-stars', role: 'group', 'aria-label': 'Yıldız' }, [1, 2, 3, 4, 5].map(n => h('button', { class: 'bt-star' + ((it.stars || 0) >= n ? ' on' : ''), id: `bt-star-${k}-${n}`, 'aria-label': n + ' yıldız', onclick: () => { it.stars = setStars(it.stars || 0, n); saveSession(S); drawGrid(); } }, '★'))),
+          h('button', { class: 'bt-color', id: 'bt-color-' + k, title: 'Renk etiketi', style: { background: (LABEL_COLORS.find(x => x.id === it.color) || {}).hex || 'transparent' }, onclick: () => { it.color = nextColor(it.color || ''); saveSession(S); drawGrid(); } }),
+          h('button', { class: 'bt-flag pick' + (it.flag === 'pick' ? ' on' : ''), id: 'bt-pick-' + k, title: 'Kabul', onclick: () => { applyFlag(it, 'pick'); saveSession(S); drawGrid(); } }, '✓'),
+          h('button', { class: 'bt-flag reject' + (it.flag === 'reject' ? ' on' : ''), id: 'bt-reject-' + k, title: 'Ret', onclick: () => { applyFlag(it, 'reject'); saveSession(S); drawGrid(); } }, '✕')),
         h('div', { class: 'bt-act' },
           iconBtn('sun', 'Tek başına ince ayar', () => tune(k), 'sm'),
-          iconBtn(it.skip ? 'eye' : 'eyeoff', it.skip ? 'Diziye geri al' : 'Diziden çıkar', () => { it.skip = !it.skip; saveSession(S); drawGrid(); }, 'sm'),
+          iconBtn(it.skip ? 'eye' : 'eyeoff', it.skip ? 'Diziye geri al' : 'Diziden çıkar', () => { it.skip = !it.skip; if (!it.skip && it.flag === 'reject') it.flag = ''; saveSession(S); drawGrid(); }, 'sm'),
           k === cover && k > 0 ? iconBtn('up', 'Başa al (kapak yap)', () => { const [x] = S.items.splice(k, 1); S.items.unshift(x); saveSession(S); drawGrid(); toast('Kapak başa alındı; dışa aktarmada ilk sırada olur', { ms: 1600 }); }, 'sm cover-up') : null,
           iconBtn('trash', 'Listeden kaldır', () => { S.items.splice(k, 1); saveSession(S); drawGrid(); }, 'sm')));
     }));
@@ -198,7 +227,7 @@ export async function openBatch(app, { assetIds = null } = {}) {
     iconBtn('gear', 'Ayarlar', () => app.openSettings()));
   const body = h('main', { class: 'start-b bt' },
     h('div', { class: 'row' }, btn('Fotoğraf ekle', addPhotos, { icon: 'plus', id: 'bt-add' }), btn('Karttan aktar', () => app.openImport(), { icon: 'sd', cls: 'ghost', id: 'bt-sd' })),
-    h('div', { class: 'bt-wrap' }, opts, grid));
+    h('div', { class: 'bt-wrap' }, opts, h('div', { class: 'bt-main' }, cullBar, grid)));
   registerCommands('batch', {});
   app.mount(h('div', { class: 'view' }, top, body));
   drawGrid();

@@ -34,6 +34,7 @@ const app = {
   async openClients(opts) { this.editor = null; const { openClients } = await import('./ui/clients.js'); return openClients(this, opts); },
   async openClient(id) { this.editor = null; const { openClientEditor } = await import('./ui/clients.js'); return openClientEditor(this, id); },
   async openTemplates(opts = {}) { this.editor = null; const { openTemplates } = await import('./ui/tplpick.js'); return openTemplates(this, opts); },
+  async openBulkPosts(opts = {}) { this.editor = null; const { openBulkPosts } = await import('./ui/bulkposts.js'); return openBulkPosts(this, opts); },
   async openBatch(opts = {}) { this.editor = null; const { openBatch } = await import('./ui/batch.js'); return openBatch(this, opts); },
   async openImport() { this.editor = null; const { openImport } = await import('./ui/importer.js'); return openImport(this); },
   async openCalendar(opts = {}) { this.editor = null; const { openCalendar } = await import('./ui/calendar.js'); return openCalendar(this, opts); },
@@ -98,7 +99,7 @@ async function boot() {
     settings: () => app.openSettings(), backup: () => app.openSettings('storage'), storage: () => app.openSettings('storage'),
     trash: () => app.openSettings('trash'), 'ai-model': () => app.openSettings('ai'), about: () => app.openSettings('about'), consent: () => app.showConsent(true),
     update: () => app.openSettings('about'), accent: () => app.openSettings('look'), new: () => app.openStart(),
-    batch: () => app.openBatch(), sd: () => app.openImport(), calendar: () => app.openCalendar(),
+    batch: () => app.openBatch(), 'bulk-posts': () => app.openBulkPosts(), sd: () => app.openImport(), calendar: () => app.openCalendar(),
     clients: () => app.openClients(), templates: () => app.openTemplates({}), 'client-new': () => app.openClients().then(() => document.getElementById('cl-new')?.click()),
   });
   // "?p=id" ile doğrudan açılış (kestirme / ana ekran kısayolu için)

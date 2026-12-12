@@ -374,7 +374,7 @@ input[type=color]::-webkit-color-swatch-wrapper { padding: 3px; } input[type=col
 /* ——— Toplu düzenleme ve karttan aktarma ——— */
 .bt-wrap { display: flex; flex-direction: column; gap: 14px; }
 .bt-opts { display: flex; flex-direction: column; gap: 8px; }
-.bt-wrap > .bt-grid { order: -1; }
+.bt-wrap > .bt-main { order: -1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .bt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .bt-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; padding: 0; color: var(--tx); text-align: left; }
 .bt-card.skip { opacity: .45; }
@@ -392,7 +392,7 @@ input[type=color]::-webkit-color-swatch-wrapper { padding: 3px; } input[type=col
 @media (orientation: landscape) and (min-width: 700px) {
   .bt-wrap { flex-direction: row; align-items: flex-start; }
   .bt-opts { flex: 0 0 320px; position: sticky; top: 0; }
-  .bt-wrap > .bt-grid { flex: 1; order: 0; }
+  .bt-wrap > .bt-main { flex: 1; order: 0; }
 }
 .ex-tiles { align-content: center; }
 .ex-tile { position: relative; min-width: 0; }
@@ -505,3 +505,41 @@ input[type=color]::-webkit-color-swatch-wrapper { padding: 3px; } input[type=col
 .mock-grid .tpl-card.on canvas { opacity: 1; border-color: var(--acc); }
 #vex-notes { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .pen-canvas { cursor: crosshair; }
+
+/* Listeden toplu gönderi */
+.bp-head { gap: 10px; }
+.bp-head .row.wrap { flex-wrap: wrap; gap: 8px; }
+.bp-head .row.wrap > select { flex: 1 1 160px; min-width: 0; }
+.bp-text { min-height: 140px; font-size: 14px; line-height: 1.45; }
+.bp-list { display: flex; flex-direction: column; gap: 12px; margin: 14px 0; }
+.bp-card { display: flex; gap: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px; align-items: flex-start; }
+.bp-prev { flex: 0 0 34%; max-width: 220px; }
+.bp-th { width: 100%; height: auto; display: block; border-radius: 8px; background: #0b0b0d; }
+.bp-body { flex: 1; min-width: 0; gap: 6px; }
+.bp-sum { white-space: pre-line; color: var(--tx2, #aab); }
+.bp-det > summary { cursor: pointer; font-size: 13px; color: var(--acc); padding: 4px 0; }
+.bp-foot { position: sticky; bottom: 0; background: var(--bg); padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); }
+.warn-tx { color: #ffcf7a; }
+@media (max-width: 420px) { .bp-card { flex-direction: column; } .bp-prev { max-width: none; flex-basis: auto; width: 60%; align-self: center; } }
+
+/* Elle eleme */
+.cull-bar { display: flex; flex-direction: column; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+.cull-bar .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.cull-bar .chip { border: 1px solid var(--line); background: transparent; color: var(--tx); border-radius: 999px; padding: 5px 11px; font-size: 13px; }
+.cull-bar .chip.on { background: var(--acc); border-color: var(--acc); color: #fff; }
+.cull-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cull-stars { width: auto; min-width: 120px; }
+.cull-q { flex: 1; min-width: 120px; }
+.cull-dots { display: flex; gap: 6px; }
+.cull-dot { width: 28px; height: 28px; border-radius: 50%; border: 2px solid transparent; color: #000; font-size: 11px; font-weight: 700; padding: 0; }
+.cull-dot.on { border-color: #fff; box-shadow: 0 0 0 2px var(--acc); }
+.bt-cull { display: flex; align-items: center; gap: 4px; padding: 6px 6px 0; flex-wrap: wrap; row-gap: 6px; }
+.bt-stars { display: flex; flex: 1 0 100%; justify-content: space-between; max-width: 150px; }
+.bt-flag { order: 2; }
+.bt-star { background: none; border: 0; color: #5a5a62; font-size: 16px; line-height: 1; padding: 4px 1px; min-width: 19px; }
+.bt-star.on { color: #ffd23f; }
+.bt-color { width: 22px; height: 22px; border-radius: 50%; border: 1.5px dashed #777; margin-left: auto; padding: 0; order: 3; }
+.bt-flag { background: none; border: 1px solid var(--line); color: var(--mut, #aaa); border-radius: 8px; width: 30px; height: 28px; padding: 0; font-size: 14px; flex: none; }
+.bt-color { flex: none; }
+.bt-flag.pick.on { background: #1f8f4e; border-color: #1f8f4e; color: #fff; }
+.bt-flag.reject.on { background: #b23a33; border-color: #b23a33; color: #fff; }

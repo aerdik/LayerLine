@@ -1,6 +1,17 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.7.0';
+export const VERSION = '0.8.0';
 export const CHANGES = [
+  {
+    v: '0.8.0', date: '2026-12-12', title: 'Listeden toplu gönderi, parsel sınırı, elle eleme',
+    items: [
+      'Listeden gönderi (Başlangıç > Listeden gönderi): emlakçının WhatsApp ya da not metnini yapıştır, her ilan için hazır bir gönderi çıkar. Fiyat, oda, m², kat, konum, ada/parsel (araçta yıl, km, yakıt, vites) metinden kendiliğinden okunur',
+      'Her ilanın kartında önizleme, eksik bilgi uyarısı ve "Bilgileri düzelt" var. Fotoğrafları tek tek ya da hepsini sırayla dağıtarak koyarsın; "Hepsini oluştur" deyince açıklamaları da içinde, Son çalışmalar’a kaydedilir',
+      'Kiralıkta fiyatın yanına "/ ay" eklenir; araç ilanları gelirse galeri şablonuna kendisi geçer; Haftanın ilanları şablonu seçilirse 4’er ilan bir gönderide toplanır',
+      'Parsel sınırı (fotoğraf seçiliyken Parsel): arsa ya da tarla fotoğrafında köşelere dokunarak sınırı çiz; ada, parsel ve m² (ya da dönüm) etiketi ve "Sınırlar yaklaşıktır" notu eklenir. Sonradan "Parseli düzenle" ile köşeleri değiştirebilirsin',
+      'Toplu düzenlemede elle eleme: her fotoğrafa yıldız, renk etiketi, kabul ya da ret. Seçilen, reddedilen, yıldız, renk ve ada göre süzgeç; "Reddedilenleri kaldır" tek dokunuşla',
+      'Onay için gönderilen görselin altına son kayıtlı sürüm adı (v1, v2…), tarih ve not yazılır (Dışa aktar > Onay görseli). İstersen kapatabilir, notu değiştirebilirsin',
+    ],
+  },
   {
     v: '0.7.0', date: '2026-12-12', title: 'Logoyu PDF, SVG, EPS olarak kaydetme, kalem ve maketler',
     items: [
