@@ -1,6 +1,21 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.9.0';
+export const VERSION = '0.10.0';
 export const CHANGES = [
+  {
+    v: '0.10.0', date: '2026-12-12', title: 'Serbest ekleme, 19 yeni sektör şablonu, hızlı gönderi',
+    items: [
+      'Ekle (alttaki araçların en başında, her zaman görünür): yazı, başlık, fotoğraf, müşteri logosu, kutu, daire, çizgi, ok, yıldız, ikon, kalem, serbest çizim ve gizleme alanı tek yerde. Şablonun üstüne ya da yanına istediğini koyarsın',
+      '12 hazır etiket: YENİ, %20 İNDİRİM, FIRSAT, SATILDI, SON 3 GÜN, ÜCRETSİZ KARGO, AÇILDIK, KAMPANYA, ACİL SATILIK, SIFIR KM, GÜNÜN MENÜSÜ, HEMEN ARA. Renkleri müşterinin renklerinden gelir, yazısına iki kez dokunup değiştirirsin',
+      'Etiket tek parça taşınır, büyür, döner, kopyalanır, silinir. Parçaları ayrı oynatmak istersen seçip Ayır',
+      'Müşteri bilgisi tek dokunuşla: telefon, adres, web, Instagram, e-posta, çalışma saatleri (ikonuyla birlikte), hashtagler, yasal bilgi ve hazır yazılar',
+      'Şablondaki her öğe serbest: taşı, büyüt, döndür, sil, rengini değiştir. Bir yazının kendiliğinden küçülüp büyümesini istemezsen seç, Şablondan ayır',
+      '19 yeni sektör şablonu. Yemek: vitrin, ızgara menü, haftalık menü, kombo, sipariş. Oto galeri: vitrin, detay, ekspertiz, kredi. Giyim ve dükkan: ürün ızgarası, kemerli vitrin, dükkan vitrini, fiyat etiketi. Sanayi: fiyat listesi, vitrin, randevu. Herkes için: geri sayım, açıldık, anket',
+      'Şablon grupları müşterinin sektörüne göre adlanır: galeride "Araç ilanı", yemekte "Menü / ürün", sanayide "Hizmet / fiyat"',
+      'Hızlı gönderi (Başlangıç ekranının en üstü): fotoğrafları seç, son müşterinle şablonlar fotoğraf sayısına göre sıralanır. "Oluştur ve hemen dışa aktar" ile tek dokunuşla paylaşım ekranına geçersin',
+      'İlk kullanımda kısa ipuçları çıkar; düzenleyicideki ipucu hiçbir düğmenin üstüne binmez, ilk dokunuşta kapanır. Ayarlar > Yardım ve ipuçları ile yeniden gösterirsin ya da kapatırsın',
+      'Dışa aktarmada Boyut ve Biçim seçicileri bazı telefonlarda ezilip görünmüyordu, düzeltildi. iPad ve yatay telefonda ekranlar ortada, okunur genişlikte',
+    ],
+  },
   {
     v: '0.9.0', date: '2026-12-12', title: 'Şablon kütüphanesi ve 12 yeni emlak şablonu',
     items: [

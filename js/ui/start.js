@@ -7,6 +7,7 @@ import { formatDateTR, uid, clone } from '../core/util.js';
 import { importImage } from './assets.js';
 import { registerCommands } from './commands.js';
 import { listClients, sectorOf } from '../core/clients.js';
+import { showHint } from './hints.js';
 
 const WS_ICON = { post: 'image', photo: 'photos', carousel: 'carousel', grid: 'grid', story: 'story', logo: 'logo', batch: 'wand', draw: 'brush', night: 'moon' };
 const SOON_STEP = {};
@@ -111,6 +112,8 @@ export async function renderStart(app) {
 
   // Müşteri işleri: şablondan başla, müşteri kartları
   const clients = await listClients().catch(() => []);
+  const tplLast = (await kv.get('tplLast').catch(() => null)) || {};
+  const last = { clientName: clients.find(c => c.id === tplLast.clientId)?.name || '' };
   const cal = await import('./calendar.js').then(m => m.calendarSummary()).catch(() => ({ total: 0, today: 0, late: 0, upcoming: 0 }));
   const brandGrid = h('div', { class: 'grid' },
     h('button', { class: 'tile accent', type: 'button', id: 'ws-templates', onclick: () => app.openTemplates({}) }, icon('stack'), h('b', {}, 'Şablondan başla'), h('small', {}, 'Yeni ilan, satıldı, menü, kampanya… müşterinin logosu ve renkleriyle')),
@@ -119,7 +122,13 @@ export async function renderStart(app) {
     h('button', { class: 'tile' + (cal.today || cal.late ? ' accent' : ''), type: 'button', id: 'ws-calendar', onclick: () => app.openCalendar() }, icon('clock'), h('b', {}, 'İçerik takvimi'),
       h('small', {}, cal.today ? `Bugün ${cal.today} gönderi paylaşılacak` : cal.late ? `${cal.late} gönderinin tarihi geçti` : cal.upcoming ? `${cal.upcoming} planlı gönderi` : 'Kime, ne zaman, ne paylaşılacak')));
   const chips = clients.length ? h('div', { class: 'chips' }, clients.slice(0, 12).map(c => h('button', { class: 'chip', type: 'button', title: sectorOf(c.sector).label, onclick: () => app.openTemplates({ clientId: c.id }) }, h('i', { style: { background: c.colors.primary } }), c.name))) : null;
-  secs.clients = h('section', { 'data-sec': 'clients' }, h('h2', {}, 'Müşteri işleri'), brandGrid, chips);
+  // Hızlı gönderi: fotoğrafları seç → şablona dokun → dışa aktar (en sık iş, en az dokunuş)
+  const quick = h('button', { class: 'quick-post', type: 'button', id: 'ws-quick', onclick: () => quickPost(app) },
+    h('span', { class: 'qp-ic' }, icon('sparkle')),
+    h('span', { class: 'grow' }, h('b', {}, 'Hızlı gönderi'), h('small', {}, last.clientName ? `Fotoğrafları seç, ${last.clientName} şablonlarında hazır gör` : 'Fotoğrafları seç, şablonlarda hazır gör, dokun ve paylaş')),
+    icon('right'));
+  secs.clients = h('section', { 'data-sec': 'clients' }, h('h2', {}, 'Müşteri işleri'), quick, brandGrid,
+    chips ? h('div', { class: 'tiny', style: { margin: '12px 0 6px' } }, 'Müşteriye dokun, onun şablonları açılsın') : null, chips);
 
   // Fotoğraf işleri: toplu akıllı düzenleme, karttan aktarma
   const photoGrid = h('div', { class: 'grid' },
@@ -171,8 +180,19 @@ export async function renderStart(app) {
   if (!order.length) body.append(h('div', { class: 'empty' }, 'Ana ekrandaki bütün bölümleri gizledin. Ayarlar › Ana ekran’dan geri açabilirsin.'));
   body.append(h('p', { class: 'tiny', style: { textAlign: 'center' } }, 'Layerline · kişisel kullanım içindir · çalışmaların yalnızca bu cihazda saklanır'));
 
-  registerCommands('start', { 'logo-starter': () => import('./logo.js').then(m => m.openLogoStarter(app)) });
+  showHint(app, 'start', { parent: body, title: 'Hoş geldin', text: 'Bir gönderi üç adımda çıkar:',
+    steps: ['Hızlı gönderi’ye dokun, fotoğrafları seç', 'Müşteriyi seç, beğendiğin şablona dokun', 'Yazıları kontrol et, Dışa aktar’a bas'] });
+  registerCommands('start', { 'quick-post': () => quickPost(app), 'logo-starter': () => import('./logo.js').then(m => m.openLogoStarter(app)) });
   app.mount(h('div', { class: 'view' }, top, body));
+}
+
+// Fotoğrafları önce seç: şablon kütüphanesi onları her şablonun önizlemesine yerleştirir
+export async function quickPost(app) {
+  const files = await pickFiles({ accept: 'image/*', multiple: true }); if (!files.length) return;
+  const photos = [];
+  for (const f of files.slice(0, 10)) { try { toast('Açılıyor: ' + f.name, { ms: 900 }); const a = await importImage(f); photos.push({ id: a.id, w: a.w, h: a.h }); } catch (e) { toast(e.message || 'Fotoğraf açılamadı', { kind: 'bad' }); } }
+  if (files.length > 10) toast('İlk 10 fotoğraf alındı');
+  if (photos.length) app.openTemplates({ photos });
 }
 
 function projectMenu(app, p, reload) {

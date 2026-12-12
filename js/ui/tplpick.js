@@ -1,7 +1,8 @@
 // Şablondan başla: müşteri seç, boyut seç, şablona dokun, bilgileri yaz, fotoğrafları seç, oluştur.
 import { h, icon, btn, iconBtn, toast, sheet, segmented, field, pickFiles, confirmBox, promptBox } from './dom.js';
 import { SIZE_PRESETS, createDoc } from '../core/doc.js';
-import { TEMPLATES, TPL_GROUPS, templatesFor, tplById } from '../core/templates.js';
+import { TEMPLATES, TPL_GROUPS, groupName, templatesFor, tplById } from '../core/templates.js';
+import { showHint } from './hints.js';
 import { instantiate, applyBinding } from '../core/tplengine.js';
 import { listUserTemplates, instantiateUser, assetIdsOf, deleteUserTemplate, renameUserTemplate } from '../core/usertpl.js';
 import { listClients, getClient, clientAssetIds, sectorOf } from '../core/clients.js';
@@ -67,25 +68,30 @@ export function fieldsForm(tpl, client, fields, onChange) {
 }
 
 export const MINE = 'mine';
+// Elindeki fotoğraf sayısına göre sırala: tam uyan önce, sonra en yakın; fotoğrafsız şablonlar en sonda (sıra kararlı)
+export function sortByPhotos(list, n) {
+  const score = t => { const p = t.photos || 0; return !p ? 1000 : p === n ? 0 : p < n ? n - p : (p - n) * 2 + 0.5; };
+  return list.map((t, i) => [t, i]).sort((a, b) => score(a[0]) - score(b[0]) || a[1] - b[1]).map(x => x[0]);
+}
 export function groupOf(t) { return t.group && TPL_GROUPS[t.group] ? t.group : 'diger'; }
 export function groupsIn(list, hasMine) {
   const order = [...Object.keys(TPL_GROUPS), 'diger'];
   const present = new Set(list.map(groupOf));
   return [...(hasMine ? [MINE] : []), ...order.filter(g => present.has(g))];
 }
-export const groupLabel = g => g === MINE ? 'Şablonlarım' : g === 'diger' ? 'Diğer' : TPL_GROUPS[g];
+export const groupLabel = (g, sector) => g === MINE ? 'Şablonlarım' : g === 'diger' ? 'Diğer' : groupName(g, sector);
 export function userFits(rec, sizeId) {
   if (sizeId === 'profil') return rec.preset === 'profile' || rec.preset === 'highlight';
   return rec.preset === sizeId;
 }
 
-export async function openTemplates(app, { clientId = null, size = null, group = null } = {}) {
+export async function openTemplates(app, { clientId = null, size = null, group = null, photos: quick = [] } = {}) {
   const clients = await listClients();
   const last = (await kv.get('tplLast').catch(() => null)) || {};
   let client = clientId ? await getClient(clientId) : last.clientId ? await getClient(last.clientId) : null;
   if (client?.archivedAt) client = null;
   let sizeId = size || last.size || 'post45';
-  let groupId = group || last.group || 'all';
+  let groupId = group || (quick.length ? 'all' : last.group) || 'all';
   let mine = await listUserTemplates();
   if (client) { await loadAssets(clientAssetIds(client)); await clientFonts(client); } else await clientFonts(null);
 
@@ -98,7 +104,7 @@ export async function openTemplates(app, { clientId = null, size = null, group =
     key: t.id, label: t.label, desc: t.desc || '', photos: t.photos || 0, defs: t.fields || [], tpl: t,
     preset: () => presetFor(t),
     initFields: () => ({ ...(build(t).fields || {}) }),
-    build: (opts = {}) => instantiate(t, { preset: presetFor(t), client, hooks, createDoc, ...opts }),
+    build: (opts = {}) => instantiate(t, { preset: presetFor(t), client, hooks, createDoc, photos: quick.slice(0, t.photos || 0), ...opts }),
   });
   const user = rec => {
     const base = rec.baseId ? tplById(rec.baseId) : null;
@@ -107,7 +113,7 @@ export async function openTemplates(app, { clientId = null, size = null, group =
       preset: () => presetOf(rec.preset) || { label: 'Özel boyut', w: rec.w, h: rec.h },
       initFields: () => ({ ...(instantiateUser(rec, { client, createDoc, hooks }).fields || {}) }),
       build: ({ fields, photos = [], name } = {}) => {
-        const d = instantiateUser(rec, { client, photos, createDoc, hooks, name });
+        const d = instantiateUser(rec, { client, photos: photos.length ? photos : quick.slice(0, rec.photos || 0), createDoc, hooks, name });
         if (fields && base) { d.fields = { ...d.fields, ...fields }; applyBinding(d, { client, defs: base.fields, hooks }); }
         return d;
       },
@@ -119,7 +125,7 @@ export async function openTemplates(app, { clientId = null, size = null, group =
     if (groupId !== 'all' && !gs.includes(groupId)) groupId = 'all';
     const chip = (id, label) => h('button', { type: 'button', class: 'chip' + (groupId === id ? ' on' : ''), id: 'tpl-g-' + id, role: 'tab', 'aria-selected': String(groupId === id),
       onclick: () => { groupId = id; drawGrid(); } }, label);
-    chips.replaceChildren(chip('all', 'Hepsi'), ...gs.map(g => chip(g, g === MINE ? `Şablonlarım${mine.length ? ' (' + mine.length + ')' : ''}` : groupLabel(g))));
+    chips.replaceChildren(chip('all', 'Hepsi'), ...gs.map(g => chip(g, g === MINE ? `Şablonlarım${mine.length ? ' (' + mine.length + ')' : ''}` : groupLabel(g, client?.sector))));
   }
 
   async function drawGrid() {
@@ -129,7 +135,8 @@ export async function openTemplates(app, { clientId = null, size = null, group =
     const mineHere = mine.filter(r => userFits(r, sizeId));
     drawChips(all, mineHere);
     const showMine = groupId === 'all' || groupId === MINE;
-    const list = groupId === 'all' ? all : groupId === MINE ? [] : all.filter(t => groupOf(t) === groupId);
+    let list = groupId === 'all' ? all : groupId === MINE ? [] : all.filter(t => groupOf(t) === groupId);
+    if (quick.length) list = sortByPhotos(list, quick.length);
     const items = [...(showMine ? mineHere.map(user) : []), ...list.map(builtin)];
     const cards = items.map(it => {
       const cv = h('canvas', { class: 'tpl-th' });
@@ -170,7 +177,7 @@ export async function openTemplates(app, { clientId = null, size = null, group =
   function openDetail(it) {
     if (!it.key) it = builtin(it);
     const fields = it.initFields();
-    const photos = [];
+    const photos = quick.slice(0, it.photos || 0);
     const cv = h('canvas', { class: 'tpl-big' });
     const redraw = debounce(() => { try { drawThumb(it, cv, 720, { fields: { ...fields }, photos }); } catch (e) { console.warn(e); } }, 160);
     const photoInfo = h('span', { class: 'tiny grow' });
@@ -211,6 +218,13 @@ export async function openTemplates(app, { clientId = null, size = null, group =
           s.close();
           app.openEditor(doc);
         }, { icon: 'check', cls: 'primary block', id: 'tpl-create' }),
+        btn('Oluştur ve hemen dışa aktar', async () => {
+          const doc = it.build({ fields: { ...fields }, photos, name: [it.label, client?.name].filter(Boolean).join(' · ') });
+          await saveProject(doc);
+          s.close();
+          await app.openEditor(doc);
+          app.editor?.api?.openExport();
+        }, { icon: 'share', cls: 'block', id: 'tpl-create-export' }),
         manage)) });
     redraw.flush?.(); redraw(); redraw.flush?.();
   }
@@ -229,9 +243,13 @@ export async function openTemplates(app, { clientId = null, size = null, group =
     h('h1', { class: 'title' }, 'Şablon kütüphanesi'),
     iconBtn('search', 'Nerede bulurum?', () => app.openFinder(), 'finder-btn'),
     iconBtn('user', 'Müşteriler', () => app.openClients()));
-  const body = h('main', { class: 'start-b' }, h('div', { class: 'col' }, field('Müşteri', clientSel), sizes, chips), grid,
+  const quickBar = quick.length ? h('div', { class: 'banner', id: 'tpl-quick' }, icon('image'),
+    h('span', { class: 'grow small' }, h('b', {}, `${quick.length} fotoğrafın hazır. `), 'Önizlemelerde senin fotoğrafların var; fotoğraf sayısına en uygun şablonlar önde. Beğendiğine dokun.'),
+    btn('Fotoğrafsız', () => { quick = []; quickBar.remove(); drawGrid(); }, { cls: 'sm ghost', id: 'tpl-quick-clear' })) : null;
+  const body = h('main', { class: 'start-b' }, quickBar, h('div', { class: 'col' }, field('Müşteri', clientSel), sizes, chips), grid,
     h('p', { class: 'tiny', style: { textAlign: 'center' } }, `${TEMPLATES.length} hazır şablon · müşterinin sektörüne uyanlar önce gelir`));
   registerCommands('templates', {});
+  showHint(app, 'templates', { parent: body, before: body.firstChild, title: 'Şablon nasıl kullanılır?', text: 'Üstten müşteriyi seç: logo, renk, telefon ve adres kendiliğinden gelir. Boyutu seç, şablona dokun, yazıları doldur. Boş bıraktığın satır tasarımdan çıkar.' });
   app.mount(h('div', { class: 'view' }, top, body));
   drawGrid();
   return {

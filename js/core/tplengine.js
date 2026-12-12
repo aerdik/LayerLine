@@ -12,14 +12,24 @@ export const FEATURE_ICONS = [
   ['Balkon', 'balkon'], ['Havuz', 'havuz'], ['Otopark', 'otopark'], ['Bahçe / ağaç', 'agac'], ['Güvenlik', 'kalkan'],
   ['Asansör / bina', 'bina'], ['Ev', 'ev'], ['Villa', 'villa'], ['Arsa', 'arsa'], ['Konum', 'konum'], ['Anahtar', 'anahtar'],
   ['Onay işareti', 'onay'], ['Yıldız', 'yildiz'], ['Telefon', 'ahize'], ['Web', 'kure'],
+  ['Araba', 'araba'], ['Model yılı / takvim', 'takvim'], ['Km / gösterge', 'gosterge'], ['Yakıt', 'pompa'], ['Vites', 'vites'],
+  ['Servis / dişli', 'disli'], ['Usta aleti', 'anahtar-alet'], ['Saat', 'saat'], ['Paket / kurye', 'kurye'], ['Fiyat etiketi', 'etiket'],
+  ['Çatal bıçak', 'catal-bicak'], ['Kahve', 'kahve'], ['Şef', 'sef'], ['Yaprak / doğal', 'yaprak'], ['Kalp', 'kalp'],
+  ['Askı / giyim', 'aski'], ['Makas', 'makas'], ['Çanta', 'canta'], ['Elmas', 'elmas'],
 ];
 export const ICON_CHOICES = FEATURE_ICONS.map(x => x[0]);
 const AUTO_ICON = [
-  [/m²|m2\b|metrekare|dönüm|metre/, 'olcu'], [/\d\s*\+\s*\d|oda|yatak|stüdyo/, 'yatak'], [/kat\b|katı|dubleks|tripleks/, 'merdiven'],
+  [/m²|m2\b|metrekare|dönüm|metre/, 'olcu'], [/\bkm\b|kilometre/, 'gosterge'], [/benzin|dizel|lpg|hibrit|hybrid|elektrikli|yakıt/, 'pompa'],
+  [/otomatik vites|otomatik$|^otomatik|manuel|vites|dsg|cvt/, 'vites'], [/model\b|model yılı|^(19|20)\d\d$/, 'takvim'],
+  [/\d\s*\+\s*\d|oda|yatak|stüdyo/, 'yatak'], [/kat\b|katı|dubleks|tripleks/, 'merdiven'],
   [/banyo|ebeveyn|wc|duş/, 'banyo'], [/balkon|teras/, 'balkon'], [/havuz|deniz|göl/, 'havuz'], [/otopark|garaj/, 'otopark'],
   [/bahçe|peyzaj|yeşil|ağaç|zeytin|bağ/, 'agac'], [/güvenlik|kamera|site/, 'kalkan'], [/asansör|bina|yaşında|sıfır/, 'bina'],
   [/arsa|tarla|imar|parsel|ada\b/, 'arsa'], [/mah|cadde|merkez|yakın|dakika|konum|yol/, 'konum'], [/anahtar|teslim/, 'anahtar'],
   [/doğalgaz|kombi|ısıtma|klima|yerden/, 'yildiz'],
+  [/tramer|ekspertiz|boyasız|hatasız|garanti/, 'kalkan'], [/paket|kurye|teslimat|eve servis|sipariş/, 'kurye'], [/bakım|servis|onarım|tamir|yedek parça/, 'disli'],
+  [/saat|her gün|açığız|açık\b/, 'saat'], [/indirim|fiyat|uygun|kampanya|%/, 'etiket'],
+  [/taze|doğal\b|organik|ev yapımı|katkısız/, 'yaprak'], [/lezzet|ızgara|kebap|yemek|menü|odun/, 'catal-bicak'], [/kahve|çay|tatlı/, 'kahve'],
+  [/beden|kumaş|pamuk|keten|sezon|koleksiyon/, 'aski'], [/terzi|tadilat|dikiş/, 'makas'],
 ];
 export function autoIcon(text) {
   const t = String(text || '').toLocaleLowerCase('tr-TR');
@@ -62,6 +72,13 @@ export function formatPrice(v, suffix = ' ₺') {
 }
 function bullets(s) { return String(s || '').split('\n').map(x => x.trim()).filter(Boolean).map(x => '•  ' + x.replace(/^[-•*·]\s*/, '')).join('\n'); }
 // Menü satırı: "Adana kebap - 250" / "Adana kebap ..... 250 ₺" / "Adana kebap\t250"
+// İki sütunlu satır: "Pazartesi: Kuru fasulye" / "Kaput - Orijinal" (ilk ayraçtan bölünür)
+export function splitPair(s) {
+  return String(s || '').split('\n').map(x => x.trim()).filter(Boolean).map(r => {
+    const m = r.match(/^(.*?)\s*(?::|\s[-–—]\s|\t)\s*(.*)$/);
+    return m ? [m[1].trim(), m[2].trim()] : [r, ''];
+  });
+}
 export function splitMenu(s) {
   const rows = String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
   return rows.map(r => {
@@ -101,6 +118,7 @@ function lookup(expr, vals) {
     if (fn === 'madde') v = bullets(v);
     else if (fn === 'ad') v = splitMenu(v).map(r => r.name).join('\n');
     else if (fn === 'fiyat') v = splitMenu(v).map(r => r.price).join('\n');
+    else if (fn === 'sol' || fn === 'sag') v = splitPair(v).map(r => fn === 'sol' ? r[0] : r[1]).join('\n');
     else if (fn === 'buyuk') v = v.toLocaleUpperCase('tr-TR');
     if (v.trim()) return v;
   }

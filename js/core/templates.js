@@ -14,9 +14,9 @@ const fadeTop = (k, W, h) => k.rect([0, 0, W, h], { fill: 'dark@0.55', fill2: 'd
 
 // ——— Vitrin şablonlarının ortak parçaları ———
 // Özellik satırları: her satırın yazısı ve ikonu ayrı alan; boş satır kendiliğinden kapanır, alttakiler yukarı kayar
-function ozF(n, defs) {
+function ozF(n, defs, icons = [], from = 0) {
   const out = [];
-  for (let i = 0; i < n; i++) out.push({ key: 'oz' + (i + 1), label: `${i + 1}. özellik`, def: defs[i] ?? '', iconKey: 'ik' + (i + 1) }, { key: 'ik' + (i + 1), label: `${i + 1}. özellik ikonu`, type: 'choice', options: ICON_CHOICES, def: 'Otomatik', inline: true });
+  for (let j = 0; j < n; j++) { const i = from + j; out.push({ key: 'oz' + (i + 1), label: `${i + 1}. özellik`, def: defs[j] ?? '', iconKey: 'ik' + (i + 1) }, { key: 'ik' + (i + 1), label: `${i + 1}. özellik ikonu`, type: 'choice', options: ICON_CHOICES, def: icons[j] || 'Otomatik', inline: true }); }
   return out;
 }
 function stripF(defs, icons) {
@@ -132,6 +132,60 @@ function vitrinEgik(id, label, desc, { flip = false, price = false }) {
     },
   };
 }
+
+// Ürün ızgarası: 4 fotoğraf, her birinin altında ad ve fiyat etiketi
+function urunIzgara(id, sectors, label, desc, { title, alt = '', items, bg = 'dark' }) {
+  return {
+    id, sectors, group: 'urun', label, desc, sizes: ['post45', 'post11', 'story'], photos: 4,
+    fields: [
+      { key: 'baslik', label: 'Başlık', def: title }, { key: 'alt', label: 'Alt yazı', def: alt },
+      ...items.flatMap(([n, p], i) => [{ key: 'u' + (i + 1), label: `${i + 1}. ürün`, def: n }, { key: 'f' + (i + 1), label: `${i + 1}. fiyat`, type: 'price', def: p }]),
+    ],
+    build({ W, H, u, sq }, k) {
+      const m = 46 * u, g = 20 * u, top = (sq ? 176 : 214) * u, bot = 96 * u, cw = (W - 2 * m - g) / 2, ch = (H - top - bot - g) / 2, th = (sq ? 74 : 86) * u;
+      const L = [
+        k.text('{baslik}', [m, (sq ? 34 : 50) * u, W - 340 * u, 92 * u], { font: 'heading', size: 74, color: bg === 'paper' ? 'dark' : 'light', maxLines: 1, name: 'Başlık' }),
+        k.text('{alt}', [m, (sq ? 120 : 142) * u, W - 340 * u, 48 * u], { size: 30, color: bg === 'paper' ? 'dark@0.65' : 'light@0.75', maxLines: 1, name: 'Alt yazı' }),
+        k.logo([W - 290 * u, (sq ? 40 : 56) * u, 244 * u, 100 * u], bg, { align: 'r' }),
+      ];
+      for (let i = 0; i < 4; i++) {
+        const x = m + (i % 2) * (cw + g), y = top + Math.floor(i / 2) * (ch + g), n = i + 1;
+        L.push(k.photo('foto' + n, [x, y, cw, ch], { radius: 22 * u, name: `${n}. fotoğraf` }),
+          k.rect([x + 14 * u, y + ch - th - 14 * u, cw - 28 * u, th], { fill: 'light@0.95', radius: 16 * u, showIf: `{u${n}|f${n}}`, name: `${n}. etiket` }),
+          k.text(`{u${n}}`, [x + 32 * u, y + ch - th - 14 * u, cw * 0.6 - 30 * u, th], { size: 27, w: 700, color: '#1a1a1a', maxLines: 2, lh: 1.05, group: 'urunad', name: `${n}. ürün` }),
+          k.text(`{f${n}}`, [x + cw * 0.6, y + ch - th - 14 * u, cw * 0.4 - 32 * u, th], { font: 'heading', size: 36, color: 'primary^light', align: 'right', maxLines: 1, group: 'urunfiyat', name: `${n}. fiyat` }));
+      }
+      L.push(k.text(['{telefon}', '{instagram}'], [m, H - bot + 18 * u, W - 2 * m, bot - 36 * u], { size: 28, w: 600, color: bg === 'paper' ? 'dark@0.75' : 'light@0.8', align: 'center', maxLines: 1, sep: '   ·   ', name: 'İletişim' }));
+      return { bg, layers: L };
+    },
+  };
+}
+// Bilgi satırları (ikon + yazı) doğrudan müşteri kartından: boş olan satır kapanır
+function infoRows(k, u, rows, { x, y, w, step, size = 30, color = 'light', ic = 'secondary', g = 'bil' }) {
+  const L = [], isz = Math.min(step * 0.6, size * 1.3 * u);
+  rows.forEach(([icon, bind], j) => {
+    const row = { g, i: j, step, key: bind }, ry = y + j * step;
+    L.push(k.icon(icon, [x, ry + (step - isz) / 2, isz, isz], { fill: ic, row, showIf: bind, name: `${j + 1}. bilgi ikonu` }),
+      k.text(bind, [x + isz + 18 * u, ry, w - isz - 18 * u, step], { size, w: 600, color, maxLines: 1, row, group: g + 'f', name: `${j + 1}. bilgi` }));
+  });
+  return L;
+}
+// Kutucuk (ikon üstte, yazı altta): şerit alanlarından (s1/si1…)
+function tiles(k, u, n, { x, y, w, h, cols = 2, gap = 18, bg = 'light@0.1', color = 'light', ic = 'secondary', size = 30 }) {
+  const L = [], gp = gap * u, cw = (w - (cols - 1) * gp) / cols, rows = Math.ceil(n / cols), chh = (h - (rows - 1) * gp) / rows, isz = Math.min(chh * 0.36, 78 * u);
+  for (let i = 0; i < n; i++) {
+    const cx = x + (i % cols) * (cw + gp), cy = y + Math.floor(i / cols) * (chh + gp), key = 's' + (i + 1);
+    L.push(k.rect([cx, cy, cw, chh], { fill: bg, radius: 22 * u, showIf: `{${key}}`, name: `${i + 1}. kutu` }),
+      k.icon('onay', [cx + cw / 2 - isz / 2, cy + chh * 0.16, isz, isz], { fill: ic, pick: 'si' + (i + 1), textKey: key, showIf: `{${key}}`, name: `${i + 1}. kutu ikonu` }),
+      k.text(`{${key}}`, [cx + 18 * u, cy + chh * 0.2 + isz, cw - 36 * u, chh * 0.8 - isz - 10 * u], { size, w: 700, color, align: 'center', maxLines: 2, lh: 1.1, group: 'kutu', name: `${i + 1}. kutu yazısı` }));
+  }
+  return L;
+}
+// Gün satırları: gün adı + yemek (boş gün kapanır)
+function gunF(days) {
+  return days.flatMap(([d, y], i) => [{ key: 'g' + (i + 1), label: `${i + 1}. gün`, def: d }, { key: 'y' + (i + 1), label: `${d || i + 1 + '. gün'} menüsü`, def: y }]);
+}
+
 
 export const TEMPLATES = [
   // ———————————— EMLAK ————————————
@@ -516,7 +570,7 @@ export const TEMPLATES = [
   },
   // ———————————— YEMEK ————————————
   {
-    id: 'yemek-menu', sectors: ['yemek'], label: 'Menü / fiyat listesi', desc: 'Satır satır ürün ve fiyat', sizes: P45, photos: 0,
+    id: 'yemek-menu', sectors: ['yemek'], group: 'urun', label: 'Menü / fiyat listesi', desc: 'Satır satır ürün ve fiyat', sizes: P45, photos: 0,
     fields: [
       { key: 'baslik', label: 'Başlık', def: 'MENÜ' }, { key: 'altbaslik', label: 'Alt başlık', def: 'Ev yapımı lezzetler' },
       { key: 'menu', label: 'Ürünler (her satır: ad - fiyat)', type: 'area', def: 'Adana kebap - 320\nUrfa kebap - 320\nKarışık ızgara - 450\nTavuk şiş - 260\nLahmacun - 90\nKünefe - 140\nAyran - 30' },
@@ -535,7 +589,7 @@ export const TEMPLATES = [
     },
   },
   {
-    id: 'yemek-gunun', sectors: ['yemek'], label: 'Günün yemeği', desc: 'Fotoğraf, ad ve fiyat', sizes: P45, photos: 1,
+    id: 'yemek-gunun', sectors: ['yemek'], group: 'urun', label: 'Günün yemeği', desc: 'Fotoğraf, ad ve fiyat', sizes: P45, photos: 1,
     fields: [
       { key: 'ust', label: 'Üst yazı', def: 'Günün yemeği' }, { key: 'yemek', label: 'Yemek adı', def: 'Fırında Kuzu Tandır' },
       { key: 'aciklama', label: 'Açıklama', type: 'area', def: 'Pilav ve közlenmiş biber ile' }, { key: 'fiyat', label: 'Fiyat', type: 'price', def: '380' },
@@ -554,7 +608,7 @@ export const TEMPLATES = [
     },
   },
   {
-    id: 'yemek-paket', sectors: ['yemek'], label: 'Paket servis', desc: 'Sipariş hattı', sizes: P45, photos: 1,
+    id: 'yemek-paket', sectors: ['yemek'], group: 'tanitim', label: 'Paket servis', desc: 'Sipariş hattı', sizes: P45, photos: 1,
     fields: [{ key: 'baslik', label: 'Başlık', def: 'PAKET SERVİS' }, { key: 'not', label: 'Kısa not', def: 'Sıcacık kapınızda' }, { key: 'saat', label: 'Çalışma saati', def: 'Her gün 11.00 - 23.00' }],
     build({ W, H, u, sq, story }, k) {
       const d = (sq ? 440 : 600) * u, y0 = (sq ? 60 : 90) * u + (story ? (H - 1350 * u) / 2 : 0);
@@ -571,7 +625,7 @@ export const TEMPLATES = [
     },
   },
   {
-    id: 'yemek-yeni-lezzet', sectors: ['yemek'], label: 'Yeni lezzet', desc: 'Yeni ürün tanıtımı', sizes: P45, photos: 1,
+    id: 'yemek-yeni-lezzet', sectors: ['yemek'], group: 'urun', label: 'Yeni lezzet', desc: 'Yeni ürün tanıtımı', sizes: P45, photos: 1,
     fields: [{ key: 'ust', label: 'Üst yazı', def: 'Yeni lezzetimiz' }, { key: 'yemek', label: 'Ürün', def: 'Fıstıklı Katmer' }, { key: 'aciklama', label: 'Açıklama', type: 'area', def: 'Antep fıstığı ve kaymak ile, sıcak servis' }],
     build({ W, H, u }, k) {
       const pad = 60 * u;
@@ -588,7 +642,7 @@ export const TEMPLATES = [
   },
   // ———————————— SANAYİ ————————————
   {
-    id: 'sanayi-hizmetler', sectors: ['sanayi'], label: 'Hizmet listesi', desc: 'Yaptığınız işler madde madde', sizes: P45, photos: 0,
+    id: 'sanayi-hizmetler', sectors: ['sanayi'], group: 'urun', label: 'Hizmet listesi', desc: 'Yaptığınız işler madde madde', sizes: P45, photos: 0,
     fields: [{ key: 'baslik', label: 'Başlık', def: 'HİZMETLERİMİZ' }, { key: 'hizmetler', label: 'Hizmetler (her satır bir madde)', type: 'area', def: 'Motor bakım ve onarım\nFren ve balata değişimi\nAğır bakım\nKlima gazı dolumu\nAkü ve elektrik arızaları\nOto ekspertiz' }],
     build({ W, H, u }, k) {
       const x = 80 * u;
@@ -605,7 +659,7 @@ export const TEMPLATES = [
     },
   },
   {
-    id: 'sanayi-bakim', sectors: ['sanayi', 'galeri'], label: 'Kampanyalı bakım', desc: 'Paket fiyatı ve içerik', sizes: P45, photos: 1,
+    id: 'sanayi-bakim', sectors: ['sanayi', 'galeri'], group: 'kampanya', label: 'Kampanyalı bakım', desc: 'Paket fiyatı ve içerik', sizes: P45, photos: 1,
     fields: [
       { key: 'etiket', label: 'Etiket', def: 'KAMPANYA' }, { key: 'baslik', label: 'Başlık', def: 'Kış Bakım Paketi' },
       { key: 'dahil', label: 'Pakete dahil (her satır)', type: 'area', def: 'Yağ ve filtre değişimi\nAntifriz kontrolü\nAkü testi\nLastik kontrolü' },
@@ -628,7 +682,7 @@ export const TEMPLATES = [
   },
   // ———————————— GİYİM ————————————
   {
-    id: 'giyim-yeni-sezon', sectors: ['giyim'], label: 'Yeni sezon', desc: 'Çerçeveli zarif tanıtım', sizes: P45, photos: 1,
+    id: 'giyim-yeni-sezon', sectors: ['giyim'], group: 'urun', label: 'Yeni sezon', desc: 'Çerçeveli zarif tanıtım', sizes: P45, photos: 1,
     fields: [{ key: 'ust', label: 'Başlık', def: 'Yeni Sezon' }, { key: 'sezon', label: 'Alt yazı', def: 'İlkbahar / Yaz 2027' }],
     build({ W, H, u }, k) {
       return { bg: 'dark', layers: [
@@ -642,7 +696,7 @@ export const TEMPLATES = [
     },
   },
   {
-    id: 'giyim-urun', sectors: ['giyim'], label: 'Ürün kartı', desc: 'Ürün, fiyat ve beden', sizes: P45, photos: 1,
+    id: 'giyim-urun', sectors: ['giyim'], group: 'urun', label: 'Ürün kartı', desc: 'Ürün, fiyat ve beden', sizes: P45, photos: 1,
     fields: [{ key: 'etiket', label: 'Etiket', def: 'YENİ' }, { key: 'urun', label: 'Ürün adı', def: 'Keten Gömlek Elbise' }, { key: 'fiyat', label: 'Fiyat', type: 'price', def: '1290' }, { key: 'beden', label: 'Bedenler', def: 'S · M · L · XL' }],
     build({ W, H, u }, k) {
       const m = 60 * u, ph = H * 0.66, Y = m + ph;
@@ -659,7 +713,7 @@ export const TEMPLATES = [
     },
   },
   {
-    id: 'giyim-kombin', sectors: ['giyim'], label: 'Kombin', desc: 'Bir büyük, iki küçük fotoğraf', sizes: ['post45', 'post11'], photos: 3,
+    id: 'giyim-kombin', sectors: ['giyim'], group: 'urun', label: 'Kombin', desc: 'Bir büyük, iki küçük fotoğraf', sizes: ['post45', 'post11'], photos: 3,
     fields: [{ key: 'baslik', label: 'Başlık', def: 'Günün kombini' }, { key: 'detay', label: 'Detay', def: 'Ceket 1.890 ₺ · Pantolon 990 ₺' }],
     build({ W, H, u }, k) {
       const m = 40 * u, g = 16 * u, bw = W * 0.58, bh = H - 200 * u, sx = m + bw + g, sw = W - sx - m, sh = (bh - g) / 2;
@@ -672,7 +726,7 @@ export const TEMPLATES = [
     },
   },
   {
-    id: 'giyim-indirim', sectors: ['giyim', 'yemek', 'genel'], label: 'İndirim (fotoğraflı)', desc: 'Büyük oran, fotoğraf zemin', sizes: P45, photos: 1,
+    id: 'giyim-indirim', sectors: ['giyim', 'yemek', 'genel'], group: 'kampanya', label: 'İndirim (fotoğraflı)', desc: 'Büyük oran, fotoğraf zemin', sizes: P45, photos: 1,
     fields: [{ key: 'oran', label: 'Oran', def: '%50' }, { key: 'baslik', label: 'Başlık', def: 'SEZON SONU İNDİRİMİ' }, { key: 'tarih', label: 'Tarih', def: '15 - 31 Aralık' }],
     build({ W, H, u }, k) {
       const y = H * 0.24;
@@ -688,7 +742,7 @@ export const TEMPLATES = [
   },
   // ———————————— OTO GALERİ ————————————
   {
-    id: 'galeri-arac', sectors: ['galeri'], label: 'Satılık araç', desc: 'Yıl, km, yakıt, vites, fiyat', sizes: P45, photos: 1,
+    id: 'galeri-arac', sectors: ['galeri'], group: 'ilan', label: 'Satılık araç', desc: 'Yıl, km, yakıt, vites, fiyat', sizes: P45, photos: 1,
     fields: [
       { key: 'marka', label: 'Araç', def: '2021 Volkswagen Golf 1.5 eTSI' }, { key: 'yil', label: 'Yıl', def: '2021' }, { key: 'km', label: 'Km', def: '48.000' },
       { key: 'yakit', label: 'Yakıt', def: 'Benzin' }, { key: 'vites', label: 'Vites', def: 'Otomatik' }, { key: 'fiyat', label: 'Fiyat', type: 'price', def: '1385000' }, kisiF,
@@ -714,7 +768,7 @@ export const TEMPLATES = [
     },
   },
   {
-    id: 'galeri-yeni-gelenler', sectors: ['galeri'], label: 'Yeni gelenler', desc: '3 araç tek gönderide', sizes: ['post45', 'post11', 'story'], photos: 3,
+    id: 'galeri-yeni-gelenler', sectors: ['galeri'], group: 'carousel', label: 'Yeni gelenler', desc: '3 araç tek gönderide', sizes: ['post45', 'post11', 'story'], photos: 3,
     fields: [{ key: 'baslik', label: 'Başlık', def: 'YENİ GELENLER' }, { key: 'arac1', label: '1. araç', def: '2022 Toyota Corolla · Hybrid' }, { key: 'arac2', label: '2. araç', def: '2020 Fiat Egea · Dizel' }, { key: 'arac3', label: '3. araç', def: '2019 Ford Focus · Benzin' }],
     build({ W, H, u }, k) {
       const m = 60 * u, g = 16 * u, top = 200 * u, avail = H - top - m, bh = (avail - g) * 0.56, sh = avail - g - bh, sw = (W - 2 * m - g) / 2;
@@ -731,9 +785,343 @@ export const TEMPLATES = [
       return { bg: 'dark', layers: L };
     },
   },
+  // ———————————— YEMEK (yeni) ————————————
+  {
+    id: 'yemek-vitrin', sectors: ['yemek'], group: 'urun', label: 'Lezzet vitrini', desc: 'Fotoğraf, eğik panel, 4 özellik, fiyat dairesi', sizes: P45, photos: 1,
+    fields: [
+      { key: 'ust', label: 'Üst yazı', def: 'Ustasından' }, { key: 'yemek', label: 'Ürün adı', def: 'Odun Ateşinde Kuzu Şiş' },
+      ...ozF(4, ['Günlük taze et', 'Odun ateşinde pişer', 'Közlenmiş sebze ile', 'Paket servisimiz var'], ['Yaprak / doğal', 'Çatal bıçak', 'Onay işareti', 'Paket / kurye']),
+      { key: 'fiyat', label: 'Fiyat', type: 'price', def: '420' },
+    ],
+    build({ W, H, u, sq }, k) {
+      const pad = 56 * u, y0 = H * (sq ? 0.44 : 0.47), bh = H - y0, a = 0.1, barH = 76 * u, d = (sq ? 200 : 236) * u;
+      const tY = y0 + a * bh + 18 * u, nY = tY + 64 * u, nH = (sq ? 130 : 160) * u, fTop = nY + nH + 6 * u, st = Math.min(60 * u, (H - barH - 14 * u - fTop) / 4);
+      return { bg: 'dark', layers: [
+        k.photo('foto1', [0, 0, W, y0 + bh * 0.25]), fadeTop(k, W, 240 * u),
+        k.logo([50 * u, 44 * u, 270 * u, 104 * u], 'photo', { align: 'l' }),
+        k.poly([[0, a], [1, 0], [1, 1], [0, 1]], [0, y0 - 14 * u, W, bh + 14 * u], { fill: 'primary', name: 'Renkli kenar' }),
+        k.poly([[0, a], [1, 0], [1, 1], [0, 1]], [0, y0, W, bh], { fill: 'dark', name: 'Eğik panel' }),
+        k.ellipse([W - pad - d, y0 - d * 0.62, d, d], { fill: 'secondary', showIf: '{fiyat}', name: 'Fiyat dairesi' }),
+        k.text('{fiyat}', [W - pad - d + 16 * u, y0 - d * 0.62, d - 32 * u, d], { font: 'heading', size: 58, color: 'on:secondary', align: 'center', maxLines: 1, name: 'Fiyat' }),
+        k.text('{ust}', [pad, tY, W * 0.62, 66 * u], { font: 'script', size: 54, color: 'secondary^dark', maxLines: 1, name: 'Üst yazı' }),
+        k.text('{yemek}', [pad, nY, W - 2 * pad, nH], { font: 'heading', size: sq ? 64 : 76, color: 'light', maxLines: 2, lh: 1.02, anchor: 't', name: 'Ürün adı' }),
+        ...feats(k, u, 4, { x: pad, y: fTop, w: W - 2 * pad, step: st, size: 30, w8: 500 }),
+        k.rect([0, H - barH, W, barH], { fill: 'primary', name: 'Alt bant' }),
+        k.text(['{telefon}', '{instagram}'], [pad, H - barH, W - 2 * pad, barH], { size: 28, w: 700, color: 'on:primary', align: 'center', maxLines: 1, sep: '   ·   ', name: 'İletişim' }),
+      ] };
+    },
+  },
+  urunIzgara('yemek-izgara', ['yemek'], 'Dört ürün ve fiyat', '4 fotoğraf, altlarında ad ve fiyat', {
+    title: 'Öne Çıkanlar', alt: 'Bu hafta en çok sevilenler', items: [['Adana Kebap', '320'], ['Lahmacun', '90'], ['Künefe', '140'], ['Ayran', '30']],
+  }),
+  {
+    id: 'yemek-haftalik', sectors: ['yemek'], group: 'urun', label: 'Haftalık menü', desc: 'Gün gün yemek listesi, boş gün kapanır', sizes: P45, photos: 0,
+    fields: [
+      { key: 'baslik', label: 'Başlık', def: 'Haftanın Menüsü' }, { key: 'alt', label: 'Alt yazı', def: 'Öğle yemeği · 12.00 - 15.00' },
+      ...gunF([['Pazartesi', 'Kuru fasulye, pilav, cacık'], ['Salı', 'Tavuk sote, bulgur pilavı'], ['Çarşamba', 'Karnıyarık, pilav, ayran'], ['Perşembe', 'Etli nohut, pilav, turşu'], ['Cuma', 'Izgara köfte, piyaz'], ['Cumartesi', 'Mantı, mercimek çorbası']]),
+    ],
+    build({ W, H, u, sq }, k) {
+      const pad = 60 * u, top = (sq ? 250 : 300) * u, bot = 120 * u, n = 6, st = Math.min((sq ? 108 : 128) * u, (H - top - bot - 40 * u) / n), bx = pad, by = top + 26 * u, L = [
+        k.rect([0, 0, W, top], { fill: 'primary', name: 'Üst blok' }),
+        k.text('{baslik}', [pad, (sq ? 46 : 64) * u, W - 2 * pad, 110 * u], { font: 'heading', size: 92, color: 'on:primary', align: 'center', maxLines: 1, name: 'Başlık' }),
+        k.text('{alt}', [pad, (sq ? 156 : 180) * u, W - 2 * pad, 52 * u], { size: 32, color: 'on:primary@0.85', align: 'center', maxLines: 1, name: 'Alt yazı' }),
+        k.rect([bx, by, W - 2 * pad, n * st], { fill: 'light', radius: 24 * u, rowBox: { g: 'gun', step: st, n }, name: 'Liste zemini' }),
+      ];
+      for (let i = 0; i < n; i++) {
+        const row = { g: 'gun', i, step: st, key: `{y${i + 1}}` }, ry = by + i * st;
+        if (i) L.push(k.rect([bx + 30 * u, ry, W - 2 * pad - 60 * u, 2 * u], { fill: 'dark@0.1', row, name: `${i + 1}. ayraç` }));
+        L.push(k.text(`{g${i + 1}}`, [bx + 34 * u, ry, W * 0.27, st], { size: 30, w: 800, color: 'primary^light', maxLines: 1, row, group: 'gunad', name: `${i + 1}. gün` }),
+          k.text(`{y${i + 1}}`, [bx + 34 * u + W * 0.28, ry, W - 2 * pad - W * 0.28 - 64 * u, st], { size: 30, color: '#1d1d1f', maxLines: 2, lh: 1.1, row, group: 'gunyemek', name: `${i + 1}. yemek` }));
+      }
+      L.push(k.text(['{telefon}', '{adres}'], [pad, H - bot + 12 * u, W - 300 * u, bot - 24 * u], { size: 26, color: 'light@0.8', maxLines: 2, lh: 1.3, sep: '\n', name: 'İletişim' }),
+        k.logo([W - 260 * u, H - bot + 14 * u, 200 * u, bot - 28 * u], 'dark', { align: 'r' }));
+      return { bg: 'dark', layers: L };
+    },
+  },
+  {
+    id: 'yemek-kombo', sectors: ['yemek'], group: 'kampanya', label: 'Menü fırsatı', desc: 'Yuvarlak fotoğraf, içerik, eski ve yeni fiyat', sizes: P45, photos: 1,
+    fields: [
+      { key: 'etiket', label: 'Etiket', def: 'MENÜ FIRSATI' }, { key: 'baslik', label: 'Başlık', def: '2 Kişilik Izgara Menü' },
+      { key: 'dahil', label: 'İçindekiler (her satır)', type: 'area', def: 'Karışık ızgara\nİki porsiyon pilav\nMevsim salata\nİki ayran' },
+      { key: 'eskifiyat', label: 'Eski fiyat', type: 'price', def: '1250' }, { key: 'fiyat', label: 'Yeni fiyat', type: 'price', def: '990' },
+      { key: 'not', label: 'Alt not', def: 'Paket serviste de geçerlidir.' },
+    ],
+    build({ W, H, u, sq }, k) {
+      const pad = 60 * u, d = W * (sq ? 0.62 : 0.74), cx = W * 0.62, cy = sq ? 70 * u : H * 0.08, lw = W * 0.5;
+      const yT = sq ? 70 * u : H * 0.1;
+      return { bg: 'primary', layers: [
+        k.ellipse([cx - 26 * u, cy - 26 * u, d + 52 * u, d + 52 * u], { stroke: 'on:primary@0.35', sw: 4 * u, name: 'Halka' }),
+        k.photo('foto1', [cx, cy, d, d], { mask: 'ellipse' }),
+        k.rect([pad, yT, 330 * u, 74 * u], { fill: 'secondary', radius: 37 * u, showIf: '{etiket}', name: 'Etiket zemini' }),
+        k.text('{etiket}', [pad + 14 * u, yT, 302 * u, 74 * u], { size: 28, w: 800, color: 'on:secondary', align: 'center', tr: 120, upper: true, maxLines: 1, name: 'Etiket' }),
+        k.text('{baslik}', [pad, yT + 104 * u, lw, (sq ? 220 : 290) * u], { font: 'heading', size: sq ? 70 : 84, color: 'on:primary', maxLines: 3, lh: 1.02, anchor: 't', name: 'Başlık' }),
+        k.text('{dahil:madde}', [pad, yT + (sq ? 340 : 420) * u, lw, (sq ? 200 : 250) * u], { size: 31, color: 'on:primary@0.9', lh: 1.5, anchor: 't', name: 'İçindekiler' }),
+        k.text('{eskifiyat}', [pad, H - (sq ? 300 : 330) * u, W * 0.5, 60 * u], { font: 'heading', size: 48, color: 'on:primary@0.55', maxLines: 1, key: 'old', name: 'Eski fiyat' }),
+        k.line(pad, H - (sq ? 270 : 300) * u, 260 * u, { color: 'secondary^primary', width: 6 * u, strikeOf: 'old', name: 'Üstü çizili' }),
+        k.text('{fiyat}', [pad, H - (sq ? 236 : 262) * u, W * 0.56, 130 * u], { font: 'heading', size: 116, color: 'secondary^primary', maxLines: 1, name: 'Yeni fiyat' }),
+        k.text('{not}', [pad, H - 96 * u, W * 0.6, 44 * u], { size: 25, color: 'on:primary@0.75', maxLines: 1, name: 'Not' }),
+        k.logo([W - 300 * u, H - 150 * u, 240 * u, 100 * u], 'primary', { align: 'r' }),
+      ] };
+    },
+  },
+  {
+    id: 'yemek-siparis', sectors: ['yemek'], group: 'tanitim', label: 'Sipariş hattı', desc: 'Büyük telefon, saat, servis bölgesi', sizes: P45, photos: 1,
+    fields: [
+      { key: 'baslik', label: 'Başlık', def: 'SİPARİŞ İÇİN ARAYIN' },
+      ...ozF(3, ['Her gün 11.00 - 23.00', 'Merkez ve çevre mahallelere servis', 'Online siparişte de buradayız'], ['Saat', 'Paket / kurye', 'Web']),
+    ],
+    build({ W, H, u, sq }, k) {
+      const pad = 64 * u, P = H * (sq ? 0.38 : 0.42), st = (sq ? 62 : 74) * u;
+      let y = P + 50 * u;
+      return { bg: 'dark', layers: [
+        k.photo('foto1', [0, 0, W, P]), fadeTop(k, W, 220 * u), k.rect([0, P * 0.55, W, P * 0.45], { fill: 'dark@0', fill2: 'dark@1', angle: 90, name: 'Geçiş' }),
+        k.logo([W / 2 - 150 * u, 50 * u, 300 * u, 110 * u], 'photo'),
+        k.text('{baslik}', [pad, y, W - 2 * pad, 46 * u], { size: 32, w: 800, color: 'secondary^dark', align: 'center', tr: 260, maxLines: 1, name: 'Başlık' }),
+        k.icon('ahize', [W / 2 - 46 * u, y += 70 * u, 92 * u, 92 * u], { fill: 'primary^dark', name: 'Telefon ikonu' }),
+        k.text('{telefon}', [pad, y += 104 * u, W - 2 * pad, 130 * u], { font: 'heading', size: 112, color: 'light', align: 'center', maxLines: 1, name: 'Telefon' }),
+        ...feats(k, u, 3, { x: W * 0.16, y: y += 150 * u, w: W * 0.72, step: st, size: 30, w8: 500 }),
+      ] };
+    },
+  },
+  // ———————————— OTO GALERİ (yeni) ————————————
+  {
+    id: 'galeri-vitrin', sectors: ['galeri'], group: 'ilan', label: 'Araç vitrini', desc: 'Eğik bant, ikonlu 4 kutu, fiyat şeridi', sizes: P45, photos: 1,
+    fields: [
+      { key: 'marka', label: 'Marka / model', def: 'Volkswagen Passat' }, { key: 'paket', label: 'Motor / paket', def: '1.5 TSI Business · DSG' },
+      { key: 'etiket', label: 'Etiket', def: 'HATASIZ · BOYASIZ' },
+      { key: 'yil', label: 'Yıl', def: '2022' }, { key: 'km', label: 'Km', def: '38.500' }, { key: 'yakit', label: 'Yakıt', def: 'Benzin' }, { key: 'vites', label: 'Vites', def: 'Otomatik' },
+      { key: 'fiyat', label: 'Fiyat', type: 'price', def: '1745000' }, kisiF,
+    ],
+    build({ W, H, u, sq }, k) {
+      const pad = 54 * u, P = H * (sq ? 0.48 : 0.55), a = 0.16, bh = H - P + 60 * u, g = 16 * u, bw = (W - 2 * pad - 3 * g) / 4, boxH = (sq ? 128 : 156) * u, barH = (sq ? 118 : 136) * u;
+      const nY = P + 34 * u, by = nY + 140 * u, L = [
+        k.photo('foto1', [0, 0, W, P + 40 * u]), fadeTop(k, W, 240 * u),
+        k.logo([50 * u, 44 * u, 270 * u, 104 * u], 'photo', { align: 'l' }),
+        k.rect([W - pad - 400 * u, 52 * u, 400 * u, 70 * u], { fill: 'secondary', radius: 35 * u, showIf: '{etiket}', name: 'Etiket zemini' }),
+        k.text('{etiket}', [W - pad - 390 * u, 52 * u, 380 * u, 70 * u], { size: 26, w: 800, color: 'on:secondary', align: 'center', tr: 100, upper: true, maxLines: 1, name: 'Etiket' }),
+        k.poly([[0, a], [1, 0], [1, 1], [0, 1]], [0, P - 72 * u, W, bh + 12 * u], { fill: 'primary', name: 'Renkli kenar' }),
+        k.poly([[0, a], [1, 0], [1, 1], [0, 1]], [0, P - 60 * u, W, bh], { fill: 'dark', name: 'Eğik bant' }),
+        k.text('{marka}', [pad, nY, W - 2 * pad, 84 * u], { font: 'heading', size: sq ? 64 : 74, color: 'light', maxLines: 1, name: 'Marka / model' }),
+        k.text('{paket}', [pad, nY + 84 * u, W - 2 * pad, 46 * u], { size: 32, color: 'light@0.75', maxLines: 1, name: 'Motor / paket' }),
+      ];
+      [['takvim', 'YIL', '{yil}'], ['gosterge', 'KM', '{km}'], ['pompa', 'YAKIT', '{yakit}'], ['vites', 'VİTES', '{vites}']].forEach(([ic, lbl, b], i) => {
+        const x = pad + i * (bw + g), isz = boxH * 0.3;
+        L.push(k.rect([x, by, bw, boxH], { fill: 'light@0.07', radius: 18 * u, name: lbl + ' kutusu' }),
+          k.icon(ic, [x + bw / 2 - isz / 2, by + boxH * 0.1, isz, isz], { fill: 'secondary^dark', name: lbl + ' ikonu' }),
+          k.text(b, [x + 10 * u, by + boxH * 0.44, bw - 20 * u, boxH * 0.3], { size: 32, w: 700, color: 'light', align: 'center', maxLines: 1, group: 'aracdeger', name: lbl }),
+          k.text(lbl, [x + 10 * u, by + boxH * 0.72, bw - 20 * u, boxH * 0.22], { size: 19, w: 700, color: 'light@0.5', align: 'center', tr: 160, maxLines: 1, hideEmpty: false, name: lbl + ' etiketi' }));
+      });
+      L.push(k.rect([0, H - barH, W * 0.56, barH], { fill: 'secondary', name: 'Fiyat zemini' }),
+        k.text('{fiyat}', [pad, H - barH, W * 0.56 - pad - 20 * u, barH], { font: 'heading', size: 76, color: 'on:secondary', maxLines: 1, name: 'Fiyat' }),
+        k.icon('ahize', [W * 0.6, H - barH + barH * 0.24, 34 * u, 34 * u], { fill: 'secondary^dark', showIf: '{kisi.telefon|telefon}', name: 'Telefon ikonu' }),
+        k.text('{kisi.telefon|telefon}', [W * 0.6 + 46 * u, H - barH + barH * 0.14, W * 0.4 - pad - 46 * u, barH * 0.4], { size: 32, w: 700, color: 'light', maxLines: 1, name: 'Telefon' }),
+        k.text('{kisi|firma}', [W * 0.6, H - barH + barH * 0.56, W * 0.4 - pad, barH * 0.3], { size: 24, color: 'light@0.7', maxLines: 1, name: 'Ad' }));
+      return { bg: 'dark', layers: L };
+    },
+  },
+  {
+    id: 'galeri-detay', sectors: ['galeri'], group: 'carousel', label: 'Araç detayları', desc: '4 fotoğraf, iki sütun özellik, fiyat', sizes: P45, photos: 4,
+    fields: [
+      { key: 'baslik', label: 'Başlık', def: '2021 Toyota Corolla 1.8 Hybrid' },
+      ...ozF(6, ['Tramer kaydı yok', 'Yetkili servis bakımlı', 'İlk sahibinden', 'Garantisi devam ediyor', 'Krediye uygun', 'Takas olur'], ['', '', 'Anahtar', '', '', 'Araba']),
+      { key: 'fiyat', label: 'Fiyat', type: 'price', def: '1395000' }, kisiF,
+    ],
+    build({ W, H, u, sq }, k) {
+      const m = 46 * u, g = 12 * u, bigH = H * (sq ? 0.34 : 0.36), sw = (W - 2 * m - 2 * g) / 3, sh = sw * (sq ? 0.5 : 0.62), tY = m + bigH + g + sh + 24 * u;
+      const barH = (sq ? 120 : 140) * u, fTop = tY + 76 * u, st = Math.min(64 * u, (H - barH - 16 * u - fTop) / 3), cw = (W - 2 * m - 30 * u) / 2;
+      const L = [k.photo('foto1', [m, m, W - 2 * m, bigH], { radius: 20 * u, name: '1. fotoğraf' })];
+      for (let i = 0; i < 3; i++) L.push(k.photo('foto' + (i + 2), [m + i * (sw + g), m + bigH + g, sw, sh], { radius: 14 * u, name: `${i + 2}. fotoğraf` }));
+      L.push(k.logo([W - m - 250 * u, m + 20 * u, 230 * u, 86 * u], 'photo', { align: 'r' }),
+        k.text('{baslik}', [m, tY, W - 2 * m, 64 * u], { font: 'heading', size: 50, color: 'light', maxLines: 1, name: 'Başlık' }),
+        ...feats(k, u, 3, { x: m, y: fTop, w: cw, step: st, size: 27, w8: 500, dot: 'secondary@0.16', isz: st * 0.72 }),
+        ...feats(k, u, 3, { x: m + cw + 30 * u, y: fTop, w: cw, step: st, size: 27, w8: 500, dot: 'secondary@0.16', isz: st * 0.72, from: 3, g: 'ozb', fgroup: 'oz' }),
+        k.rect([0, H - barH, W, barH], { fill: 'primary', name: 'Alt panel' }),
+        k.text('{kisi|firma}', [m, H - barH + barH * 0.16, W * 0.45, barH * 0.36], { size: 30, w: 700, color: 'on:primary', maxLines: 1, name: 'Ad' }),
+        k.text('{kisi.telefon|telefon}', [m, H - barH + barH * 0.52, W * 0.45, barH * 0.32], { size: 27, color: 'on:primary@0.85', maxLines: 1, name: 'Telefon' }),
+        k.text('{fiyat}', [W * 0.48, H - barH, W * 0.52 - m, barH], { font: 'heading', size: 70, color: 'secondary^primary', align: 'right', maxLines: 1, name: 'Fiyat' }));
+      return { bg: 'dark', layers: L };
+    },
+  },
+  {
+    id: 'galeri-ekspertiz', sectors: ['galeri'], group: 'ilan', label: 'Ekspertiz özeti', desc: 'Parça parça durum listesi, tramer', sizes: P45, photos: 1,
+    fields: [
+      { key: 'baslik', label: 'Başlık', def: 'Ekspertiz Özeti' }, { key: 'arac', label: 'Araç', def: '2019 Honda Civic 1.6 Elegance' },
+      { key: 'parca', label: 'Parçalar (her satır: parça: durum)', type: 'area', def: 'Kaput: Orijinal\nTavan: Orijinal\nSol ön çamurluk: Lokal boyalı\nSağ ön kapı: Orijinal\nSol arka kapı: Orijinal\nBagaj kapağı: Orijinal\nMotor: Sorunsuz\nŞanzıman: Sorunsuz' },
+      { key: 'tramer', label: 'Tramer', def: 'Tramer kaydı: 4.200 ₺' },
+    ],
+    build({ W, H, u, sq }, k) {
+      const pad = 60 * u, ph = H * (sq ? 0.26 : 0.3), top = pad + ph + 40 * u, bot = 150 * u;
+      return { bg: 'dark', layers: [
+        k.photo('foto1', [pad, pad, W - 2 * pad, ph], { radius: 24 * u }),
+        k.logo([W - pad - 250 * u, pad + 20 * u, 230 * u, 86 * u], 'photo', { align: 'r' }),
+        k.icon('kalkan', [pad, top, 64 * u, 64 * u], { fill: 'secondary^dark', name: 'Kalkan ikonu' }),
+        k.text('{baslik}', [pad + 84 * u, top - 6 * u, W - 2 * pad - 84 * u, 76 * u], { font: 'heading', size: 58, color: 'light', maxLines: 1, name: 'Başlık' }),
+        k.text('{arac}', [pad, top + 80 * u, W - 2 * pad, 46 * u], { size: 30, color: 'light@0.7', maxLines: 1, name: 'Araç' }),
+        k.rect([pad, top + 148 * u, W - 2 * pad, H - top - 148 * u - bot], { fill: 'light@0.06', radius: 22 * u, name: 'Liste zemini' }),
+        k.text('{parca:sol}', [pad + 34 * u, top + 170 * u, W * 0.48, H - top - 192 * u - bot], { size: 30, color: 'light', lh: 1.62, anchor: 't', group: 'parca', name: 'Parçalar' }),
+        k.text('{parca:sag}', [W * 0.52, top + 170 * u, W * 0.48 - pad - 34 * u, H - top - 192 * u - bot], { size: 30, w: 700, color: 'secondary^dark', align: 'right', lh: 1.62, anchor: 't', group: 'parca', name: 'Durumlar' }),
+        k.rect([0, H - bot + 30 * u, W, bot - 30 * u], { fill: 'primary', name: 'Alt bant' }),
+        k.text(['{tramer}', '{telefon}'], [pad, H - bot + 30 * u, W - 2 * pad, bot - 30 * u], { size: 28, w: 700, color: 'on:primary', align: 'center', maxLines: 1, sep: '   ·   ', name: 'Tramer ve telefon' }),
+      ] };
+    },
+  },
+  {
+    id: 'galeri-kredi', sectors: ['galeri'], group: 'kampanya', label: 'Kredi ve takas', desc: 'Fotoğraf zemin, 4 ikonlu kutu', sizes: P45, photos: 1,
+    fields: [
+      { key: 'ust', label: 'Üst yazı', def: 'Hayalinizdeki araca' }, { key: 'baslik', label: 'Başlık', def: 'KREDİ VE TAKAS İMKÂNI' },
+      ...stripF(['Krediye uygun', 'Takas olur', 'Noterde güvenli satış', 'Ekspertiz garantili'], ['Fiyat etiketi', 'Araba', 'Güvenlik', 'Onay işareti']),
+    ],
+    build({ W, H, u, sq }, k) {
+      const pad = 60 * u, tY = H * (sq ? 0.16 : 0.2), gy = tY + (sq ? 230 : 270) * u, gh = H - gy - 170 * u;
+      return { bg: 'dark', layers: [
+        k.photo('foto1', [0, 0, W, H]), k.rect([0, 0, W, H], { fill: 'dark@0.55', fill2: 'dark@0.9', angle: 90, name: 'Karartma' }),
+        k.logo([W / 2 - 150 * u, 50 * u, 300 * u, 110 * u], 'photo'),
+        k.text('{ust}', [pad, tY, W - 2 * pad, 70 * u], { font: 'script', size: 58, color: 'secondary^dark', align: 'center', maxLines: 1, name: 'Üst yazı' }),
+        k.text('{baslik}', [pad, tY + 76 * u, W - 2 * pad, (sq ? 140 : 170) * u], { font: 'heading', size: 84, color: 'light', align: 'center', maxLines: 2, lh: 1.02, name: 'Başlık' }),
+        ...tiles(k, u, 4, { x: pad, y: gy, w: W - 2 * pad, h: gh, bg: 'light@0.1', size: sq ? 28 : 32 }),
+        k.text(['{telefon}', '{adres}'], [pad, H - 130 * u, W - 2 * pad, 80 * u], { size: 28, w: 600, color: 'light@0.85', align: 'center', maxLines: 1, sep: '   ·   ', name: 'İletişim' }),
+      ] };
+    },
+  },
+  // ———————————— GİYİM / DÜKKAN (yeni) ————————————
+  urunIzgara('giyim-izgara', ['giyim', 'genel'], 'Dört ürün ve fiyat', '4 fotoğraf, altlarında ad ve fiyat', {
+    title: 'Yeni Gelenler', alt: 'Mağazada ve DM ile sipariş', bg: 'paper', items: [['Keten Gömlek', '890'], ['Yüksek Bel Pantolon', '1190'], ['Örgü Hırka', '1450'], ['Deri Çanta', '1690']],
+  }),
+  {
+    id: 'giyim-kemer', sectors: ['giyim', 'genel'], group: 'urun', label: 'Kemerli ürün', desc: 'Kemer biçimli fotoğraf, zarif yazı', sizes: P45, photos: 1,
+    fields: [
+      { key: 'ust', label: 'Üst yazı', def: 'Yeni gelenler' }, { key: 'urun', label: 'Ürün adı', def: 'Saten Midi Elbise' },
+      { key: 'fiyat', label: 'Fiyat', type: 'price', def: '1590' }, { key: 'beden', label: 'Bedenler', def: 'S · M · L' },
+    ],
+    build({ W, H, u, sq }, k) {
+      const aw = W * (sq ? 0.5 : 0.66), ah = H * (sq ? 0.6 : 0.6), ax = (W - aw) / 2, ay = (sq ? 50 : 70) * u;
+      let y = ay + ah + (sq ? 24 : 40) * u;
+      return { bg: 'paper', layers: [
+        k.rect([0, ay + ah * 0.42, W, H - ay - ah * 0.42], { fill: 'primary@0.1', name: 'Alt zemin' }),
+        k.photo('foto1', [ax, ay, aw, ah], { mask: 'arch' }),
+        k.text('{ust}', [60 * u, y, W - 120 * u, 70 * u], { font: 'script', size: 58, color: 'primary^paper', align: 'center', maxLines: 1, name: 'Üst yazı' }),
+        k.text('{urun}', [60 * u, y += 70 * u, W - 120 * u, 76 * u], { font: 'heading', size: 58, color: 'dark', align: 'center', maxLines: 1, name: 'Ürün adı' }),
+        k.text(['{fiyat}', '{beden}'], [60 * u, y += 80 * u, W - 120 * u, 50 * u], { size: 32, w: 600, color: 'dark@0.75', align: 'center', maxLines: 1, tr: 60, sep: '   |   ', name: 'Fiyat ve beden' }),
+        k.logo([W - 250 * u, H - 120 * u, 200 * u, 80 * u], 'paper', { align: 'r' }),
+        k.text('{instagram}', [50 * u, H - 100 * u, W * 0.5, 40 * u], { size: 24, w: 600, color: 'dark@0.6', maxLines: 1, name: 'Instagram' }),
+      ] };
+    },
+  },
+  {
+    id: 'dukkan-vitrin', sectors: ['giyim', 'genel', 'yemek'], group: 'urun', label: 'Ürün vitrini (yarım)', desc: 'Solda fotoğraf, sağda ad, 3 özellik, fiyat', sizes: P45, photos: 1,
+    fields: [
+      { key: 'etiket', label: 'Etiket', def: 'ÇOK SATAN' }, { key: 'urun', label: 'Ürün adı', def: 'Hakiki Deri Sırt Çantası' },
+      ...ozF(3, ['%100 hakiki deri', 'Laptop bölmeli', '2 yıl garanti'], ['Onay işareti', 'Çanta', 'Güvenlik']),
+      { key: 'fiyat', label: 'Fiyat', type: 'price', def: '2450' }, { key: 'not', label: 'Alt not', def: 'Stoklarla sınırlıdır' },
+    ],
+    build({ W, H, u, sq }, k) {
+      const pw = W * 0.52, rx = pw + 44 * u, rw = W - rx - 44 * u, top = (sq ? 150 : 210) * u, st = (sq ? 60 : 70) * u;
+      let y = top;
+      return { bg: 'paper', layers: [
+        k.photo('foto1', [0, 0, pw, H]),
+        k.logo([W - 44 * u - 230 * u, 44 * u, 230 * u, 86 * u], 'paper', { align: 'r' }),
+        k.rect([rx, y, 250 * u, 60 * u], { fill: 'secondary', radius: 30 * u, showIf: '{etiket}', name: 'Etiket zemini' }),
+        k.text('{etiket}', [rx + 10 * u, y, 230 * u, 60 * u], { size: 23, w: 800, color: 'on:secondary', align: 'center', tr: 100, upper: true, maxLines: 1, name: 'Etiket' }),
+        k.text('{urun}', [rx, y += 90 * u, rw, (sq ? 220 : 280) * u], { font: 'heading', size: 62, color: 'dark', maxLines: 4, lh: 1.04, anchor: 't', name: 'Ürün adı' }),
+        ...feats(k, u, 3, { x: rx, y: y += (sq ? 240 : 310) * u, w: rw, step: st, size: 26, color: 'dark', ic: 'primary', w8: 500 }),
+        k.text('{fiyat}', [rx, H - (sq ? 230 : 270) * u, rw, 110 * u], { font: 'heading', size: 88, color: 'primary^paper', maxLines: 1, name: 'Fiyat' }),
+        k.text('{not}', [rx, H - (sq ? 116 : 150) * u, rw, 40 * u], { size: 23, color: 'dark@0.6', maxLines: 1, name: 'Not' }),
+      ] };
+    },
+  },
+  {
+    id: 'giyim-etiket', sectors: ['giyim', 'genel', 'yemek'], group: 'kampanya', label: 'Etiketli indirim', desc: 'Büyük fiyat etiketi, oran ve tarih', sizes: P45, photos: 0,
+    fields: [
+      { key: 'oran', label: 'Oran', def: '%40' }, { key: 'baslik', label: 'Başlık', def: 'Sezon Sonu İndirimi' },
+      { key: 'detay', label: 'Detay', def: 'Seçili ürünlerde, mağazada ve online' }, { key: 'tarih', label: 'Tarih', def: '20 - 31 Aralık' },
+    ],
+    build({ W, H, u, sq }, k) {
+      const tw = W * 0.82, th = tw * 0.5, tx = (W - tw) / 2, ty = sq ? 150 * u : H * 0.2;
+      let y = ty + th + 56 * u;
+      return { bg: 'primary', layers: [
+        k.logo([W / 2 - 140 * u, (sq ? 34 : 60) * u, 280 * u, 100 * u], 'primary'),
+        k.poly([[0, 0.5], [0.2, 0], [1, 0], [1, 1], [0.2, 1]], [tx + 14 * u, ty + 18 * u, tw, th], { fill: 'dark@0.25', name: 'Etiket gölgesi' }),
+        k.poly([[0, 0.5], [0.2, 0], [1, 0], [1, 1], [0.2, 1]], [tx, ty, tw, th], { fill: 'light', name: 'Etiket' }),
+        k.ellipse([tx + tw * 0.1, ty + th / 2 - 24 * u, 48 * u, 48 * u], { fill: 'primary', name: 'Etiket deliği' }),
+        k.text('{oran}', [tx + tw * 0.22, ty, tw * 0.74, th], { font: 'heading', size: 230, color: 'primary^light', align: 'center', maxLines: 1, lh: 1, name: 'Oran' }),
+        k.text('{baslik}', [60 * u, y, W - 120 * u, 96 * u], { font: 'heading', size: 76, color: 'on:primary', align: 'center', maxLines: 1, name: 'Başlık' }),
+        k.text('{detay}', [80 * u, y += 104 * u, W - 160 * u, 50 * u], { size: 32, color: 'on:primary@0.85', align: 'center', maxLines: 2, name: 'Detay' }),
+        k.rect([W / 2 - 220 * u, y += 90 * u, 440 * u, 76 * u], { fill: 'secondary', radius: 38 * u, showIf: '{tarih}', name: 'Tarih zemini' }),
+        k.text('{tarih}', [W / 2 - 210 * u, y, 420 * u, 76 * u], { size: 30, w: 800, color: 'on:secondary', align: 'center', maxLines: 1, name: 'Tarih' }),
+      ] };
+    },
+  },
+  // ———————————— SANAYİ (yeni) ————————————
+  {
+    id: 'sanayi-fiyat', sectors: ['sanayi'], group: 'urun', label: 'Hizmet fiyat listesi', desc: 'Satır satır iş ve fiyat', sizes: P45, photos: 0,
+    fields: [
+      { key: 'baslik', label: 'Başlık', def: 'FİYAT LİSTESİ' }, { key: 'alt', label: 'Alt yazı', def: 'İşçilik dahil, KDV hariç' },
+      { key: 'liste', label: 'Hizmetler (her satır: iş - fiyat)', type: 'area', def: 'Yağ ve filtre bakımı - 1.450\nÖn balata değişimi - 1.200\nKlima gazı dolumu - 850\nRot balans - 600\nAkü değişimi - 2.900\nTriger seti değişimi - 6.500' },
+    ],
+    build({ W, H, u, sq }, k) {
+      const pad = 70 * u, top = (sq ? 290 : 340) * u, barH = 170 * u;
+      return { bg: 'dark', layers: [
+        k.icon('disli', [W - 420 * u, -120 * u, 560 * u, 560 * u], { fill: 'light@0.05', name: 'Süs dişli' }),
+        k.rect([0, 0, 22 * u, H], { fill: 'primary', name: 'Kenar çizgisi' }),
+        k.text('{firma}', [pad, 70 * u, W - 2 * pad, 40 * u], { size: 26, w: 700, color: 'secondary^dark', tr: 220, upper: true, maxLines: 1, name: 'Firma' }),
+        k.text('{baslik}', [pad, 116 * u, W - 2 * pad, 120 * u], { font: 'heading', size: 100, color: 'light', maxLines: 1, name: 'Başlık' }),
+        k.text('{alt}', [pad, 230 * u, W - 2 * pad, 44 * u], { size: 28, color: 'light@0.6', maxLines: 1, name: 'Alt yazı' }),
+        k.text('{liste:ad}', [pad, top, W * 0.6, H - top - barH - 50 * u], { size: 42, color: 'light', lh: 2, anchor: 't', group: 'liste', name: 'Hizmetler' }),
+        k.text('{liste:fiyat}', [W * 0.62, top, W * 0.38 - pad, H - top - barH - 50 * u], { size: 42, w: 800, color: 'secondary^dark', align: 'right', lh: 2, anchor: 't', group: 'liste', name: 'Fiyatlar' }),
+        k.rect([0, H - barH, W, barH], { fill: 'primary', name: 'Alt bant' }),
+        k.icon('ahize', [pad, H - barH + 40 * u, 46 * u, 46 * u], { fill: 'on:primary', name: 'Telefon ikonu' }),
+        k.text('{telefon}', [pad + 64 * u, H - barH + 22 * u, W * 0.55, 84 * u], { font: 'heading', size: 60, color: 'on:primary', maxLines: 1, name: 'Telefon' }),
+        k.text('{adres}', [pad, H - 66 * u, W * 0.6, 40 * u], { size: 23, color: 'on:primary@0.85', maxLines: 1, name: 'Adres' }),
+        k.logo([W - 320 * u, H - barH + 20 * u, 250 * u, barH - 40 * u], 'primary', { align: 'r' }),
+      ] };
+    },
+  },
+  {
+    id: 'sanayi-vitrin', sectors: ['sanayi', 'galeri'], group: 'tanitim', label: 'Neden biz?', desc: 'Atölye fotoğrafı, 5 ikonlu madde', sizes: P45, photos: 1,
+    fields: [
+      { key: 'etiket', label: 'Etiket', def: 'NEDEN BİZ?' }, { key: 'baslik', label: 'Başlık', def: 'Aracınız emin ellerde' },
+      ...ozF(5, ['Orijinal ve garantili yedek parça', '20 yıllık usta kadrosu', 'Aynı gün teslim', 'Şeffaf ve uygun fiyat', 'Randevulu hizmet'], ['Servis / dişli', 'Usta aleti', 'Saat', 'Fiyat etiketi', 'Model yılı / takvim']),
+    ],
+    build({ W, H, u, sq }, k) {
+      const pad = 60 * u, P = H * (sq ? 0.42 : 0.45), a = 0.12, barH = 90 * u, tY = P + 30 * u, fTop = tY + 160 * u, st = Math.min(70 * u, (H - barH - 16 * u - fTop) / 5);
+      return { bg: 'dark', layers: [
+        k.photo('foto1', [0, 0, W, P + 60 * u]), fadeTop(k, W, 220 * u),
+        k.logo([50 * u, 44 * u, 270 * u, 104 * u], 'photo', { align: 'l' }),
+        k.poly([[0, 0], [1, a], [1, 1], [0, 1]], [0, P - 50 * u, W, H - P + 50 * u], { fill: 'dark', name: 'Eğik panel' }),
+        k.rect([pad, P - 40 * u, 300 * u, 66 * u], { fill: 'primary', radius: 10 * u, showIf: '{etiket}', name: 'Etiket zemini' }),
+        k.text('{etiket}', [pad + 10 * u, P - 40 * u, 280 * u, 66 * u], { size: 28, w: 800, color: 'on:primary', align: 'center', tr: 120, upper: true, maxLines: 1, name: 'Etiket' }),
+        k.text('{baslik}', [pad, tY + 50 * u, W - 2 * pad, 96 * u], { font: 'heading', size: 70, color: 'light', maxLines: 1, name: 'Başlık' }),
+        ...feats(k, u, 5, { x: pad, y: fTop, w: W - 2 * pad, step: st, size: 31, w8: 500, dot: 'primary', ic: 'on:primary' }),
+        k.rect([0, H - barH, W, barH], { fill: 'secondary', name: 'Alt bant' }),
+        k.text(['{telefon}', '{adres}'], [pad, H - barH, W - 2 * pad, barH], { size: 28, w: 700, color: 'on:secondary', align: 'center', maxLines: 1, sep: '   ·   ', name: 'İletişim' }),
+      ] };
+    },
+  },
+  {
+    id: 'sanayi-randevu', sectors: ['sanayi', 'galeri', 'genel'], group: 'duyuru', label: 'Randevu alın', desc: 'Takvim ikonu, saatler, büyük telefon', sizes: P45, photos: 0,
+    fields: [
+      { key: 'baslik', label: 'Başlık', def: 'Randevunuzu Alın' }, { key: 'alt', label: 'Alt yazı', def: 'Beklemeden, size ayrılan saatte' },
+      ...ozF(3, ['Hafta içi 08.30 - 19.00', 'Cumartesi 09.00 - 17.00', 'Aracınızı aynı gün teslim ediyoruz'], ['Saat', 'Saat', 'Onay işareti']),
+    ],
+    build({ W, H, u, sq }, k) {
+      const d = (sq ? 220 : 270) * u;
+      let y = (sq ? 60 : 110) * u;
+      return { bg: 'primary', layers: [
+        k.ellipse([W / 2 - d / 2, y, d, d], { fill: 'on:primary@0.12', name: 'İkon dairesi' }),
+        k.icon('takvim', [W / 2 - d * 0.28, y + d * 0.22, d * 0.56, d * 0.56], { fill: 'on:primary', name: 'Takvim ikonu' }),
+        k.text('{baslik}', [60 * u, y += d + 40 * u, W - 120 * u, 110 * u], { font: 'heading', size: 92, color: 'on:primary', align: 'center', maxLines: 1, name: 'Başlık' }),
+        k.text('{alt}', [60 * u, y += 110 * u, W - 120 * u, 50 * u], { size: 32, color: 'on:primary@0.85', align: 'center', maxLines: 1, name: 'Alt yazı' }),
+        ...feats(k, u, 3, { x: W * 0.17, y: y += 90 * u, w: W * 0.7, step: (sq ? 60 : 72) * u, size: 31, color: 'on:primary', ic: 'secondary^primary', w8: 600 }),
+        k.rect([60 * u, H - 210 * u, W - 120 * u, 120 * u], { fill: 'secondary', radius: 60 * u, name: 'Telefon zemini' }),
+        k.icon('ahize', [110 * u, H - 182 * u, 64 * u, 64 * u], { fill: 'on:secondary', name: 'Telefon ikonu' }),
+        k.text('{telefon}', [200 * u, H - 210 * u, W - 330 * u, 120 * u], { font: 'heading', size: 72, color: 'on:secondary', align: 'center', maxLines: 1, name: 'Telefon' }),
+        k.logo([W / 2 - 110 * u, H - 80 * u, 220 * u, 64 * u], 'primary'),
+      ] };
+    },
+  },
   // ———————————— HER SEKTÖR ————————————
   {
-    id: 'ortak-duyuru', sectors: ['*'], label: 'Duyuru', desc: 'Başlık ve kısa metin', sizes: P45, photos: 0,
+    id: 'ortak-duyuru', sectors: ['*'], group: 'duyuru', label: 'Duyuru', desc: 'Başlık ve kısa metin', sizes: P45, photos: 0,
     fields: [{ key: 'etiket', label: 'Etiket', def: 'DUYURU' }, { key: 'baslik', label: 'Başlık', def: 'Yeni ofisimizde sizleri bekliyoruz' }, { key: 'metin', label: 'Metin', type: 'area', def: 'Pazartesi gününden itibaren Atatürk Caddesi’ndeki yeni adresimizde hizmet vermeye başlıyoruz.' }],
     build({ W, H, u, sq }, k) {
       const x = 70 * u, y = H * (sq ? 0.28 : 0.32);
@@ -748,7 +1136,7 @@ export const TEMPLATES = [
     },
   },
   {
-    id: 'ortak-ozelgun', sectors: ['*'], label: 'Özel gün', desc: 'Bayram, yılbaşı, anneler günü', sizes: P45, photos: 1,
+    id: 'ortak-ozelgun', sectors: ['*'], group: 'duyuru', label: 'Özel gün', desc: 'Bayram, yılbaşı, anneler günü', sizes: P45, photos: 1,
     fields: [{ key: 'kutlama', label: 'Kutlama', def: 'Mutlu Yıllar', bySector: {} }, { key: 'alt', label: 'Alt yazı', type: 'area', def: 'Yeni yılın sevdiklerinizle birlikte sağlık ve huzur getirmesini dileriz.' }],
     build({ W, H, u }, k) {
       return { bg: 'dark', layers: [
@@ -760,7 +1148,7 @@ export const TEMPLATES = [
     },
   },
   {
-    id: 'ortak-kampanya', sectors: ['*'], label: 'Kampanya', desc: 'Büyük oran, marka renkleri', sizes: P45, photos: 0,
+    id: 'ortak-kampanya', sectors: ['*'], group: 'kampanya', label: 'Kampanya', desc: 'Büyük oran, marka renkleri', sizes: P45, photos: 0,
     fields: [{ key: 'oran', label: 'Oran / fiyat', def: '%30' }, { key: 'baslik', label: 'Başlık', def: 'İNDİRİM' }, { key: 'detay', label: 'Detay', type: 'area', def: 'Tüm ürünlerde geçerli, stoklarla sınırlıdır.' }, { key: 'tarih', label: 'Tarih', def: '1 - 15 Ocak' }],
     build({ W, H, u, sq }, k) {
       const d = sq ? W * 0.5 : W * 0.64, y0 = sq ? 60 * u : H * 0.12;
@@ -777,7 +1165,7 @@ export const TEMPLATES = [
     },
   },
   {
-    id: 'ortak-yorum', sectors: ['*'], label: 'Müşteri yorumu', desc: 'Yorum, yıldızlar ve isim', sizes: P45, photos: 0,
+    id: 'ortak-yorum', sectors: ['*'], group: 'tanitim', label: 'Müşteri yorumu', desc: 'Yorum, yıldızlar ve isim', sizes: P45, photos: 0,
     fields: [{ key: 'yorum', label: 'Yorum', type: 'area', def: 'Evimizi çok kısa sürede ve tam istediğimiz fiyata sattılar. Her adımda bilgi verdiler, gönül rahatlığıyla tavsiye ederim.' }, { key: 'musteri', label: 'Müşteri adı', def: 'Ayşe K.' }, { key: 'musteri2', label: 'Alt bilgi', def: 'Ev sahibi · Turgutlu' }],
     build({ W, H, u, sq }, k) {
       const ty = sq ? 190 * u : H * 0.24, th = sq ? 400 * u : H * 0.42;
@@ -795,7 +1183,7 @@ export const TEMPLATES = [
     },
   },
   {
-    id: 'ortak-oncesonra', sectors: ['*'], label: 'Öncesi / sonrası', desc: 'İki fotoğraf yan yana', sizes: P45, photos: 2,
+    id: 'ortak-oncesonra', sectors: ['*'], group: 'tanitim', label: 'Öncesi / sonrası', desc: 'İki fotoğraf yan yana', sizes: P45, photos: 2,
     fields: [{ key: 'baslik', label: 'Başlık', def: 'Boya ve tadilat sonrası', bySector: { sanayi: 'Kaporta ve boya işlemi', galeri: 'Detaylı temizlik ve pasta cila', yemek: 'Yenilenen salonumuz' } }],
     build({ W, H, u, story }, k) {
       const bh = 140 * u, A = H - bh, g = 8 * u;
@@ -812,7 +1200,7 @@ export const TEMPLATES = [
     },
   },
   {
-    id: 'ortak-eleman', sectors: ['*'], label: 'Eleman ilanı', desc: 'Pozisyon ve nitelikler', sizes: P45, photos: 0,
+    id: 'ortak-eleman', sectors: ['*'], group: 'duyuru', label: 'Eleman ilanı', desc: 'Pozisyon ve nitelikler', sizes: P45, photos: 0,
     fields: [{ key: 'pozisyon', label: 'Pozisyon', def: 'Gayrimenkul Danışmanı', bySector: { yemek: 'Servis Elemanı', sanayi: 'Oto Elektrik Ustası', giyim: 'Satış Danışmanı', galeri: 'Satış Temsilcisi' } }, { key: 'nitelikler', label: 'Nitelikler (her satır)', type: 'area', def: 'İletişimi güçlü\nEhliyet sahibi\nTercihen sektör deneyimi olan' }, { key: 'basvuru', label: 'Başvuru', def: 'Özgeçmişinizi bekliyoruz' }],
     build({ W, H, u, sq }, k) {
       const x = 70 * u, T = H * (sq ? 0.5 : 0.42);
@@ -829,7 +1217,7 @@ export const TEMPLATES = [
     },
   },
   {
-    id: 'ortak-bilgi', sectors: ['*'], label: 'Bilgi / ipucu', desc: 'Numaralı bilgi gönderisi', sizes: P45, photos: 0,
+    id: 'ortak-bilgi', sectors: ['*'], group: 'tanitim', label: 'Bilgi / ipucu', desc: 'Numaralı bilgi gönderisi', sizes: P45, photos: 0,
     fields: [{ key: 'no', label: 'Numara', def: '01' }, { key: 'baslik', label: 'Başlık', def: 'Ev alırken tapuda nelere dikkat etmeli?', bySector: { yemek: 'Kebabın lezzet sırrı: odun ateşi', sanayi: 'Kışa girmeden aracınızda kontrol edilmesi gerekenler', giyim: 'Keten kumaş nasıl yıkanır?', galeri: 'İkinci el araç alırken ekspertiz neden önemli?' } }, { key: 'metin', label: 'Metin', type: 'area', def: 'Tapudaki ada ve parsel bilgilerinin belediye kayıtlarıyla aynı olduğundan emin olun. İpotek ve şerh durumunu satıştan önce mutlaka sorgulayın.' }],
     build({ W, H, u }, k) {
       const x = 70 * u;
@@ -844,7 +1232,7 @@ export const TEMPLATES = [
     },
   },
   {
-    id: 'ortak-iletisim', sectors: ['*'], label: 'İletişim kartı', desc: 'Telefon, adres, Instagram', sizes: P45, photos: 0,
+    id: 'ortak-iletisim', sectors: ['*'], group: 'tanitim', label: 'İletişim kartı', desc: 'Telefon, adres, Instagram', sizes: P45, photos: 0,
     fields: [{ key: 'baslik', label: 'Üst yazı', def: 'BİZE ULAŞIN' }],
     build({ W, H, u, sq }, k) {
       let y = H * (sq ? 0.1 : 0.14);
@@ -861,7 +1249,71 @@ export const TEMPLATES = [
     },
   },
   {
-    id: 'ortak-highlight', sectors: ['*'], label: 'Öne çıkan kapağı', desc: 'Profildeki yuvarlak kapaklar', sizes: ['highlight'], photos: 0, kind: 'profil',
+    id: 'ortak-geri-sayim', sectors: ['*'], group: 'kampanya', label: 'Geri sayım', desc: '"Son 3 gün" büyük sayı', sizes: P45, photos: 0,
+    fields: [
+      { key: 'ust', label: 'Üst yazı', def: 'KAMPANYANIN BİTMESİNE' }, { key: 'sayi', label: 'Sayı', def: '3' }, { key: 'birim', label: 'Sayının altı', def: 'GÜN KALDI' },
+      { key: 'baslik', label: 'Kampanya', def: 'Tüm ürünlerde %30 indirim', bySector: { emlak: 'Ekspertiz ve değerleme ücretsiz', galeri: 'Sıfır faizli kredi fırsatı', sanayi: 'Kış bakımında %20 indirim', yemek: 'İkinci menü yarı fiyatına' } },
+      { key: 'tarih', label: 'Tarih', def: '31 Aralık’a kadar' },
+    ],
+    build({ W, H, u, sq }, k) {
+      const d = W * (sq ? 0.46 : 0.58);
+      let y = (sq ? 70 : 120) * u;
+      return { bg: 'dark', layers: [
+        k.text('{ust}', [60 * u, y, W - 120 * u, 46 * u], { size: 30, w: 800, color: 'light@0.8', align: 'center', tr: 260, upper: true, maxLines: 1, name: 'Üst yazı' }),
+        k.ellipse([W / 2 - d / 2 - 26 * u, (y += 80 * u) - 26 * u, d + 52 * u, d + 52 * u], { stroke: 'secondary', sw: 6 * u, name: 'Halka' }),
+        k.ellipse([W / 2 - d / 2, y, d, d], { fill: 'primary', name: 'Sayı dairesi' }),
+        k.text('{sayi}', [W / 2 - d / 2, y - d * 0.06, d, d * 0.84], { font: 'heading', size: sq ? 300 : 380, color: 'on:primary', align: 'center', maxLines: 1, lh: 1, name: 'Sayı' }),
+        k.text('{birim}', [W / 2 - d / 2, y + d * 0.68, d, d * 0.16], { size: 34, w: 800, color: 'on:primary', align: 'center', tr: 200, maxLines: 1, name: 'Birim' }),
+        k.text('{baslik}', [70 * u, y += d + 70 * u, W - 140 * u, (sq ? 100 : 180) * u], { font: 'heading', size: 70, color: 'light', align: 'center', maxLines: 2, lh: 1.05, anchor: 't', name: 'Kampanya' }),
+        k.text('{tarih}', [60 * u, H - 210 * u, W - 120 * u, 50 * u], { size: 32, w: 700, color: 'secondary^dark', align: 'center', maxLines: 1, name: 'Tarih' }),
+        k.logo([W / 2 - 130 * u, H - 140 * u, 260 * u, 96 * u], 'dark'),
+      ] };
+    },
+  },
+  {
+    id: 'ortak-acildik', sectors: ['*'], group: 'duyuru', label: 'Açıldık / yeni adres', desc: 'Fotoğraf, büyük yazı, adres ve saat kartından', sizes: P45, photos: 1,
+    fields: [
+      { key: 'buyuk', label: 'Büyük yazı', def: 'Açıldık!' }, { key: 'alt', label: 'Alt yazı', def: 'Yeni yerimizde sizleri bekliyoruz' },
+      { key: 'acilis', label: 'Açılış günü (boşsa çalışma saati)', def: 'Açılış: 20 Aralık Cumartesi' },
+    ],
+    build({ W, H, u, sq }, k) {
+      const pad = 70 * u, st = (sq ? 58 : 70) * u, rows = [['konum', '{adres}'], ['saat', '{acilis|saat}'], ['ahize', '{telefon}']], rTop = H - 120 * u - 3 * st;
+      return { bg: 'dark', layers: [
+        k.photo('foto1', [0, 0, W, H]), k.rect([0, 0, W, H], { fill: 'dark@0.2', fill2: 'dark@0.88', angle: 90, name: 'Karartma' }),
+        k.logo([W / 2 - 160 * u, 60 * u, 320 * u, 120 * u], 'photo'),
+        k.text('{buyuk}', [pad, rTop - (sq ? 340 : 400) * u, W - 2 * pad, (sq ? 220 : 260) * u], { font: 'script', size: sq ? 170 : 200, color: 'light', align: 'center', maxLines: 1, shadow: true, name: 'Büyük yazı' }),
+        k.text('{alt}', [pad, rTop - (sq ? 130 : 150) * u, W - 2 * pad, 60 * u], { size: 36, w: 600, color: 'light@0.92', align: 'center', maxLines: 2, shadow: true, name: 'Alt yazı' }),
+        k.rect([pad, rTop - 30 * u, W - 2 * pad, 3 * st + 60 * u], { fill: 'light@0.1', radius: 24 * u, rowBox: { g: 'bil', step: st, n: 3 }, name: 'Bilgi zemini' }),
+        ...infoRows(k, u, rows, { x: pad + 34 * u, y: rTop, w: W - 2 * pad - 68 * u, step: st, size: 29 }),
+      ] };
+    },
+  },
+  {
+    id: 'ortak-anket', sectors: ['*'], group: 'tanitim', label: 'Hangisi? (anket)', desc: 'İki fotoğraf, ortada VS, yorum çağrısı', sizes: P45, photos: 2,
+    fields: [
+      { key: 'soru', label: 'Soru', def: 'Hangisini tercih edersiniz?' },
+      { key: 'a', label: '1. seçenek', def: 'Bahçeli müstakil ev', bySector: { yemek: 'Adana', galeri: 'Benzinli', giyim: 'Keten', sanayi: 'Yaz lastiği', genel: 'Klasik' } },
+      { key: 'b', label: '2. seçenek', def: 'Site içinde daire', bySector: { yemek: 'Urfa', galeri: 'Dizel', giyim: 'Pamuk', sanayi: 'Dört mevsim', genel: 'Modern' } },
+      { key: 'cagri', label: 'Alt yazı', def: 'Cevabınızı yorumlara yazın' },
+    ],
+    build({ W, H, u, story }, k) {
+      const top = 190 * u, bot = 110 * u, A = H - top - bot, g = 10 * u, vs = 150 * u;
+      const c1 = story ? [0, top, W, A / 2 - g / 2] : [0, top, W / 2 - g / 2, A], c2 = story ? [0, top + A / 2 + g / 2, W, A / 2 - g / 2] : [W / 2 + g / 2, top, W / 2 - g / 2, A];
+      const lab = (c, key, fill) => [k.rect([c[0] + 30 * u, c[1] + c[3] - 110 * u, c[2] - 60 * u, 80 * u], { fill, radius: 40 * u, name: 'Seçenek zemini' }),
+        k.text(`{${key}}`, [c[0] + 46 * u, c[1] + c[3] - 110 * u, c[2] - 92 * u, 80 * u], { font: 'heading', size: 38, color: `on:${fill}`, align: 'center', maxLines: 1, group: 'secenek', name: 'Seçenek' })];
+      return { bg: 'dark', layers: [
+        k.text('{soru}', [60 * u, 40 * u, W - 120 * u, 120 * u], { font: 'heading', size: 64, color: 'light', align: 'center', maxLines: 2, lh: 1.05, name: 'Soru' }),
+        k.photo('foto1', c1, { name: '1. fotoğraf' }), k.photo('foto2', c2, { name: '2. fotoğraf' }),
+        ...lab(c1, 'a', 'primary'), ...lab(c2, 'b', 'secondary'),
+        k.ellipse([W / 2 - vs / 2, top + A / 2 - vs / 2, vs, vs], { fill: 'light', name: 'VS dairesi' }),
+        k.text('VS', [W / 2 - vs / 2, top + A / 2 - vs / 2, vs, vs], { font: 'heading', size: 64, color: '#111111', align: 'center', maxLines: 1, hideEmpty: false, name: 'VS' }),
+        k.text('{cagri}', [60 * u, H - bot, W * 0.62, bot], { size: 30, w: 600, color: 'light@0.85', maxLines: 1, name: 'Alt yazı' }),
+        k.logo([W - 270 * u, H - bot + 16 * u, 220 * u, bot - 32 * u], 'dark', { align: 'r' }),
+      ] };
+    },
+  },
+  {
+    id: 'ortak-highlight', sectors: ['*'], group: 'profil', label: 'Öne çıkan kapağı', desc: 'Profildeki yuvarlak kapaklar', sizes: ['highlight'], photos: 0, kind: 'profil',
     fields: [{ key: 'etiket', label: 'Kapak yazısı', def: 'İLANLAR', bySector: { yemek: 'MENÜ', sanayi: 'HİZMETLER', giyim: 'YENİ', galeri: 'ARAÇLAR' } }],
     build({ W, H, u }, k) {
       const d = 760 * u;
@@ -872,7 +1324,7 @@ export const TEMPLATES = [
     },
   },
   {
-    id: 'ortak-profil', sectors: ['*'], label: 'Profil fotoğrafı', desc: 'Logo, marka renginde', sizes: ['profile'], photos: 0, kind: 'profil', fields: [],
+    id: 'ortak-profil', sectors: ['*'], group: 'profil', label: 'Profil fotoğrafı', desc: 'Logo, marka renginde', sizes: ['profile'], photos: 0, kind: 'profil', fields: [],
     build({ W, H }, k) {
       return { bg: 'primary', layers: [k.logo([W * 0.17, H * 0.3, W * 0.66, H * 0.4], 'primary')] };
     },
@@ -881,7 +1333,14 @@ export const TEMPLATES = [
 
 // Kütüphane grupları (şablon ekranındaki çipler)
 // Şablon kütüphanesindeki gruplar (sıra ekrandaki sıradır)
-export const TPL_GROUPS = { ilan: 'İlan', ticari: 'Ticari / arsa', carousel: 'Kaydırmalı', duyuru: 'Satıldı / duyuru', tanitim: 'Tanıtım' };
+export const TPL_GROUPS = { ilan: 'İlan', ticari: 'Ticari / arsa', urun: 'Ürün / menü', kampanya: 'Kampanya / indirim', carousel: 'Kaydırmalı', duyuru: 'Satıldı / duyuru', tanitim: 'Tanıtım', profil: 'Profil' };
+// Grup adı müşterinin sektörüne göre değişir (yemekçi için "Menü / ürün", galeri için "Araç ilanı"…)
+const GROUP_BY_SECTOR = {
+  ilan: { galeri: 'Araç ilanı' },
+  urun: { yemek: 'Menü / ürün', sanayi: 'Hizmet / fiyat', giyim: 'Ürün', galeri: 'Ürün / hizmet' },
+  duyuru: { yemek: 'Duyuru / özel gün', sanayi: 'Duyuru / özel gün', giyim: 'Duyuru / özel gün', genel: 'Duyuru / özel gün' },
+};
+export function groupName(g, sector) { return GROUP_BY_SECTOR[g]?.[sector] || TPL_GROUPS[g] || g; }
 
 export const tplById = id => TEMPLATES.find(t => t.id === id) || null;
 export function templatesFor(sector) {

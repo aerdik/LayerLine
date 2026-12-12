@@ -49,6 +49,7 @@ export async function openExport(app, docIn) {
     h('header', { class: 'top' }, iconBtn('back', 'Editöre dön', () => close()), h('h1', { class: 'title' }, 'Dışa aktar'), h('span', { class: 'tiny' }, doc.name)),
     h('div', { class: 'ex-body' }, prev, opts));
   document.body.append(root);
+  import('./hints.js').then(m => m.showHint(app, 'export', { parent: root, before: root.querySelector('.ex-body'), title: 'Paylaşmadan önce', text: '“Akışta” ve “Profilde” ile Instagram’da nasıl duracağına bak. “Fotoğraflar’a kaydet” en altta durur; açıklama yazısı panoya kopyalanır.' })).catch(() => {});
   const onKey = e => { if (e.key === 'Escape' && !document.querySelector('.sheet-wrap,.modal-wrap,.savebox')) close(); };
   document.addEventListener('keydown', onKey);
   function close() { persistOpts(); document.removeEventListener('keydown', onKey); root.remove(); }

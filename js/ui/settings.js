@@ -108,6 +108,12 @@ export async function openSettings(app, section) {
     toggle('Akıllı hizalama (mıknatıs)', app.settings.snap !== false, v => app.setSetting('snap', v)),
     h('div', { class: 'tiny' }, 'Sürüklerken Alt (⌥) tuşu mıknatısı geçici kapatır. Döndürürken 45° açılara kendiliğinden oturur.'));
 
+  // Yardım: ilk kullanım ipuçları
+  const hg = group('help', 'Yardım ve ipuçları');
+  hg.append(toggle('İlk kullanım ipuçlarını göster', app.settings.hints !== false, v => app.setSetting('hints', v)),
+    btn('İpuçlarını yeniden göster', async () => { const { resetHints } = await import('./hints.js'); await resetHints(); await app.setSetting('hints', true); toast('İpuçları yeniden görünecek', { kind: 'ok' }); }, { icon: 'help', cls: 'block', id: 'set-hints-reset' }),
+    h('div', { class: 'tiny' }, 'Bir şeyi bulamazsan sağ üstteki büyüteç (Nerede bulurum?) her ekranda var: ne aradığını kendi kelimelerinle yaz.'));
+
   // Kütüphanem: yüklenen fontlar, atmosfer paketleri, ön ayarlar, efekt setleri
   const lib = group('library', 'Kütüphanem');
   const libRow = (label, sub, onDel) => h('div', { class: 'row' }, h('div', { class: 'grow' }, h('b', { class: 'small' }, label), sub ? h('div', { class: 'tiny' }, sub) : null), iconBtn('trash', 'Sil', onDel, 'sm'));

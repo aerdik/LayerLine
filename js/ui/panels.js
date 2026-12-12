@@ -59,7 +59,8 @@ export function buildPanels(E, ed) {
     if (!L) {
       const empty = ed.doc.layers.filter(x => x.type === 'image' && x.slot && !x.assetId && x.visible).length;
       if (empty) items.push(q('image', `Fotoğrafları koy (${empty})`, () => ed.fillEmptySlots(), 'q-fill'));
-      else items.push(h('div', { class: 'qhint' }, 'Bir öğeye dokun ya da aşağıdan ekle'));
+      items.unshift(q('plus', 'Ekle', () => ed.openAdd(), 'q-add'));
+      if (!empty) items.push(h('div', { class: 'qhint' }, 'Bir öğeye dokun ya da Ekle ile istediğini koy'));
       if (ed.doc.templateId || ed.doc.clientId) items.push(q('palette', 'Marka', () => ed.openBrand(), 'q-brand'));
       items.push(q('layers', 'Katmanlar', () => showTab('layers', true)));
       items.push(q('frame', 'Tuval', () => showTab('props', true)));
@@ -74,6 +75,8 @@ export function buildPanels(E, ed) {
       if (L.type === 'image' || L.type === 'logo') items.push(q('image', L.assetId ? 'Değiştir' : L.type === 'logo' ? 'Logo koy' : 'Fotoğraf koy', () => ed.replaceImage(), 'q-replace'));
       items.push(q('blend', 'Karışım', () => { showTab('props', true); setTimeout(() => focusLayerSetting('blend'), 260); }));
       items.push(q('fx', 'Efekt', () => { showTab('props', true); setTimeout(() => focusLayerSetting('effects'), 260); }, 'q-fx'));
+      if (L.link) items.push(q('unlink', 'Ayır', () => ed.unlinkSel(), 'q-unlink'));
+      if (L.type === 'text' && (L.tf || L.tk || L.row || L.iconBind)) items.push(q('unlink', 'Şablondan ayır', () => { ed.patch(L.id, { tf: null, tk: null, row: null, iconBind: null, hideEmpty: false }); toast('Bu yazı artık kendiliğinden küçülüp büyümez'); refresh(); }, 'q-detach'));
       items.push(q('copy', 'Kopyala', () => ed.duplicate()));
       items.push(q(L.locked ? 'unlock' : 'lock', L.locked ? 'Kilidi aç' : 'Kilitle', () => ed.patch(L.id, { locked: !L.locked }) || refresh()));
       items.push(q('trash', 'Sil', () => ed.del()));

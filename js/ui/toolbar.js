@@ -1,5 +1,6 @@
 // Editörün alt araç çubuğu: hangi araçlar görünsün, hangi sırayla (Ayarlar › Araç çubuğu).
 export const TOOL_LIST = [
+  { id: 'add', icon: 'plus', label: 'Ekle' },
   { id: 'photo', icon: 'image', label: 'Fotoğraf' },
   { id: 'text', icon: 'text', label: 'Yazı' },
   { id: 'shape', icon: 'shape', label: 'Şekil' },
@@ -28,7 +29,7 @@ const DEFAULT_HIDDEN = TOOL_LIST.filter(t => t.extra).map(t => t.id);
 export function toolOrder(settings = {}) {
   const cfg = settings.tools || {};
   const ord = Array.isArray(cfg.order) ? cfg.order.filter(x => IDS.includes(x)) : [];
-  for (const x of IDS) if (!ord.includes(x)) ord.push(x);
+  for (const x of IDS) if (!ord.includes(x)) { if (x === 'add') ord.unshift(x); else ord.push(x); }
   const hidden = new Set(Array.isArray(cfg.hidden) ? cfg.hidden : DEFAULT_HIDDEN);
   return ord.map(id => ({ ...TOOL_LIST.find(t => t.id === id), hidden: hidden.has(id) }));
 }
@@ -48,6 +49,7 @@ export const SHORTCUTS = [
   { id: 'save', label: 'Kaydet', def: 'mod+s' },
   { id: 'export', label: 'Dışa aktar', def: 'mod+e' },
   { id: 'fit', label: 'Ekrana sığdır', def: 'mod+0' },
+  { id: 'add', label: 'Ekle menüsü', def: 'a' },
   { id: 'text', label: 'Yazı ekle', def: 't' },
   { id: 'shape', label: 'Şekil ekle', def: 's' },
   { id: 'photo', label: 'Fotoğraf ekle', def: 'p' },

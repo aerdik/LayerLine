@@ -12,6 +12,10 @@ export function canRun(id) { for (const map of handlers.values()) if (map[id]) r
 
 // group: nerede durur; where: kısa yol tarifi; soon: hangi adımda geliyor
 export const COMMANDS = [
+  { id: 'add-menu', title: 'Ekle menüsü (yazı, etiket, ikon, logo, bilgi)', icon: 'plus', where: 'Alttaki araçlar › Ekle', key: 'A', keywords: 'ekle serbest koy yerleştir yanına üstüne şablona ekle eleman öğe sticker' },
+  { id: 'add-sticker', title: 'Hazır etiket ekle (YENİ, İNDİRİM, SATILDI…)', icon: 'star', where: 'Ekle › Hazır etiketler', keywords: 'etiket rozet sticker badge yeni indirim satıldı satildi fırsat firsat kampanya kargo açıldık acildik acil sıfır km yüzde' },
+  { id: 'add-contact', title: 'Telefon, adres, web ekle', icon: 'text', where: 'Ekle › Müşteri bilgisi', keywords: 'telefon numara adres konum web site instagram e-posta mail saat iletişim iletisim bilgi' },
+  { id: 'unlink', title: 'Etiketi parçalarına ayır', icon: 'unlink', where: 'Etiketi seç › Ayır', keywords: 'ayır ayir böl bol çöz parça grup bağlantı' },
   { id: 'add-text', title: 'Yazı ekle', icon: 'text', where: 'Alttaki araçlar › Yazı', key: 'T', keywords: 'metin yazi başlık baslik text yazı yaz harf' },
   { id: 'add-photo', title: 'Fotoğraf ekle', icon: 'image', where: 'Alttaki araçlar › Fotoğraf', keywords: 'resim foto görsel gorsel image ekle yükle yukle galeri' },
   { id: 'add-logo', title: 'Logo ekle', icon: 'logo', where: 'Alttaki araçlar › Logo', keywords: 'logo amblem marka png logosu' },
@@ -64,7 +68,8 @@ export const COMMANDS = [
   { id: 'client-new', title: 'Yeni müşteri ekle', icon: 'plus', where: 'Müşteriler › Yeni müşteri', keywords: 'müşteri ekle yeni firma marka kart oluştur' },
   { id: 'client-logo', title: 'Müşteri logosu (beyaz / siyah çeşit)', icon: 'logo', where: 'Müşteriler › müşteri › Logo', keywords: 'logo beyaz siyah renkli çeşit arka plan sil müşteri logosu' },
   { id: 'client-colors', title: 'Marka renkleri', icon: 'palette', where: 'Müşteriler › müşteri › Marka renkleri', keywords: 'renk palet marka kurumsal renk logodan renk' },
-  { id: 'templates', title: 'Hazır şablonlar (satıldı, yeni ilan…)', icon: 'stack', where: 'Başlangıç ekranı › Şablondan başla', keywords: 'şablon sablon hazır tasarım satıldı yeni ilan kampanya menü indirim fiyat düştü açık ev story kütüphane ticari dükkan arsa danışman kaydırmalı eğik bant şerit' },
+  { id: 'quick-post', title: 'Hızlı gönderi (fotoğraf → şablon → paylaş)', icon: 'sparkle', where: 'Başlangıç ekranı › Hızlı gönderi', keywords: 'hızlı hizli gönderi gonderi post paylaş çabuk tek dokunuş fotoğraftan şablon kolay başla' },
+  { id: 'templates', title: 'Hazır şablonlar (satıldı, yeni ilan…)', icon: 'stack', where: 'Başlangıç ekranı › Şablondan başla', keywords: 'şablon sablon hazır tasarım satıldı yeni ilan kampanya menü indirim fiyat düştü açık ev story kütüphane ticari dükkan arsa danışman kaydırmalı eğik bant şerit yemek restoran menü galeri araç araba oto sanayi servis giyim butik mağaza haftalık ekspertiz geri sayım açıldık anket' },
   { id: 'brand', title: 'Marka paneli (müşteri, alanlar, hazır yazı)', icon: 'palette', where: 'Editör › Araçlar › Marka', keywords: 'marka müşteri değiştir fiyat adres alan bilgi hazır yazı slogan etiket hashtag' },
   { id: 'save-template', title: 'Tasarımı şablon olarak kaydet (Şablonlarım)', icon: 'stack', where: 'Editör › Marka › Şablonlarım', keywords: 'şablon kaydet şablonlarım kendi şablonum tekrar kullan başka müşteri aynı tasarım kütüphane' },
   { id: 'other-sizes', title: 'Aynı tasarımı diğer boyutlarda yap', icon: 'copy', where: 'Editör › Marka › Diğer boyutlar', keywords: 'boyut story kare dikey bir kere yaz her boyut diğer boyut çoğalt' },

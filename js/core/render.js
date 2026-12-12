@@ -52,7 +52,7 @@ function shapePath(ctx, L) {
     case 'line': ctx.moveTo(x, 0); ctx.lineTo(x + w, 0); break;
     case 'triangle': ctx.moveTo(0, y); ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.closePath(); break;
     case 'star': {
-      const n = Math.max(3, L.points || 5), ro = 1, ri = 0.45;
+      const n = Math.max(3, L.points || 5), ro = 1, ri = L.inner ?? 0.45;
       for (let i = 0; i < n * 2; i++) {
         const r = i % 2 ? ri : ro, a = -Math.PI / 2 + (i * Math.PI) / n;
         ctx.lineTo((Math.cos(a) * r * w) / 2, (Math.sin(a) * r * h) / 2);
@@ -161,6 +161,7 @@ function drawWordmark(ctx, L) {
 }
 
 function clipShape(ctx, L) {
+  if (L.mask === 'arch') { const w = Math.abs(L.w), h = Math.abs(L.h), r = Math.min(w / 2, h); ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-w / 2, -h / 2, w, h, [r, r, 0, 0]); else ctx.rect(-w / 2, -h / 2, w, h); ctx.clip(); return; }
   if (L.mask === 'ellipse') { ctx.beginPath(); ctx.ellipse(0, 0, Math.abs(L.w) / 2, Math.abs(L.h) / 2, 0, 0, Math.PI * 2); ctx.clip(); return; }
   const r = Math.min(L.radius || 0, Math.abs(L.w) / 2, Math.abs(L.h) / 2);
   if (r > 0) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-L.w / 2, -L.h / 2, L.w, L.h, r); else ctx.rect(-L.w / 2, -L.h / 2, L.w, L.h); ctx.clip(); }

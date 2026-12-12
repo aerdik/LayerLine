@@ -21,6 +21,7 @@ import { visibleTools, withLogoTool, shortcutMap, keyName } from './toolbar.js';
 import { buildPanels } from './panels.js';
 import { registerCommands, unregisterCommands } from './commands.js';
 import { detachOnPatch, fillSlot, refit, emptySlots } from '../core/tplengine.js';
+import { linkedOf, followTransform, relink, unlink } from '../core/stickers.js';
 
 const ROT_OFFSET_PX = 34; // döndürme tutamacının kutudan uzaklığı (ekran pikseli)
 const HANDLE_R_PX = 22;   // parmakla dokunma yarıçapı
@@ -61,7 +62,7 @@ export async function openEditor(app, doc) {
   zenB.id = 'cmd-zen';
   const stage = h('div', { class: 'stage' }, cv, zoomTag, warnTag, h('div', { class: 'floatbar' }, fitB, zonesB, gridB, zenB));
   const toolFns = {
-    photo: () => addPhoto(), text: () => addText(), shape: () => panels.openShapePicker(), logo: () => addPhoto('logo'),
+    add: () => openAdd(), photo: () => addPhoto(), text: () => addText(), shape: () => panels.openShapePicker(), logo: () => addPhoto('logo'),
     brand: () => openBrand(), layers: () => panels.showTab('layers', true), canvas: () => { select(null); panels.showTab('props', true); },
     develop: () => { const L = selected(); const img = L && L.type === 'image' && L.assetId ? L : E.doc.layers.slice().reverse().find(l => l.type === 'image' && l.assetId); if (!img) return toast('Önce bir fotoğraf koy'); import('./develop.js').then(m => m.openDevelop(api(), img.id)); },
     advanced: (tool) => { const L = selected(); const img = L && L.type === 'image' && L.assetId ? L : E.doc.layers.slice().reverse().find(l => l.type === 'image' && l.assetId); if (!img) return toast('Önce bir fotoğraf koy'); import('./advanced.js').then(m => m.openAdvanced(api(), img.id, typeof tool === 'string' ? tool : null)); },
@@ -275,15 +276,34 @@ export async function openEditor(app, doc) {
     addLayer(E.doc, L); E.sel = L.id; commit();
     toast('Gizleme alanını plakanın ya da yüzün üstüne taşı', { ms: 2200 });
   }
-  function duplicate() { const L = selected(); if (!L) return; const d = duplicateLayer(E.doc, L.id); if (d) { d.x += 24; d.y += 24; E.sel = d.id; commit(); toast('Kopyalandı', { ms: 900 }); } }
-  async function del() { const L = selected(); if (!L) return; removeLayer(E.doc, L.id); E.sel = null; commit(); toast('Silindi. Geri almak için ⟲', { ms: 1800 }); }
+  function openAdd() { return import('./addmenu.js').then(m => m.openAddMenu(api())); }
+  function duplicate() {
+    const L = selected(); if (!L) return;
+    const mates = linkedOf(E.doc, L);
+    const d = duplicateLayer(E.doc, L.id); if (!d) return;
+    d.x += 24; d.y += 24;
+    if (mates.length) { const ds = mates.map(o => { const c = duplicateLayer(E.doc, o.id); if (c) { c.x += 24; c.y += 24; } return c; }).filter(Boolean); relink([d, ...ds]); }
+    E.sel = d.id; commit(); toast('Kopyalandı', { ms: 900 });
+  }
+  function unlinkSel() { const L = selected(); if (!L) return; if (unlink(E.doc, L)) { commit(); toast('Ayrıldı: artık her parça tek başına taşınır', { ms: 1800 }); panels.refresh(); } }
+  async function del() { const L = selected(); if (!L) return; for (const o of linkedOf(E.doc, L)) removeLayer(E.doc, o.id); removeLayer(E.doc, L.id); E.sel = null; commit(); toast('Silindi. Geri almak için ⟲', { ms: 1800 }); }
   function arrange(where) {
     const L = selected(); if (!L) return; const i = layerIndex(E.doc, L.id), n = E.doc.layers.length;
     const to = where === 'front' ? n - 1 : where === 'back' ? 0 : where === 'up' ? Math.min(n - 1, i + 1) : Math.max(0, i - 1);
     moveLayer(E.doc, L.id, to); commit();
   }
   function align(where) { const L = selected(); if (!L) return; patch(L.id, alignToCanvas(L, E.doc, where)); }
-  function nudge(dx, dy) { const L = selected(); if (!L || L.locked) return; patch(L.id, { x: L.x + dx, y: L.y + dy }, 'nudge'); }
+  function nudge(dx, dy) { const L = selected(); if (!L || L.locked) return; for (const o of linkedOf(E.doc, L)) updateLayer(E.doc, o.id, { x: o.x + dx, y: o.y + dy }); patch(L.id, { x: L.x + dx, y: L.y + dy }, 'nudge'); }
+  // Bağlı katmanlar (etiket arka planı + yazısı, ikon + bilgi) birlikte büyüsün/dönsün
+  function followMates(a, L) {
+    if (!a?.pstart?.length) return;
+    for (const u of followTransform(a.before, L, a.pstart)) {
+      const o = findLayer(E.doc, u.id); if (!o) continue;
+      Object.assign(o, u);
+      if (o.type === 'text') { if ('w' in u) o.autoW = false; syncTextBox(o); }
+      if (o.fit && o.assetId) refit(o);
+    }
+  }
   async function rename() { const n = await promptBox('Çalışmanın adı', E.doc.name); if (n) { E.doc.name = n.slice(0, 80); commit(); } }
   async function openExport() { await flush(); app.openExport(E.doc); }
   async function openBrand() { const { openBrandSheet } = await import('./brandsheet.js'); return openBrandSheet(app, E.api); }
@@ -312,8 +332,8 @@ export async function openEditor(app, doc) {
     if (L && !L.locked) {
       const hk = hitHandle(L, d.x, d.y, px(HANDLE_R_PX), px(ROT_OFFSET_PX));
       if (hk && (visibleHandles(L).includes(hk))) {
-        if (hk === 'rot') E.act = { type: 'rotate', id: L.id, a0: angleFrom(L, d.x, d.y), r0: L.rot };
-        else E.act = { type: 'resize', id: L.id, handle: hk, start: clone(L) };
+        if (hk === 'rot') E.act = { type: 'rotate', id: L.id, a0: angleFrom(L, d.x, d.y), r0: L.rot, before: clone(L), pstart: clone(linkedOf(E.doc, L)) };
+        else E.act = { type: 'resize', id: L.id, handle: hk, start: clone(L), before: clone(L), pstart: clone(linkedOf(E.doc, L)) };
         return;
       }
     }
@@ -321,7 +341,8 @@ export async function openEditor(app, doc) {
     let target = L && pointInLayer(L, d.x, d.y, px(4)) ? L : hitTest(E.doc, d.x, d.y, { pad: px(4) });
     if (target) {
       if (target.id !== E.sel) select(target.id);
-      E.act = target.locked ? { type: 'pan', ...p, ox: E.view.ox, oy: E.view.oy } : { type: 'move', id: target.id, d0: d, x0: target.x, y0: target.y, moved: false, targets: snapTargets(E.doc, [target.id]) };
+      const mates = linkedOf(E.doc, target);
+      E.act = target.locked ? { type: 'pan', ...p, ox: E.view.ox, oy: E.view.oy } : { type: 'move', id: target.id, d0: d, x0: target.x, y0: target.y, moved: false, mates: mates.map(o => ({ id: o.id, x0: o.x, y0: o.y })), targets: snapTargets(E.doc, [target.id, ...mates.map(o => o.id)]) };
     } else {
       E.act = { type: 'pan', ...p, ox: E.view.ox, oy: E.view.oy, deselect: true };
     }
@@ -344,7 +365,9 @@ export async function openEditor(app, doc) {
         const s = snapBox(b, a.targets, px(7));
         nx += s.dx; ny += s.dy; E.guides = s.guides;
       }
-      L.x = nx; L.y = ny; draw();
+      L.x = nx; L.y = ny;
+      for (const m of a.mates || []) { const o = findLayer(E.doc, m.id); if (o) { o.x = m.x0 + (nx - a.x0); o.y = m.y0 + (ny - a.y0); } }
+      draw();
     } else if (a.type === 'resize') {
       const L = findLayer(E.doc, a.id); if (!L) return;
       const st = a.start; const corner = a.handle.length === 2;
@@ -357,12 +380,13 @@ export async function openEditor(app, doc) {
         // yüksekliği yeni düzene göre hesapla, tutulan kenar sabit kalsın
         L.x = r.x; L.y = r.y;
       } else { L.x = r.x; L.y = r.y; L.w = r.w; L.h = r.h; if (L.fit && L.assetId) refit(L); }
+      followMates(a, L);
       draw();
     } else if (a.type === 'rotate') {
       const L = findLayer(E.doc, a.id); if (!L) return;
       let r = normAngle(a.r0 + angleFrom(L, d.x, d.y) - a.a0);
       if (!e.shiftKey) r = snapAngle(r, 45, 4); else r = Math.round(r / 15) * 15;
-      L.rot = r; draw();
+      L.rot = r; followMates(a, L); draw();
     } else if (a.type === 'pan') {
       if (!far && !a.panning) return;
       a.panning = true;
@@ -377,7 +401,7 @@ export async function openEditor(app, doc) {
     const a = E.act; E.act = null; E.guides = [];
     if (!a) return draw();
     const tap = E.down && p && Math.hypot(p.sx - E.down.sx, p.sy - E.down.sy) < 8 && performance.now() - E.down.t < 400;
-    if (a.type === 'move' && a.moved) { afterManual(findLayer(E.doc, a.id), 'move', a); commit('move-' + a.id); }
+    if (a.type === 'move' && a.moved) { afterManual(findLayer(E.doc, a.id), 'move', a); for (const m of a.mates || []) { const o = findLayer(E.doc, m.id); afterManual(o, 'move', { x0: m.x0, y0: m.y0 }); } commit('move-' + a.id); }
     else if (a.type === 'resize' || a.type === 'rotate') { afterManual(findLayer(E.doc, a.id), a.type); commit(a.type + a.id); }
     else if (a.type === 'pan' && a.deselect && tap) select(null);
     if (tap && (a.type === 'move' || a.type === 'pan')) {
@@ -403,7 +427,7 @@ export async function openEditor(app, doc) {
       const st = findLayer(E.doc, prev.id);
       // ilk parmağın yaptığı küçük kaymayı geri al
       st.x = prev.x0; st.y = prev.y0;
-      E.act = { type: 'ltransform', two: true, id: L.id, dist, ang, mid, start: clone(st), hideHandles: true };
+      E.act = { type: 'ltransform', two: true, id: L.id, dist, ang, mid, start: clone(st), hideHandles: true, before: clone(st), pstart: clone(linkedOf(E.doc, st)) };
     } else E.act = { type: 'pinch', two: true, dist, mid, view: { ...E.view } };
   }
   function moveTwo() {
@@ -424,6 +448,7 @@ export async function openEditor(app, doc) {
       L.rot = snapAngle(normAngle(r), 45, 3);
       L.x = st.x + (mid.sx - a.mid.sx) / E.view.zoom; L.y = st.y + (mid.sy - a.mid.sy) / E.view.zoom;
       if (L.fit && L.assetId) refit(L);
+      followMates(a, L);
       draw();
     }
   }
@@ -440,7 +465,7 @@ export async function openEditor(app, doc) {
   const KEY_ACTIONS = {
     undo: () => undo(), redo: () => redo(), duplicate: () => duplicate(), fit: () => fit(), export: () => openExport(),
     save: () => { flush(); toast('Kaydedildi. Zaten her değişiklik kendiliğinden kaydediliyor.'); },
-    text: () => addText(), shape: () => panels.openShapePicker(), photo: () => addPhoto(), hide: () => addHide('blur'),
+    add: () => openAdd(), text: () => addText(), shape: () => panels.openShapePicker(), photo: () => addPhoto(), hide: () => addHide('blur'),
     develop: () => toolFns.develop(), advanced: () => toolFns.advanced(), night: () => toolFns.night(), layers: () => panels.showTab('layers', true), finder: () => app.openFinder(),
     zoomIn: () => { E.view = zoomAt(E.view, E.w / 2, E.h / 2, 1.25); E.fitted = false; draw(); },
     zoomOut: () => { E.view = zoomAt(E.view, E.w / 2, E.h / 2, 0.8); E.fitted = false; draw(); },
@@ -481,7 +506,7 @@ export async function openEditor(app, doc) {
 
   function api() {
     return {
-      get doc() { return E.doc; }, selected, select, commit, patch, livePatch, draw, undo, redo, addText, addShape, addHide, addPhoto, duplicate, del, arrange, align,
+      get doc() { return E.doc; }, selected, select, commit, patch, livePatch, draw, undo, redo, addText, addShape, addHide, addPhoto, duplicate, del, unlinkSel, openAdd: () => openAdd(), arrange, align,
       syncTextBox, fit, openExport, rename, flush, refreshFonts: () => onFonts(),
       replaceImage: async () => {
         const L = selected(); if (!L || !(L.type === 'image' || L.type === 'logo')) return;
@@ -516,7 +541,7 @@ export async function openEditor(app, doc) {
   // Nerede bulurum? komutları: editör açıkken çalışanlar
   registerCommands('editor', {
     'add-text': () => addText(), 'add-photo': () => addPhoto(), 'add-logo': () => addPhoto('logo'),
-    'add-rect': () => addShape('rect'), 'add-ellipse': () => addShape('ellipse'), 'add-line': () => addShape('line'), 'add-star': () => addShape('star'), 'add-arrow': () => addShape('arrow'), 'add-triangle': () => addShape('triangle'),
+    'add-menu': () => openAdd(), 'add-sticker': () => openAdd(), 'add-contact': () => openAdd(), 'unlink': () => unlinkSel(), 'add-rect': () => addShape('rect'), 'add-ellipse': () => addShape('ellipse'), 'add-line': () => addShape('line'), 'add-star': () => addShape('star'), 'add-arrow': () => addShape('arrow'), 'add-triangle': () => addShape('triangle'),
     'undo': () => undo(), 'redo': () => redo(), 'duplicate': () => duplicate(), 'delete': () => del(),
     'layers': () => panels.showTab('layers', true), 'canvas-size': () => { select(null); panels.showTab('props', true); panels.focus('canvas-size'); },
     'bg-color': () => { select(null); panels.showTab('props', true); panels.focus('bg'); },
@@ -543,5 +568,6 @@ export async function openEditor(app, doc) {
   panels.refresh();
   requestAnimationFrame(resize);
   E.api = api();
+  import('./hints.js').then(m => m.showHint(app, 'editor', { parent: root, float: true, title: 'Düzenleme', text: 'Yazıya dokun, değiştir. Fotoğrafa dokun, alttan Değiştir ile yenisini koy. İki parmakla yakınlaştır. Bitince sağ üstte Dışa aktar.' })).catch(() => {});
   return E;
 }

@@ -3,6 +3,7 @@ const p = d => `<path d="${d}"/>`;
 export const ICONS = {
   dot: '<circle cx="12" cy="12" r="2"/>',
   plus: p('M12 5v14M5 12h14'),
+  unlink: p('M9.5 14.5l-2 2a3 3 0 01-4.2-4.2l2-2M14.5 9.5l2-2a3 3 0 014.2 4.2l-2 2M8 5V3M5 8H3M16 19v2M19 16h2'),
   x: p('M6 6l12 12M18 6L6 18'),
   check: p('M5 12.5l4.5 4.5L19 7.5'),
   back: p('M15 5l-7 7 7 7'),

@@ -155,6 +155,12 @@ export const ICONS = [
   { id: 'lastik', label: 'Lastik', s: ['galeri'], d: P(S.ring(50, 50, 42, 14), S.ring(50, 50, 22, 5), S.circle(50, 50, 6)) },
   { id: 'gosterge', label: 'Hız göstergesi', s: ['galeri'], d: P(`M8 70 C8 34 30 14 50 14 C70 14 92 34 92 70 L80 70 C80 42 66 26 50 26 C34 26 20 42 20 70 Z`, S.rotRect(60, 54, 6, 34, 40), S.circle(50, 66, 7)) },
   { id: 'bayrak', label: 'Yarış bayrağı', s: ['galeri'], d: P(S.rect(14, 10, 6, 82), ...[0, 1, 2, 3].flatMap(r => [0, 1, 2, 3].filter(c => (r + c) % 2 === 0).map(c => S.rect(20 + c * 17, 12 + r * 12, 17, 12)))) },
+  { id: 'pompa', label: 'Yakıt', s: ['galeri', 'sanayi'], d: P(S.rrect(14, 10, 46, 82, 6), S.rrect(22, 20, 30, 24, 2, true), S.rect(60, 26, 12, 8), S.rrect(70, 26, 9, 50, 4.5), S.rrect(60, 70, 19, 7, 3.5), S.rect(8, 86, 58, 6)) },
+  { id: 'vites', label: 'Vites', s: ['galeri'], d: P(S.circle(50, 22, 15), S.rect(45, 34, 10, 40), S.rrect(24, 74, 52, 16, 5)) },
+  { id: 'takvim', label: 'Takvim', s: ['genel', 'galeri'], d: P(S.rrect(10, 16, 80, 76, 8), S.rect(18, 38, 64, 46, true), S.rect(24, 46, 12, 10), S.rect(44, 46, 12, 10), S.rect(64, 46, 12, 10), S.rect(24, 64, 12, 10), S.rect(44, 64, 12, 10), S.rrect(26, 6, 9, 20, 4), S.rrect(65, 6, 9, 20, 4)) },
+  { id: 'saat', label: 'Saat', s: ['genel', 'yemek'], d: P(S.ring(50, 50, 42, 8), S.rrect(46, 20, 8, 34, 4), S.rrect(46, 46, 28, 8, 4)) },
+  { id: 'kurye', label: 'Kurye', s: ['yemek', 'genel'], d: P(S.ring(22, 74, 14, 6), S.ring(78, 74, 14, 6), `M22 60 L40 60 L48 44 L70 44 L76 60 L84 62 L80 66 L30 66 Z`, S.rect(56, 24, 30, 22), S.rrect(36, 30, 14, 8, 4)) },
+  { id: 'etiket', label: 'Fiyat etiketi', s: ['genel', 'giyim'], d: P(S.poly([[6, 50], [36, 14], [94, 14], [94, 86], [36, 86]]), S.circle(34, 50, 8, true)) },
   // Genel
   { id: 'yildiz', label: 'Yıldız', s: ['genel'], d: S.star(50, 52, 44, 18) },
   { id: 'kalp', label: 'Kalp', s: ['genel'], d: heart(50, 50, 42) },
@@ -164,6 +170,8 @@ export const ICONS = [
   { id: 'dalga', label: 'Dalga', s: ['genel'], d: `M6 52 C18 38 30 38 42 52 C54 66 66 66 78 52 C84 45 90 42 94 42 L94 56 C90 56 86 58 80 64 C66 78 52 78 38 64 C28 54 18 54 6 66 Z` },
   { id: 'telefon', label: 'Telefon', s: ['genel'], d: P(S.rrect(28, 6, 44, 88, 8), S.rrect(33, 16, 34, 62, 2, true), S.circle(50, 86, 3.5, true)) },
   { id: 'altigen', label: 'Altıgen', s: ['genel'], d: S.poly(Array.from({ length: 6 }, (_, i) => [50 + Math.cos((i * 60 - 90) * Math.PI / 180) * 44, 50 + Math.sin((i * 60 - 90) * Math.PI / 180) * 44])) },
+  { id: 'kamera', label: 'Sosyal medya', s: ['genel'], d: P(S.rrect(10, 10, 80, 80, 24), S.rrect(18, 18, 64, 64, 17, true), S.circle(50, 50, 19), S.circle(50, 50, 12, true), S.circle(70, 30, 5)) },
+  { id: 'zarf', label: 'E-posta', s: ['genel'], d: P(S.rrect(8, 20, 84, 60, 8), S.poly([[16, 28], [84, 28], [50, 56]], true)) },
   { id: 'onay', label: 'Onay', s: ['genel'], d: P(S.circle(50, 50, 44), S.poly([[28, 50], [42, 64], [72, 34], [78, 40], [42, 76], [22, 56]], true)) },
 ];
 export const iconById = id => ICONS.find(i => i.id === id) || null;

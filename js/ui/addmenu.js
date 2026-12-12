@@ -1,0 +1,122 @@
+// "+ Ekle" menüsü: düzenlerken her an görünür. Şablonun üstüne ya da yanına serbestçe
+// yazı, fotoğraf, logo, şekil, çizgi/ok, ikon, hazır etiket ve müşteri bilgisi eklenir.
+import { h, icon, toast, sheet } from './dom.js';
+import { createImageLayer, addLayer, uniqueName } from '../core/doc.js';
+import { textLayout, invalidateTextCache } from '../core/render.js';
+import { STICKERS, addSticker, contactLayers } from '../core/stickers.js';
+import { iconById } from '../core/vector.js';
+import { getClient, igHandle, DEFAULT_COLORS } from '../core/clients.js';
+import { ensureFont, nearestWeight } from './fonts.js';
+import { clientFonts } from './tplhooks.js';
+import { loadAssets } from './assets.js';
+
+// Yazıyı kutusuna gerçekten sığdır (ölçerek küçült)
+export function fitInto(T, maxW, maxH) {
+  for (let i = 0; i < 40; i++) {
+    const lay = textLayout(T);
+    const wide = Math.max(0, ...lay.lines.map(l => l.width));
+    if (wide <= maxW && lay.height <= maxH) break;
+    T.size = Math.max(6, T.size * 0.93);
+  }
+  T.h = Math.max(textLayout(T).height, T.size * 0.5);
+}
+
+function stickerPreview(p, colors) {
+  const bg = p.color || colors[p.role] || '#e8a33d';
+  const lum = (() => { const n = parseInt(bg.slice(1), 16); return ((n >> 16) * 0.2126 + ((n >> 8) & 255) * 0.7152 + (n & 255) * 0.0722) / 255; })();
+  const style = p.shape === 'outline' ? `border:2px solid ${bg};color:${bg};background:transparent` : `background:${bg};color:${lum > 0.55 ? '#16181d' : '#fff'}`;
+  return h('span', { class: 'stk-prev stk-' + p.shape, style }, p.text.replace('\n', ' '));
+}
+
+export async function openAddMenu(ed) {
+  const doc = ed.doc;
+  const client = doc.clientId ? await getClient(doc.clientId).catch(() => null) : null;
+  const colors = { ...DEFAULT_COLORS, ...(client?.colors || {}) };
+  const fonts = client ? await clientFonts(client).catch(() => null) : null;
+  const heading = fonts?.heading || 'Montserrat', body = fonts?.body || 'Inter';
+  const m = Math.min(doc.w, doc.h);
+  let s;
+  const done = fn => async () => { s.close(); try { await fn(); } catch (e) { toast(e?.message || 'Eklenemedi', { kind: 'bad' }); } };
+  const tile = (id, ic, label, sub, fn) => h('button', { class: 'tile add-tile', type: 'button', id: 'add-' + id, onclick: done(fn) }, icon(ic), h('b', {}, label), sub ? h('small', {}, sub) : null);
+
+  const temel = [
+    tile('text', 'text', 'Yazı', 'Düz yazı', () => ed.addText({ font: body, weight: nearestWeight(body, 600) })),
+    tile('title', 'text', 'Başlık', 'Büyük, kalın', () => ed.addText({ text: 'BAŞLIK', font: heading, weight: nearestWeight(heading, 800), size: Math.round(m * 0.1) })),
+    tile('photo', 'image', 'Fotoğraf', 'Üstüne ya da yanına', () => ed.addPhoto()),
+    client?.logos?.color || client?.logos?.white || client?.logos?.original
+      ? tile('client-logo', 'logo', 'Müşteri logosu', client.name, () => addClientLogo(ed, client))
+      : tile('logo', 'logo', 'Logo', 'Dosyadan', () => ed.addPhoto('logo')),
+  ];
+  const sekil = [
+    tile('rect', 'rect', 'Kutu', '', () => ed.addShape('rect')),
+    tile('ellipse', 'ellipse', 'Daire', '', () => ed.addShape('ellipse')),
+    tile('line', 'line', 'Çizgi', '', () => ed.addShape('line')),
+    tile('arrow', 'arrow', 'Ok', '', () => ed.addShape('arrow')),
+    tile('star', 'star', 'Yıldız', '', () => ed.addShape('star')),
+    tile('icon', 'sparkle', 'İkon', 'Ev, araba, çatal…', () => import('./logo.js').then(x => x.openIconPicker(ed))),
+    tile('pen', 'pen', 'Kalem', 'Kendi şeklin', () => import('./vectortools.js').then(x => x.openPen(ed))),
+    tile('draw', 'brush', 'Serbest çizim', 'Parmakla çiz', () => import('./draw.js').then(x => x.openDraw(ed, null))),
+    tile('hide', 'blur', 'Gizle', 'Plaka, yüz', () => ed.addHide('blur')),
+  ];
+  const stickers = STICKERS.map(p => h('button', { class: 'stk-cell', type: 'button', id: 'add-stk-' + p.id, title: p.label, onclick: done(() => placeSticker(ed, p, { colors, font: heading })) }, stickerPreview(p, colors)));
+
+  const info = [];
+  if (client) {
+    const o = client.office || {}, phone = o.phone || client.people?.[0]?.phone || '';
+    const add = (id, ic, label, text) => { if (String(text || '').trim()) info.push(h('button', { class: 'chip add-info', type: 'button', id: 'add-info-' + id, onclick: done(() => placeContact(ed, { ic, label, text: String(text).trim(), font: body })) }, label)); };
+    add('phone', 'ahize', 'Telefon', phone);
+    add('address', 'konum', 'Adres', o.address);
+    add('web', 'kure', 'Web sitesi', o.web);
+    add('ig', 'kamera', 'Instagram', igHandle(o.instagram));
+    add('mail', 'zarf', 'E-posta', o.email);
+    add('hours', 'saat', 'Çalışma saatleri', o.hours);
+    const plain = (id, label, text) => { if (String(text || '').trim()) info.push(h('button', { class: 'chip add-info', type: 'button', id: 'add-info-' + id, onclick: done(() => ed.addText({ text: String(text).trim(), font: body, weight: nearestWeight(body, 500), size: Math.round(m * 0.035) })) }, label)); };
+    plain('tags', 'Hashtagler', client.hashtags);
+    plain('legal', 'Yasal bilgi', client.legal);
+    for (const sn of client.snippets || []) plain('sn-' + sn.id, sn.label || 'Hazır yazı', sn.text);
+  }
+
+  const body2 = h('div', { class: 'col add-menu', id: 'add-menu' },
+    h('h4', {}, 'Temel'), h('div', { class: 'grid add-grid' }, temel),
+    h('h4', {}, 'Müşteri bilgisi'),
+    info.length ? h('div', { class: 'chips wrap' }, info) : h('p', { class: 'tiny' }, client ? 'Müşteri kartında telefon, adres gibi bilgiler boş.' : 'Çalışmaya müşteri seçilirse telefon, adres, web, Instagram tek dokunuşla eklenir.'),
+    h('h4', {}, 'Hazır etiketler'), h('div', { class: 'stk-grid' }, stickers),
+    h('p', { class: 'tiny' }, 'Etiketin yazısına iki kez dokunup değiştirebilirsin. Etiket tek parça taşınır; ayırmak için alttaki Ayır.'),
+    h('h4', {}, 'Şekil, çizgi, ikon'), h('div', { class: 'grid add-grid' }, sekil));
+  s = sheet({ title: 'Ekle', cls: 'ed-sheet', body: body2 });
+  return s;
+}
+
+export async function placeSticker(ed, preset, { colors = {}, font = 'Montserrat' } = {}) {
+  const doc = ed.doc, w = nearestWeight(font, 800);
+  await ensureFont(font, w).catch(() => {}); invalidateTextCache();
+  const [S, T] = addSticker(doc, preset, { colors, font, weight: w });
+  const inner = preset.shape === 'circle' || preset.shape === 'burst' ? [0.62, 0.5] : [0.84, 0.62];
+  T.size = Math.round(S.h * 0.6);
+  fitInto(T, S.w * inner[0], S.h * inner[1]);
+  ed.select(T.id); ed.commit();
+  toast('Etiket eklendi. Yazısına iki kez dokun, değiştir', { ms: 1800 });
+  return [S, T];
+}
+
+export async function placeContact(ed, { ic, label, text, font = 'Inter' }) {
+  const doc = ed.doc, w = nearestWeight(font, 600);
+  await ensureFont(font, w).catch(() => {}); invalidateTextCache();
+  const light = doc.layers.some(l => l.type === 'image' && l.assetId) ? '#ffffff' : '#16181d';
+  const [I, T] = contactLayers(doc, { d: iconById(ic)?.d || iconById('onay').d, text, color: light, font, weight: w, label });
+  ed.syncTextBox(T);
+  // ikonu yazının gerçek genişliğine göre yeniden hizala
+  const gap = Math.round(T.size * 0.45), total = I.w + gap + T.w, left = doc.w / 2 - total / 2;
+  I.x = left + I.w / 2; T.x = left + I.w + gap + T.w / 2;
+  addLayer(doc, I); addLayer(doc, T);
+  ed.select(T.id); ed.commit();
+  return [I, T];
+}
+
+async function addClientLogo(ed, client) {
+  const doc = ed.doc, lg = client.logos.color || client.logos.white || client.logos.original;
+  await loadAssets([lg.assetId]).catch(() => {});
+  const L = createImageLayer(doc, { assetId: lg.assetId, natW: lg.w, natH: lg.h, name: 'Logo', type: 'logo' });
+  L.name = uniqueName(doc, 'Logo');
+  addLayer(doc, L); ed.select(L.id); ed.commit();
+}
