@@ -1,6 +1,24 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.13.0';
+export const VERSION = '0.14.0';
 export const CHANGES = [
+  {
+    v: '0.14.0', date: '2026-12-12', title: 'Hesap ve e-posta onayı, Google Drive, sosyal medya ikonları, QR kod, bütün platform boyutları',
+    items: [
+      'Hesap sistemi hazır: kurulum yapılınca uygulama açılışta e-posta ve şifreyle giriş ister. Hesap açan kişiye onay e-postası gider, onaylamadan uygulama açılmaz. Şifremi unuttum, şifre değiştir, hesabı sil var',
+      'Hesap kurulumu yapılana kadar uygulama eskisi gibi hesapsız açılır. Ayarlar › Hesap ve Google Drive bölümünde kurulum adımları ve "Kurulum değerlerini yapıştır" düğmesi var',
+      'Giriş yaptıktan sonra internetsiz de çalışır. Telefondaki projeler, müşteriler ve şablonlar olduğu gibi kalır',
+      'Google Drive’a kaydet: projeyi (fotoğrafları ve müşteri kartıyla birlikte) Drive’daki Layerline klasörüne gönder. Aynı projeyi tekrar gönderince eski dosyanın üstüne yazar. Drive’daki listeden Aç ile başka cihazda geri açılır',
+      'Proje menüsünde yeni "Dosya olarak paylaş": tek projeyi .layerline dosyası olarak AirDrop, WhatsApp ya da Dosyalar’a gönder. Ayarlar’daki yedekten geri yüklenir',
+      'Sosyal medya ikonları: 55 platform (Instagram, TikTok, YouTube, Facebook, WhatsApp, X, Threads, Telegram, Pinterest, Snapchat, Behance, Spotify, Google Haritalar, sahibinden, Emlakjet, Hepsiemlak, Zingat, App Store, Google Play…)',
+      'İkonlar 4 şekilde: sade, daire içinde, yuvarlak kare, çerçeveli. Renk: markanın kendi rengi, beyaz, siyah ya da müşterinin rengi. Instagram kendi renk geçişiyle gelir. Hepsi vektör, ne kadar büyütsen keskin kalır',
+      '"Bizi takip edin" satırı: platformları seç, kullanıcı adı müşteri kartından kendiliğinden gelir. İkonlar ve yazı tek parça olarak eklenir, ortalanır',
+      'Ekle menüsünde yeni "Sosyal medya ve QR" bölümü: Instagram, TikTok, YouTube, Facebook, WhatsApp, X, Threads ve Harita ikonları tek dokunuşla',
+      'QR kod: web adresi, telefon, WhatsApp, Instagram, konum, e-posta, Wi‑Fi ve kartvizit. Bilgiler müşteri kartından dolar. Kare, yuvarlak ya da noktalı; ortasına müşteri logosu konabilir. Vektör olduğu için baskıda bile net okunur',
+      'Bütün platform boyutları: TikTok, YouTube (kapak, Shorts, kanal kapağı, profil), Facebook, LinkedIn, X, Pinterest, WhatsApp durumu, Google İşletme, ilan sitesi fotoğrafı. Ana ekranda platform sekmeleriyle seçilir',
+      'Profil fotoğrafı boyutlarında daire, YouTube ve Facebook kapaklarında telefonda görünen güvenli alan gösterilir; TikTok ve Shorts’ta sağdaki düğmelerin yeri işaretlidir',
+      'Müşteri kartına WhatsApp, TikTok, YouTube, Facebook, X, LinkedIn ve harita bağlantısı alanları eklendi',
+    ],
+  },
   {
     v: '0.13.0', date: '2026-12-12', title: 'Kampanya seti, yazıyı konunun arkasına alma, font eşleşmeleri',
     items: [

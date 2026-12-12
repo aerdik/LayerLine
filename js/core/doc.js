@@ -13,7 +13,40 @@ export const SIZE_PRESETS = [
   { id: 'profile', label: 'Profil fotoğrafı', w: 1080, h: 1080, note: 'Yuvarlak kırpılır', circle: true },
   { id: 'highlight', label: 'Öne çıkan kapağı', w: 1080, h: 1920, note: 'Ortadaki daire görünür', circleCenter: true },
   { id: 'logo', label: 'Logo tuvali', w: 2000, h: 2000, note: 'Logo ve ikon' },
+  // Diğer platformlar (group: hangi sekmede görüneceği)
+  { id: 'tiktok', label: 'TikTok kapak', w: 1080, h: 1920, note: 'TikTok video ve foto modu', group: 'tiktok' },
+  { id: 'tiktok-photo', label: 'TikTok foto 3:4', w: 1080, h: 1440, note: 'Foto modu kaydırmalı', group: 'tiktok' },
+  { id: 'tiktok-profile', label: 'TikTok profil', w: 1080, h: 1080, note: 'Yuvarlak kırpılır', circle: true, group: 'tiktok' },
+  { id: 'yt-thumb', label: 'YouTube kapak', w: 1280, h: 720, note: 'Video küçük resmi 16:9', group: 'youtube' },
+  { id: 'yt-shorts', label: 'YouTube Shorts', w: 1080, h: 1920, note: 'Shorts kapağı 9:16', group: 'youtube' },
+  { id: 'yt-banner', label: 'YouTube kanal kapağı', w: 2560, h: 1440, note: 'Ortadaki 1546×423 her cihazda görünür', group: 'youtube', safe: { w: 1546, h: 423 } },
+  { id: 'yt-profile', label: 'YouTube profil', w: 800, h: 800, note: 'Yuvarlak kırpılır', circle: true, group: 'youtube' },
+  { id: 'yt-post', label: 'YouTube topluluk', w: 1080, h: 1080, note: 'Topluluk gönderisi', group: 'youtube' },
+  { id: 'fb-post', label: 'Facebook gönderi', w: 1080, h: 1350, note: 'Akış 4:5', group: 'facebook' },
+  { id: 'fb-cover', label: 'Facebook kapak', w: 1640, h: 624, note: 'Sayfa kapağı (telefonda kenarlar kesilir)', group: 'facebook', safe: { w: 1230, h: 624 } },
+  { id: 'fb-event', label: 'Facebook etkinlik', w: 1920, h: 1005, note: 'Etkinlik kapağı', group: 'facebook' },
+  { id: 'fb-link', label: 'Facebook bağlantı', w: 1200, h: 630, note: 'Paylaşılan bağlantı görseli', group: 'facebook' },
+  { id: 'li-post', label: 'LinkedIn gönderi', w: 1200, h: 1500, note: 'Akış 4:5', group: 'linkedin' },
+  { id: 'li-link', label: 'LinkedIn yatay', w: 1200, h: 627, note: 'Bağlantı ve duyuru', group: 'linkedin' },
+  { id: 'li-banner', label: 'LinkedIn kapak', w: 1584, h: 396, note: 'Profil arka planı', group: 'linkedin' },
+  { id: 'x-post', label: 'X gönderi', w: 1600, h: 900, note: 'Akış 16:9', group: 'x' },
+  { id: 'x-header', label: 'X kapak', w: 1500, h: 500, note: 'Profil üst görseli', group: 'x' },
+  { id: 'pin', label: 'Pinterest pin', w: 1000, h: 1500, note: 'Pin 2:3', group: 'pinterest' },
+  { id: 'pin-square', label: 'Pinterest kare', w: 1000, h: 1000, note: 'Kare pin', group: 'pinterest' },
+  { id: 'wa-status', label: 'WhatsApp durum', w: 1080, h: 1920, note: 'Durum 9:16', group: 'diger' },
+  { id: 'wa-profile', label: 'WhatsApp profil', w: 640, h: 640, note: 'İşletme profil resmi', circle: true, group: 'diger' },
+  { id: 'gbp', label: 'Google işletme', w: 1200, h: 900, note: 'Haritalar ve işletme profili 4:3', group: 'diger' },
+  { id: 'listing', label: 'İlan sitesi fotoğrafı', w: 1600, h: 1200, note: 'Sahibinden, Emlakjet gibi 4:3', group: 'diger' },
+  { id: 'wide', label: 'Ekran 16:9', w: 1920, h: 1080, note: 'Sunum, TV ekranı, web', group: 'diger' },
+  { id: 'web-banner', label: 'Web afişi', w: 1920, h: 600, note: 'Site üst görseli', group: 'diger' },
+  { id: 'mail-header', label: 'E-posta başlığı', w: 1200, h: 400, note: 'Bülten üst görseli', group: 'diger' },
 ];
+export const PRESET_GROUPS = [
+  { id: 'instagram', label: 'Instagram', icon: 'instagram' }, { id: 'tiktok', label: 'TikTok', icon: 'tiktok' }, { id: 'youtube', label: 'YouTube', icon: 'youtube' },
+  { id: 'facebook', label: 'Facebook', icon: 'facebook' }, { id: 'linkedin', label: 'LinkedIn', icon: null }, { id: 'x', label: 'X', icon: 'x' },
+  { id: 'pinterest', label: 'Pinterest', icon: 'pinterest' }, { id: 'diger', label: 'Diğer', icon: null },
+];
+export const presetGroup = p => p.group || 'instagram';
 
 export const WORKSPACES = [
   { id: 'post', label: 'Gönderi tasarım', desc: 'Yazı, logo, şekil ve fotoğrafla gönderi', size: 'post45', ready: true },

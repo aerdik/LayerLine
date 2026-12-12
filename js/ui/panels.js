@@ -1,7 +1,7 @@
 // Editörün ayar ve katman panelleri. Dikeyde alttan açılan sayfa, yatayda sağ sütun.
 import { h, $, $$, icon, btn, iconBtn, toast, promptBox, confirmBox, sheet, slider, toggle, segmented, colorField, field, flash, pickFiles } from './dom.js';
 import { BLEND_ORDER, BLEND_LABELS, BLEND_GROUPS } from '../core/blend.js';
-import { SHAPES, SIZE_PRESETS, findLayer, layerIndex, moveLayer, updateLayer, sanitizeSize, fitRect } from '../core/doc.js';
+import { SHAPES, SIZE_PRESETS, PRESET_GROUPS, presetGroup, findLayer, layerIndex, moveLayer, updateLayer, sanitizeSize, fitRect } from '../core/doc.js';
 import { renderToCanvas, invalidateTextCache, textLayout } from '../core/render.js';
 import { bgStats, legibility, fitSize } from '../core/legible.js';
 import { createShapeLayer, addLayer } from '../core/doc.js';
@@ -149,15 +149,15 @@ export function buildPanels(E, ed) {
     const d = ed.doc;
     pane.append(h('div', { class: 'hint' }, 'Bir öğeye dokunduğunda onun ayarları burada açılır.'));
     pane.append(h('h4', {}, 'Tuval boyutu'));
-    const cur = SIZE_PRESETS.find(p => p.w === d.w && p.h === d.h);
+    const cur = SIZE_PRESETS.find(p => p.id === d.preset && p.w === d.w && p.h === d.h) || SIZE_PRESETS.find(p => p.w === d.w && p.h === d.h);
     const W = h('input', { class: 'inp', type: 'number', value: d.w, min: 16, max: 10800, inputmode: 'numeric' });
     const H = h('input', { class: 'inp', type: 'number', value: d.h, min: 16, max: 10800, inputmode: 'numeric' });
     let scale = true;
     const sel = h('select', { class: 'inp', id: 'set-canvas-size', onchange: () => { const p = SIZE_PRESETS.find(x => x.id === sel.value); if (p) { W.value = p.w; H.value = p.h; } } },
-      h('option', { value: '' }, 'Özel boyut'), SIZE_PRESETS.map(p => h('option', { value: p.id, selected: cur && cur.id === p.id }, `${p.label} — ${p.w}×${p.h}`)));
+      h('option', { value: '' }, 'Özel boyut'), PRESET_GROUPS.map(g => h('optgroup', { label: g.label }, SIZE_PRESETS.filter(p => presetGroup(p) === g.id).map(p => h('option', { value: p.id, selected: cur && cur.id === p.id }, `${p.label} — ${p.w}×${p.h}`)))));
     pane.append(sel, h('div', { class: 'grid2' }, field('Genişlik (px)', W), field('Yükseklik (px)', H)),
       toggle('İçeriği yeni boyuta göre ölçekle', scale, v => { scale = v; }),
-      btn('Boyutu uygula', () => { const s = sanitizeSize(W.value, H.value); if (s.w === d.w && s.h === d.h) return; const p = SIZE_PRESETS.find(x => x.w === s.w && x.h === s.h); d.preset = p ? p.id : null; ed.resizeDoc(s.w, s.h, scale); toast(`Tuval ${s.w}×${s.h} oldu`); }, { cls: 'block' }));
+      btn('Boyutu uygula', () => { const s = sanitizeSize(W.value, H.value); if (s.w === d.w && s.h === d.h) return; const ps = SIZE_PRESETS.find(x => x.id === sel.value), p = ps && ps.w === s.w && ps.h === s.h ? ps : SIZE_PRESETS.find(x => x.w === s.w && x.h === s.h); d.preset = p ? p.id : null; ed.resizeDoc(s.w, s.h, scale); toast(`Tuval ${s.w}×${s.h} oldu`); }, { cls: 'block' }));
     const sp = splitSpec(d);
     if (sp.cols * sp.rows > 1 && sp.rows === 1) {
       pane.append(h('h4', { id: 'set-parts' }, sp.mode === 'grid' ? 'Izgara parçaları' : 'Carousel parçaları'));

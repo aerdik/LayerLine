@@ -89,6 +89,11 @@ async function boot() {
   initUpdates(app);
   const consent = await kv.get('consent').catch(() => null);
   if (!consent || consent.version < CONSENT_VERSION) await showConsent(false);
+  // Google Drive'dan dönüş (iPhone ana ekran uygulamasında aynı pencerede gidip gelinir)
+  if (/access_token=|error=/.test(location.hash)) import('./cloud/drive.js').then(d => d.handleDriveRedirect()).then(r => { if (r?.access) toast('Google Drive bağlandı. Kaydetmek için tekrar dokun.', { kind: 'ok', ms: 3500 }); else if (r?.error) toast('Google Drive bağlanamadı.', { kind: 'bad' }); }).catch(() => {});
+  // Hesap kapısı: kurulum yapıldıysa onaylı e-postayla giriş gerekir (onaylı oturum internetsiz de açılır)
+  try { const { ensureSignedIn } = await import('./ui/account.js'); await ensureSignedIn(); }
+  catch (e) { logError('hesap: ' + (e && e.message)); }
   // Safari'nin verileri kendiliğinden silmemesi için kalıcı depolama iste
   requestPersist().then(ok => kv.set('persisted', ok)).catch(() => {});
   // tanıma modeli: onaydan sonra arka planda bir kere iner (Ayarlar > Tanıma modeli'nden kapatılabilir)
@@ -100,6 +105,7 @@ async function boot() {
     'logo-starter': () => import('./ui/logo.js').then(m => m.openLogoStarter(app)),
     settings: () => app.openSettings(), backup: () => app.openSettings('storage'), storage: () => app.openSettings('storage'),
     trash: () => app.openSettings('trash'), 'ai-model': () => app.openSettings('ai'), about: () => app.openSettings('about'), consent: () => app.showConsent(true),
+    account: () => app.openSettings('account'), drive: () => import('./ui/account.js').then(m => m.openDrive(app, { doc: app.editor?.doc || null })),
     update: () => app.openSettings('about'), accent: () => app.openSettings('look'), new: () => app.openStart(),
     batch: () => app.openBatch(), panorama: () => app.openPanorama(), highlights: () => app.openHighlights(), 'bulk-posts': () => app.openBulkPosts(), sd: () => app.openImport(), calendar: () => app.openCalendar(),
     clients: () => app.openClients(), templates: () => app.openTemplates({}), 'my-templates': () => app.openTemplates({ group: 'mine' }), 'client-new': () => app.openClients().then(() => document.getElementById('cl-new')?.click()),

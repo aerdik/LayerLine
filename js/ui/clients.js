@@ -241,7 +241,10 @@ export async function openClientEditor(app, id, { fresh = false } = {}) {
   const officeSec = sec('İletişim bilgileri', 'cl-office', h('div', { class: 'grid2' },
     off('phone', 'Telefon', { type: 'tel', mode: 'tel' }), off('instagram', 'Instagram', { ph: '@kullaniciadi' }),
     off('web', 'Web sitesi', { ph: 'www.ornek.com' }), off('email', 'E-posta', { type: 'email', mode: 'email' }),
-    off('hours', 'Çalışma saatleri', { ph: 'Pzt–Cmt 09.00–19.00' })), off('address', 'Adres', { area: true }));
+    off('hours', 'Çalışma saatleri', { ph: 'Pzt–Cmt 09.00–19.00' }), off('whatsapp', 'WhatsApp', { type: 'tel', mode: 'tel', ph: 'Boşsa telefon' }),
+    off('tiktok', 'TikTok', { ph: '@kullaniciadi' }), off('youtube', 'YouTube', { ph: '@kanal' }),
+    off('facebook', 'Facebook', { ph: 'Sayfa adı' }), off('x', 'X', { ph: '@kullaniciadi' }),
+    off('linkedin', 'LinkedIn', { ph: 'Şirket sayfası' }), off('maps', 'Harita bağlantısı', { ph: 'Google Haritalar linki' })), off('address', 'Adres', { area: true }));
 
   // Hazır yazılar
   const snipBox = h('div', { class: 'col' });

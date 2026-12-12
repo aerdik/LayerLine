@@ -25,7 +25,7 @@ export function createClient({ name = 'Yeni müşteri', sector = 'genel' } = {})
     colorsAuto: true, // logodan otomatik; elle değişince false
     fonts: { ...s.fonts },
     people: [], // { id, name, title, phone, photo: {assetId,w,h} }
-    office: { phone: '', address: '', instagram: '', web: '', email: '', hours: '' },
+    office: { phone: '', address: '', instagram: '', web: '', email: '', hours: '', whatsapp: '', tiktok: '', youtube: '', facebook: '', x: '', linkedin: '', maps: '' },
     snippets: [ // hazır yazılar
       { id: uid('sn'), label: 'Slogan', text: '' },
     ],

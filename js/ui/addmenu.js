@@ -10,6 +10,9 @@ import { getClient, igHandle, DEFAULT_COLORS } from '../core/clients.js';
 import { ensureFont, nearestWeight } from './fonts.js';
 import { clientFonts } from './tplhooks.js';
 import { loadAssets } from './assets.js';
+import { SOCIAL_ICONS } from '../core/socialicons.js';
+import { socialIconLayers, nextIconSpot } from '../core/social.js';
+import { kv } from '../core/store.js';
 
 // Yazıyı kutusuna gerçekten sığdır (ölçerek küçült)
 export function fitInto(T, maxW, maxH) {
@@ -61,6 +64,17 @@ export async function openAddMenu(ed) {
     tile('plate', 'blur', 'Plaka kapat', 'Dokun, bulsun', () => import('./plate.js').then(x => x.openPlate(ed))),
     tile('hide', 'blur', 'Gizle', 'Yüz, yazı', () => ed.addHide('blur')),
   ];
+  const sp = { style: 'plain', color: 'brand', gradient: true, ...((await kv.get('socialPrefs').catch(() => null)) || {}) };
+  const quickSoc = ['instagram', 'tiktok', 'youtube', 'facebook', 'whatsapp', 'x', 'threads', 'googlemaps'].map(id => SOCIAL_ICONS.find(i => i.id === id)).filter(Boolean);
+  const socThumb = ic => { const sp2 = h('span', { class: 'soc-thumb', 'aria-hidden': 'true' }); sp2.innerHTML = `<svg viewBox="0 0 24 24" width="26" height="26"><path d="${ic.d}" fill="${ic.hex}"/></svg>`; return sp2; };
+  const sosyal = [
+    ...quickSoc.map(ic => h('button', { class: 'tile add-tile soc-quick', type: 'button', id: 'add-soc-' + ic.id, title: ic.label, onclick: done(() => {
+      const ls = socialIconLayers(doc, ic, { style: sp.style, color: sp.color, gradient: sp.gradient, clientColor: colors.primary, size: m * 0.12, ...nextIconSpot(doc, m * 0.12) });
+      for (const L of ls) addLayer(doc, L); ed.select(ls[ls.length - 1].id); ed.commit();
+    }) }, socThumb(ic), h('b', {}, ic.label))),
+    tile('social', 'sparkle', 'Tüm ikonlar', `${SOCIAL_ICONS.length} marka, takip satırı`, () => import('./social.js').then(x => x.openSocial(ed))),
+    tile('qr', 'grid', 'QR kod', 'Web, WhatsApp, konum', () => import('./qr.js').then(x => x.openQR(ed))),
+  ];
   const stickers = STICKERS.map(p => h('button', { class: 'stk-cell', type: 'button', id: 'add-stk-' + p.id, title: p.label, onclick: done(() => placeSticker(ed, p, { colors, font: heading })) }, stickerPreview(p, colors)));
 
   const info = [];
@@ -90,6 +104,7 @@ export async function openAddMenu(ed) {
     h('h4', {}, 'Temel'), h('div', { class: 'grid add-grid' }, temel),
     h('h4', {}, 'Müşteri bilgisi'),
     info.length ? h('div', { class: 'chips wrap' }, info) : h('p', { class: 'tiny' }, client ? 'Müşteri kartında telefon, adres gibi bilgiler boş.' : 'Çalışmaya müşteri seçilirse telefon, adres, web, Instagram tek dokunuşla eklenir.'),
+    h('h4', {}, 'Sosyal medya ve QR'), h('div', { class: 'grid add-grid' }, sosyal),
     h('h4', {}, 'Hazır etiketler'), h('div', { class: 'stk-grid' }, stickers),
     h('p', { class: 'tiny' }, 'Etiketin yazısına iki kez dokunup değiştirebilirsin. Etiket tek parça taşınır; ayırmak için alttaki Ayır.'),
     h('h4', {}, 'Şekil, çizgi, ikon'), h('div', { class: 'grid add-grid' }, sekil),

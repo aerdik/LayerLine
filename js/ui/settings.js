@@ -13,6 +13,7 @@ import { listPresets, loadCustomLuts } from './develop.js';
 import { customLuts } from '../core/luts.js';
 import { clearFxCache } from '../core/effects.js';
 import { uid } from '../core/util.js';
+import { buildBackup, unpackBackup, restoreBackup, summarizeBackup, backupName } from '../core/backup.js';
 import { onAI, checkAI, downloadAI, deleteAI, aiDownloadSize } from '../core/ai.js';
 
 export const STARTUP = [{ value: 'start', label: 'Ana ekran' }, { value: 'last', label: 'Son çalışma' }, { value: 'batch', label: 'Toplu düzenleme' }, { value: 'sd', label: 'Karttan aktar' }, { value: 'clients', label: 'Müşteriler' }];
@@ -25,6 +26,11 @@ export async function openSettings(app, section) {
   const s = sheet({ title: 'Ayarlar', body, full: true });
   const groups = {};
   const group = (id, title) => { const g = h('section', { class: 'set-group', id: 'set-' + id }, h('h3', {}, title)); groups[id] = g; body.append(g); return g; };
+
+  // Hesap ve Google Drive
+  const acct = group('account', 'Hesap ve Google Drive');
+  const fillAcct = async () => { const { accountSection } = await import('./account.js'); acct.replaceChildren(h('h3', {}, 'Hesap ve Google Drive'), await accountSection(app, fillAcct)); };
+  fillAcct().catch(e => acct.append(h('p', { class: 'tiny' }, e.message)));
 
   // Genel
   const gen = group('general', 'Genel');
@@ -223,54 +229,26 @@ export async function openSettings(app, section) {
 // Biçim: "LAYERLINE1\n" + 10 haneli başlık uzunluğu + JSON başlık + art arda dosyalar
 async function exportBackup() {
   toast('Yedek hazırlanıyor…', { ms: 1500 });
-  const projects = await store.all('projects'); const assets = await store.all('assets');
-  const clients = await store.all('clients').catch(() => []); const presets = await store.all('presets').catch(() => []);
-  const kvKeys = ['settings', 'customFonts', 'pinnedAssets', 'fontFav', 'consent'];
-  const kvs = {}; for (const k of kvKeys) kvs[k] = await kv.get(k).catch(() => null);
-  const parts = []; let off = 0;
-  const amap = assets.map(a => {
-    const ent = { ...a, blob: null, proxy: null };
-    if (a.blob) { ent.blob = { off, size: a.blob.size, type: a.blob.type }; parts.push(a.blob); off += a.blob.size; }
-    if (a.proxy) { ent.proxy = { off, size: a.proxy.size, type: a.proxy.type }; parts.push(a.proxy); off += a.proxy.size; }
-    return ent;
-  });
-  const head = JSON.stringify({ app: 'layerline', v: VERSION, at: Date.now(), projects, assets: amap, clients, presets, kv: kvs });
-  const hb = new TextEncoder().encode(head);
-  const blob = new Blob([`LAYERLINE1\n${String(hb.length).padStart(10, '0')}`, hb, ...parts], { type: 'application/octet-stream' });
-  const name = `Layerline-yedek-${new Date().toISOString().slice(0, 10)}.layerline`;
-  await shareOrDownload([new File([blob], name, { type: 'application/octet-stream' })], { title: 'Layerline yedeği' });
+  const blob = await buildBackup();
+  await shareOrDownload([new File([blob], backupName('all'), { type: 'application/octet-stream' })], { title: 'Layerline yedeği' });
   await kv.set('lastBackup', Date.now()).catch(() => {});
+}
+
+export async function importBackupFile(app, f, onDone) {
+  try {
+    const un = await unpackBackup(f);
+    const sm = await summarizeBackup(un.head);
+    const ok = await confirmBox('Yedek geri yüklensin mi?', `${sm.projects} çalışma, ${sm.assets} dosya. ${sm.clash ? `${sm.clash} çalışma zaten var; yedekteki haliyle değiştirilecek. ` : ''}Mevcut diğer çalışmaların silinmez.`, { ok: 'Geri yükle' });
+    if (!ok) return false;
+    await restoreBackup(un);
+    toast('Yedek geri yüklendi', { kind: 'ok' });
+    onDone?.();
+    return true;
+  } catch (e) { toast(e.message || 'Yedek okunamadı', { kind: 'bad' }); return false; }
 }
 
 async function importBackup(app, s) {
   const [f] = await pickFiles({ accept: '.layerline,application/octet-stream,*/*' });
   if (!f) return;
-  try {
-    const magic = await f.slice(0, 11).text();
-    if (magic !== 'LAYERLINE1\n') throw new Error('Bu bir Layerline yedek dosyası değil');
-    const len = parseInt(await f.slice(11, 21).text(), 10);
-    const head = JSON.parse(await f.slice(21, 21 + len).text());
-    const base = 21 + len;
-    const existing = new Set(await store.keys('projects'));
-    const clash = head.projects.filter(p => existing.has(p.id)).length;
-    const ok = await confirmBox('Yedek geri yüklensin mi?', `${head.projects.length} çalışma, ${head.assets.length} dosya. ${clash ? `${clash} çalışma zaten var; yedekteki haliyle değiştirilecek. ` : ''}Mevcut diğer çalışmaların silinmez.`, { ok: 'Geri yükle' });
-    if (!ok) return;
-    for (const a of head.assets) {
-      const rec = { ...a };
-      rec.blob = a.blob ? new Blob([f.slice(base + a.blob.off, base + a.blob.off + a.blob.size)], { type: a.blob.type }) : null;
-      rec.proxy = a.proxy ? new Blob([f.slice(base + a.proxy.off, base + a.proxy.off + a.proxy.size)], { type: a.proxy.type }) : null;
-      // Blob'u belleğe al (dosya kapanırsa kaybolmasın)
-      if (rec.blob) rec.blob = new Blob([await rec.blob.arrayBuffer()], { type: rec.blob.type });
-      if (rec.proxy) rec.proxy = new Blob([await rec.proxy.arrayBuffer()], { type: rec.proxy.type });
-      await store.put('assets', rec);
-    }
-    for (const p of head.projects) await store.put('projects', p);
-    for (const c of head.clients || []) await store.put('clients', c);
-    for (const p of head.presets || []) await store.put('presets', p);
-    for (const [k, v] of Object.entries(head.kv || {})) if (v != null && k !== 'consent') {
-      if (k === 'customFonts' || k === 'pinnedAssets' || k === 'fontFav') { const cur = (await kv.get(k)) || []; const merged = [...cur]; for (const x of v) if (!merged.some(y => JSON.stringify(y) === JSON.stringify(x))) merged.push(x); await kv.set(k, merged); }
-    }
-    toast('Yedek geri yüklendi', { kind: 'ok' });
-    s.close(); app.openStart();
-  } catch (e) { toast(e.message || 'Yedek okunamadı', { kind: 'bad' }); }
+  await importBackupFile(app, f, () => { s.close(); app.openStart(); });
 }

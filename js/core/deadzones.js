@@ -1,6 +1,7 @@
 // Instagram ölü alanları ve kesim göstergeleri. Değerler 1080 genişliğe göre, oranlanır.
 // Kaynak: Instagram arayüzünün 2025-2026 yerleşimi (yaklaşık; uygulama sürümüne göre birkaç piksel değişebilir).
 import { splitSpec, splitLines } from './split.js';
+import { SIZE_PRESETS } from './doc.js';
 export const ZONE_NOTE = 'Ölü alanlar yaklaşıktır; Instagram arayüzü sürüme göre birkaç piksel değişebilir.';
 
 export function overlaysFor(doc) {
@@ -12,7 +13,7 @@ export function overlaysFor(doc) {
   if (Math.abs(r - 9 / 16) < 0.01) {
     out.rects.push({ x: 0, y: 0, w, h: 250 * k, label: 'Üst arayüz (profil adı)' });
     out.rects.push({ x: 0, y: h - 340 * k, w, h: 340 * k, label: 'Alt arayüz (yanıt, açıklama)' });
-    out.rects.push({ x: w - 140 * k, y: h - 900 * k, w: 140 * k, h: 560 * k, label: 'Reels düğmeleri' });
+    out.rects.push({ x: w - 140 * k, y: h - 900 * k, w: 140 * k, h: 560 * k, label: /^(tiktok|yt-shorts)/.test(doc.preset || '') ? 'Uygulama düğmeleri' : 'Reels düğmeleri' });
   }
   // 4:5 ve 1:1 gönderi: profil ızgarası 3:4 gösterir, yanlardan kırpar.
   if (r > 0.76 && r <= 1.01 && w <= 1440) {
@@ -39,7 +40,14 @@ export function overlaysFor(doc) {
       }
     }
   }
-  if (doc.preset === 'profile') out.circles.push({ cx: w / 2, cy: h / 2, r: Math.min(w, h) / 2, label: 'Profil dairesi' });
+  const pr = SIZE_PRESETS.find(p => p.id === doc.preset);
+  if (pr?.circle) out.circles.push({ cx: w / 2, cy: h / 2, r: Math.min(w, h) / 2, label: 'Profil dairesi' });
+  if (pr?.safe && pr.w === w && pr.h === h) {
+    // Kapak görsellerinde her cihazda görünen orta alanın dışı
+    const sw = pr.safe.w, sh = pr.safe.h, x0 = (w - sw) / 2, y0 = (h - sh) / 2;
+    if (y0 > 0) { out.rects.push({ x: 0, y: 0, w, h: y0, label: 'Bazı cihazlarda görünmez', kind: 'crop' }); out.rects.push({ x: 0, y: y0 + sh, w, h: h - y0 - sh, label: 'Bazı cihazlarda görünmez', kind: 'crop' }); }
+    if (x0 > 0) { out.rects.push({ x: 0, y: y0, w: x0, h: sh, label: 'Bazı cihazlarda görünmez', kind: 'crop' }); out.rects.push({ x: x0 + sw, y: y0, w: x0, h: sh, label: 'Bazı cihazlarda görünmez', kind: 'crop' }); }
+  }
   if (doc.preset === 'highlight') out.circles.push({ cx: w / 2, cy: h / 2, r: w * 0.32, label: 'Öne çıkan dairesi' });
   return out;
 }

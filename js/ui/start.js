@@ -1,7 +1,7 @@
 // Başlangıç ekranı: çalışma alanları, hazır boyutlar, özel boyut, son çalışmalar.
 import { h, icon, btn, iconBtn, toast, promptBox, confirmBox, sheet, pickFiles, field, segmented } from './dom.js';
 import { splitSize, autoPartsFor, TILE_RATIOS } from '../core/split.js';
-import { WORKSPACES, SIZE_PRESETS, createDoc, createImageLayer, addLayer, sanitizeSize } from '../core/doc.js';
+import { WORKSPACES, SIZE_PRESETS, PRESET_GROUPS, presetGroup, createDoc, createImageLayer, addLayer, sanitizeSize } from '../core/doc.js';
 import { listProjects, saveProject, loadProject, trashProject, kv } from '../core/store.js';
 import { formatDateTR, uid, clone } from '../core/util.js';
 import { importImage } from './assets.js';
@@ -158,14 +158,21 @@ export async function renderStart(app) {
   secs.ws = h('section', { 'data-sec': 'ws' }, h('h2', {}, 'Yeni çalışma'), wsGrid);
 
   // Hazır boyutlar
-  const sizeGrid = h('div', { class: 'grid' }, SIZE_PRESETS.map(p => h('button', { class: 'tile', type: 'button', id: 'size-' + p.id, onclick: () => newFromPreset(app, p.id, p.id === 'story' ? 'story' : p.id === 'carousel3' ? 'carousel' : p.id === 'logo' ? 'logo' : 'post') },
-    ratioIcon(p.w, p.h), h('b', {}, p.label), h('small', {}, `${p.w}×${p.h} · ${p.note}`))));
+  const sizeGrid = h('div', { class: 'grid', id: 'size-grid' });
+  let sizeTab = app.settings.sizeTab || 'instagram';
+  const sizeTabs = h('div', { class: 'chips', id: 'size-tabs' });
+  const drawSizes = () => {
+    sizeTabs.replaceChildren(...PRESET_GROUPS.map(g => h('button', { type: 'button', class: 'chip' + (g.id === sizeTab ? ' on' : ''), id: 'size-tab-' + g.id, onclick: () => { sizeTab = g.id; app.setSetting('sizeTab', g.id); drawSizes(); } }, g.label)));
+    sizeGrid.replaceChildren(...SIZE_PRESETS.filter(p => presetGroup(p) === sizeTab).map(p => h('button', { class: 'tile', type: 'button', id: 'size-' + p.id, onclick: () => newFromPreset(app, p.id, p.id === 'story' ? 'story' : p.id === 'carousel3' ? 'carousel' : p.id === 'logo' ? 'logo' : 'post') },
+      ratioIcon(p.w, p.h), h('b', {}, p.label), h('small', {}, `${p.w}×${p.h} · ${p.note}`))));
+  };
+  drawSizes();
   const W = h('input', { class: 'inp', type: 'number', value: 1080, min: 16, max: 10800, inputmode: 'numeric', 'aria-label': 'Genişlik' });
   const H = h('input', { class: 'inp', type: 'number', value: 1350, min: 16, max: 10800, inputmode: 'numeric', 'aria-label': 'Yükseklik' });
   const custom = h('div', { class: 'custom-size', id: 'size-custom' }, field('Genişlik', W), field('Yükseklik', H), btn('Özel boyutla başla', async () => {
     const s = sanitizeSize(W.value, H.value); const doc = createDoc({ ...s, name: `Özel ${s.w}×${s.h}` }); await saveProject(doc); app.openEditor(doc);
   }, { icon: 'plus' }));
-  secs.sizes = h('section', { 'data-sec': 'sizes' }, h('h2', {}, 'Hazır Instagram boyutları'), sizeGrid, h('div', { style: { marginTop: '12px' } }, custom));
+  secs.sizes = h('section', { 'data-sec': 'sizes' }, h('h2', {}, 'Hazır boyutlar'), sizeTabs, sizeGrid, h('div', { style: { marginTop: '12px' } }, custom));
 
   // Son çalışmalar
   const recent = h('div', { class: 'recent' });
@@ -209,6 +216,12 @@ function projectMenu(app, p, reload) {
       const c = clone(d); c.id = uid('doc'); c.name = d.name + ' kopya'; c.createdAt = c.updatedAt = Date.now();
       await saveProject(c, p.thumb); s.close(); toast('Kopya oluşturuldu'); reload();
     }, { icon: 'copy', cls: 'block' }),
+    btn('Dosya olarak paylaş', async () => {
+      const { buildBackup, backupName } = await import('../core/backup.js'); const { shareOrDownload } = await import('./share.js');
+      toast('Hazırlanıyor…', { ms: 1200 }); const blob = await buildBackup({ projectIds: [p.id] });
+      await shareOrDownload([new File([blob], backupName('projects', p.name), { type: 'application/octet-stream' })], { title: p.name });
+    }, { icon: 'share', cls: 'block', id: 'pm-file' }),
+    btn('Google Drive’a kaydet', async () => { s.close(); const d = await loadProject(p.id); const { openDrive } = await import('./account.js'); openDrive(app, { doc: d }); }, { icon: 'upload', cls: 'block', id: 'pm-drive' }),
     btn('Yeniden adlandır', async () => {
       const n = await promptBox('Yeni ad', p.name); if (!n) return;
       const d = await loadProject(p.id); d.name = n.slice(0, 80); await saveProject(d, p.thumb); s.close(); reload();
@@ -221,7 +234,7 @@ function projectMenu(app, p, reload) {
 
 export const START_SECTIONS = [
   { id: 'recent', label: 'Son çalışmalar' }, { id: 'clients', label: 'Müşteri işleri' }, { id: 'photo', label: 'Fotoğraf işleri' },
-  { id: 'ws', label: 'Yeni çalışma alanları' }, { id: 'sizes', label: 'Hazır Instagram boyutları' },
+  { id: 'ws', label: 'Yeni çalışma alanları' }, { id: 'sizes', label: 'Hazır boyutlar' },
 ];
 const DEFAULT_START = ['clients', 'photo', 'ws', 'sizes', 'recent'];
 // Görünür bölümler, ayarlardaki sırayla
