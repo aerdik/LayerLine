@@ -530,6 +530,9 @@ export async function openEditor(app, doc) {
     'heal': () => toolFns.advanced('erase'), 'remove-bg': () => toolFns.advanced('cutout'), 'denoise': () => toolFns.advanced('denoise'), 'dehaze': () => toolFns.advanced('dehaze'),
     'window-balance': () => toolFns.advanced('window'), 'grass': () => toolFns.advanced('grass'), 'recolor': () => toolFns.advanced('recolor'), 'upscale': () => toolFns.advanced('upscale'), 'spots': () => toolFns.advanced('spots'), 'art': () => toolFns.advanced('art-sketch'), 'sky': () => toolFns.advanced('sky'), 'skin': () => toolFns.advanced('skin'), 'glare': () => toolFns.advanced('glare'), 'moire': () => toolFns.advanced('moire'), 'hdr': () => toolFns.advanced('hdr'), 'focus': () => toolFns.advanced('focus'), 'screen': () => toolFns.advanced('screen'), 'liquify': () => toolFns.advanced('liquify'),
     'add-icon': () => import('./logo.js').then(m => m.openIconPicker(api())), 'vectorize': () => import('./logo.js').then(m => m.openVectorize(api())), 'logo-kit': () => import('./logo.js').then(m => m.openLogoKit(api())), 'logo-studio': () => toolFns.logostudio(), 'logo-starter': () => import('./logo.js').then(m => m.openLogoStarter(app, { clientId: E.doc.clientId })),
+    'export-vector': () => import('./vexportui.js').then(m => m.openVectorExport(api())), 'logo-package': () => import('./logo.js').then(m => m.openLogoKit(api())),
+    'text-to-shape': () => import('./vectortools.js').then(m => m.textToShape(api())), 'shape-combine': () => import('./vectortools.js').then(m => m.openCombine(api())),
+    'pen': () => import('./vectortools.js').then(m => m.openPen(api())), 'mockups': () => import('./mockups.js').then(m => m.openMockups(api())),
     'hide-area': () => addHide('blur'), 'effects': () => panels.focusLayerSetting('effects'),
     'front': () => arrange('front'), 'back': () => arrange('back'), 'gradient-text': () => panels.focusLayerSetting('fill'),
   });

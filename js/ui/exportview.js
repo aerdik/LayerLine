@@ -66,6 +66,7 @@ export async function openExport(app, docIn) {
       h('div', { class: 'tiny' }, isGrid ? 'Dosyalar paylaşım sırasıyla adlandırılır: önce 1-paylas, sonra 2-paylas… Profilde en son paylaşılan sol üstte durur, böylece resim doğru dizilir.' : 'Parçalar sıra numarasıyla kaydedilir; Instagram’da aynı sırayla seç.'));
     // Biçim
     opts.append(h('h4', {}, 'Biçim'), segmented([{ value: 'jpeg', label: 'JPG' }, { value: 'png', label: 'PNG' }], opt.format, v => { opt.format = v; drawOpts(); estimate(); }, { cls: 'full' }));
+    opts.append(btn('Vektör olarak kaydet (PDF, SVG, EPS)', () => import('./vexportui.js').then(m => m.openVectorExport(null, { doc })), { icon: 'download', cls: 'sm ghost', id: 'exp-vector' }));
     if (opt.format === 'jpeg') opts.append(slider({ label: 'Kalite', value: Math.round(opt.quality * 100), min: 50, max: 100, unit: '%', onChange: v => { opt.quality = v / 100; estimate(); } }));
     else if (!doc.bg.transparent) opts.append(h('div', { class: 'tiny' }, 'PNG kayıpsızdır ama dosya büyük olur. Saydam arka plan istersen Tuval › Saydam arka plan.'));
     opts.append(toggle('Instagram sıkıştırmasına karşı netleştir', opt.sharpen.on, v => { opt.sharpen.on = v; drawOpts(); }));

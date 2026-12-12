@@ -259,14 +259,18 @@ export async function buildKit(doc) {
   const iconOnly = doc.layers.some(isIcon) && doc.layers.some(L => !isIcon(L) && L.visible) ? await renderTight(doc, L => isIcon(L) || /^(Rozet|Amblem|Çerçeve|Halka|Dış halka)/.test(L.name || '')) : null;
   const client = doc.clientId ? await getClient(doc.clientId).catch(() => null) : null;
   const bg = client?.colors?.primary || mainColor(doc);
-  const white = solidCanvas(color, '#ffffff'), black = solidCanvas(color, '#111111');
+  // tek renkliler: rozetin içindeki zıt renkli ikon/harfler kaybolmasın diye oyularak çizilir
+  const { pngAt } = await import('./vexportui.js');
+  const mono = async (c, f) => (await pngAt(doc, color.width, { filter: f, recolor: c }).catch(() => null)) || solidCanvas(color, c);
+  const white = await mono('#ffffff'), black = await mono('#111111');
+  const iconWhite = iconOnly ? ((await pngAt(doc, iconOnly.width, { filter: L => isIcon(L) || /^(Rozet|Amblem|Çerçeve|Halka|Dış halka)/.test(L.name || ''), recolor: '#ffffff' }).catch(() => null)) || solidCanvas(iconOnly, '#ffffff')) : null;
   const items = [
     { id: 'color', label: 'Renkli', file: 'logo-renkli.png', cv: color },
     { id: 'white', label: 'Beyaz', file: 'logo-beyaz.png', cv: white, dark: true },
     { id: 'black', label: 'Siyah', file: 'logo-siyah.png', cv: black },
-    { id: 'profile', label: 'Profil fotoğrafı', file: 'profil-1080.png', cv: squareOn(iconOnly ? solidCanvas(iconOnly, '#ffffff') : white, bg, 1080, iconOnly ? 0.56 : 0.72) },
+    { id: 'profile', label: 'Profil fotoğrafı', file: 'profil-1080.png', cv: squareOn(iconOnly ? iconWhite : white, bg, 1080, iconOnly ? 0.56 : 0.72) },
     { id: 'profile-light', label: 'Profil (açık)', file: 'profil-acik-1080.png', cv: squareOn(iconOnly || color, '#ffffff', 1080, iconOnly ? 0.56 : 0.72) },
-    { id: 'watermark', label: 'Filigran', file: 'filigran.png', cv: solidCanvas(color, '#ffffff', 0.35), dark: true },
+    { id: 'watermark', label: 'Filigran', file: 'filigran.png', cv: solidCanvas(white, '#ffffff', 0.35), dark: true },
   ];
   if (iconOnly) items.push({ id: 'icon', label: 'Sadece ikon', file: 'logo-ikon.png', cv: iconOnly });
   return { items, bg, client };
@@ -289,6 +293,18 @@ export async function openLogoKit(ed) {
     const files = await Promise.all(kit.items.map(async it => new File([await blobOf(it.cv)], it.file, { type: 'image/png' })));
     await shareOrDownload(files, { title: 'Logo kiti', text: 'Logo kiti' });
   };
+  const zipAll = async () => {
+    const b = document.getElementById('kit-zip'); if (b) b.disabled = true;
+    try {
+      const m = await import('./vexportui.js');
+      toast('Paket hazırlanıyor…', { ms: 1500 });
+      const r = await m.logoPackage(doc);
+      const nm = (doc.name || 'logo').toLocaleLowerCase('tr-TR').replace(/[^a-z0-9ğüşıöç]+/g, '-').replace(/^-|-$/g, '') || 'logo';
+      await shareOrDownload([new File([r.zip], `${nm}-logo-paketi.zip`, { type: 'application/zip' })], { title: 'Logo paketi', text: 'Logo paketi' });
+      if (r.notes.length) toast(r.notes.map(m.noteText).join(' '), { ms: 3600 });
+    } catch (e) { console.error(e); toast('Paket hazırlanamadı: ' + (e.message || e), { kind: 'bad' }); }
+    finally { if (b) b.disabled = false; }
+  };
   const sel = h('select', { class: 'inp', id: 'kit-client', onchange: e => { target = e.target.value || null; } }, h('option', { value: '' }, 'Müşteri seç'), clients.map(c => h('option', { value: c.id, selected: c.id === target }, c.name)));
   const save = async () => {
     if (!target) return toast('Önce müşteriyi seç');
@@ -302,7 +318,9 @@ export async function openLogoKit(ed) {
     toast(`${c.name} kartına kaydedildi: renkli, beyaz ve siyah logo. Şablonlar artık bu logoyu kullanır.`, { ms: 3400 });
   };
   return sheet({ title: 'Logo kiti', cls: 'ed-sheet', full: true, body: h('div', {}, grid,
-    h('div', { class: 'row wrap' }, btn('Hepsini kaydet / paylaş', share, { icon: 'share', cls: 'primary', id: 'kit-share' })),
+    h('div', { class: 'row wrap' }, btn('Hepsini kaydet / paylaş', share, { icon: 'share', cls: 'primary', id: 'kit-share' }),
+      btn('Tam paket (PDF, SVG, EPS, PNG)', zipAll, { icon: 'download', id: 'kit-zip' })),
+    h('div', { class: 'tiny' }, 'Tam paket tek ZIP dosyasıdır: renkli, beyaz ve siyah logo; matbaa ve tabelacı için PDF, EPS ve SVG; her boyutta saydam PNG.'),
     h('h4', {}, 'Müşteri kartına kaydet'),
     h('div', { class: 'row wrap' }, sel, btn('Karta kaydet', save, { icon: 'check', id: 'kit-save' })),
     h('p', { class: 'tiny' }, 'Saydam PNG’ler sıkı kırpılır. Profil fotoğrafı Instagram için 1080×1080; ikon katmanların adı “İkon” ile başlıyorsa sadece ikonla da hazırlanır.')) });
@@ -315,6 +333,11 @@ export function openLogoStudio(app, ed) {
     tile('ls-icon', 'shape', 'İkon ekle', 'Sektöre göre hazır ikonlar', () => openIconPicker(ed)),
     tile('ls-vector', 'pen', 'Vektöre çevir', 'Eski ya da bulanık logoyu netleştir', () => openVectorize(ed)),
     tile('ls-kit', 'logo', 'Logo kiti çıkar', 'Renkli, beyaz, siyah, profil, filigran', () => openLogoKit(ed)),
+    tile('ls-export', 'download', 'PDF / SVG / EPS', 'Matbaa ve tabelacı için vektör dosya', () => import('./vexportui.js').then(m => m.openVectorExport(ed))),
+    tile('ls-mock', 'image', 'Maketler', 'Tabela, duvar, tişört, kupa, profil', () => import('./mockups.js').then(m => m.openMockups(ed))),
+    tile('ls-pen', 'pen', 'Kalem', 'Noktalarla kendi şeklini çiz', () => import('./vectortools.js').then(m => m.openPen(ed))),
+    tile('ls-combine', 'shape', 'Şekilleri birleştir', 'Birleştir, çıkar, kesiştir, ayır', () => import('./vectortools.js').then(m => m.openCombine(ed))),
+    tile('ls-outline', 'text', 'Yazıyı şekle çevir', 'Harfleri tek tek düzenlemek için', () => import('./vectortools.js').then(m => m.textToShape(ed))),
     tile('ls-new', 'sparkle', 'Yeni taslaklar', 'Ad ve sektörden logo fikirleri', () => openLogoStarter(app, { clientId: ed.doc.clientId }))) });
   return s;
 }

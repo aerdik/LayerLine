@@ -65,7 +65,8 @@ export function buildPanels(E, ed) {
       items.push(q('frame', 'Tuval', () => showTab('props', true)));
     } else {
       items.push(q('gear', 'Ayarlar', () => showTab('props', true), 'q-props'));
-      if (L.type === 'text') { items.push(q('pen', 'Düzenle', () => editText(L))); items.push(q('text', 'Font', () => openFontSheet(L))); }
+      if (L.type === 'text') { items.push(q('pen', 'Düzenle', () => editText(L))); items.push(q('text', 'Font', () => openFontSheet(L))); if (ed.doc.workspace === 'logo') items.push(q('shape', 'Şekle çevir', () => import('./vectortools.js').then(m => m.textToShape(ed, L)), 'q-outline')); }
+      if (L.type === 'shape' && L.kind === 'path' && L.pen) items.push(q('pen', 'Kalemle düzenle', () => import('./vectortools.js').then(m => m.openPen(ed, L.id)), 'q-pen'));
       if (L.type === 'image' && L.assetId) items.push(q('sun', 'Düzenle', () => openDevelop(ed, L.id), 'q-develop'));
       if (L.type === 'image' && L.assetId) if (L.drawing) items.push(q('pen', 'Çizimi düzenle', () => import('./draw.js').then(m => m.openDraw(ed, L.id)), 'q-draw'));
       if (L.type === 'image' && L.assetId && !L.drawing) items.push(q('brush', 'İleri', () => import('./advanced.js').then(m => m.openAdvanced(ed, L.id)), 'q-advanced'), q('moon', 'Gece', () => import('./night.js').then(m => m.openNight(ed, L.id)), 'q-night'), q('palette', 'Sanat', () => import('./advanced.js').then(m => m.openAdvanced(ed, L.id, 'art-sketch')), 'q-art'));
@@ -447,6 +448,7 @@ export function buildPanels(E, ed) {
   function openShapePicker() {
     const s = sheet({ title: 'Şekil ekle', cls: 'ed-sheet', body: h('div', { class: 'grid' }, [...SHAPES.map(sh => h('button', { class: 'tile', type: 'button', onclick: () => { s.close(); ed.addShape(sh.id); } }, icon(sh.icon || sh.id), h('b', {}, sh.label))),
       h('button', { class: 'tile', type: 'button', id: 'shape-icon', onclick: () => { s.close(); import('./logo.js').then(m => m.openIconPicker(ed)); } }, icon('sparkle'), h('b', {}, 'İkon'), h('small', {}, 'Ev, anahtar, çatal, dişli…')),
+      h('button', { class: 'tile', type: 'button', id: 'shape-pen', onclick: () => { s.close(); import('./vectortools.js').then(m => m.openPen(ed)); } }, icon('pen'), h('b', {}, 'Kalem'), h('small', {}, 'Noktalarla kendi şeklini çiz')),
       h('button', { class: 'tile', type: 'button', id: 'shape-hide', onclick: () => { s.close(); ed.addHide('blur'); } }, icon('blur'), h('b', {}, 'Gizle'), h('small', {}, 'Plaka, yüz, numara'))]) });
   }
 

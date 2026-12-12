@@ -1,6 +1,21 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.6.0';
+export const VERSION = '0.7.0';
 export const CHANGES = [
+  {
+    v: '0.7.0', date: '2026-12-12', title: 'Logoyu PDF, SVG, EPS olarak kaydetme, kalem ve maketler',
+    items: [
+      'Vektör dışa aktarma (Logo stüdyosu > PDF / SVG / EPS, ya da Dışa aktar > Vektör olarak kaydet): matbaa, tabelacı ve kaşe için gerçek vektör dosya; ne kadar büyütülse de bozulmaz',
+      'Yazılar dosyada çizgiye çevrilir: karşı tarafta font yüklü olmasa da aynen görünür. Türkçe harfler ve harf aralıkları korunur',
+      'Fotoğraf, efekt ya da karışım modu olan katmanlar yüksek çözünürlüklü resim olarak gömülür; ekranda hangilerinin gömüldüğü yazar',
+      'Logo paketi (Logo kiti > Tam paket): renkli, beyaz ve siyah logo; PDF, SVG, EPS ve 512, 1024, 2048, 4096 piksel saydam PNG tek ZIP içinde. Müşteriye ya da matbaaya tek dosya gönderirsin',
+      'Kalem aracı (Logo stüdyosu > Kalem ya da Şekil > Kalem): dokunarak nokta koy, sürükleyerek eğri yap, ilk noktaya dokununca şekil kapanır. Sonradan seçip "Kalemle düzenle"',
+      'Şekilleri birleştir: birleştir, çıkar, kesiştir, ayır. Yazılar ve logolar da birleşir',
+      'Yazıyı şekle çevir: harfleri tek tek düzenleyip başka şekillerle birleştirebilirsin',
+      'Logo maketleri: dükkan tabelası, ofis duvarı, tişört, kupa, Instagram profili ve açık/koyu zemin testi. Müşteriye göstermek için JPG kaydedilir',
+      'Beyaz ve siyah logoda rozetin içindeki ikon ya da harfler artık kaybolmuyor: şeklin içinden oyuluyor (logo kiti, paket ve maketlerde)',
+      'Yazı tipi verisi ilk vektör kayıtta bir kere iner (yaklaşık 10 MB içinden sadece gerekenler), sonra internetsiz çalışır',
+    ],
+  },
   {
     v: '0.6.0', date: '2026-12-12', title: 'Logo stüdyosu',
     items: [

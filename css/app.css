@@ -491,3 +491,17 @@ input[type=color]::-webkit-color-swatch-wrapper { padding: 3px; } input[type=col
   .ed .top #cmd-export > span { display: none; }
   .ed .top #cmd-export { padding-left: 10px; padding-right: 10px; }
 }
+
+/* 0.7.0: vektör dışa aktarma, birleştirme, kalem, maketler */
+.tile.on { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 12%, var(--panel)); }
+#cmb-ops { grid-template-columns: repeat(2, 1fr); }
+#cmb-ops .tile { min-height: 72px; }
+.cmb-list { display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow: auto; margin-bottom: 8px; }
+.cmb-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r2); background: var(--panel); }
+.cmb-row input { width: 20px; height: 20px; accent-color: var(--acc); }
+.cmb-thumb { width: 44px; height: auto; max-height: 44px; object-fit: contain; border-radius: 6px; background: repeating-conic-gradient(#d9d9d9 0 25%, #f2f2f2 0 50%) 0 0 / 10px 10px; }
+.mock-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.mock-grid .tpl-card canvas { width: 100%; height: auto; aspect-ratio: 1; border-radius: var(--r2); border: 2px solid transparent; opacity: .55; transition: opacity .12s, border-color .12s; }
+.mock-grid .tpl-card.on canvas { opacity: 1; border-color: var(--acc); }
+#vex-notes { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.pen-canvas { cursor: crosshair; }
