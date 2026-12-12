@@ -1,0 +1,175 @@
+// Gece stüdyosu ekranı: gündüz fotoğrafını tek tuşla geceye çevir, pencereleri bul, her ışığı tek tek yak/söndür.
+// Her zaman gündüz aslından yeniden hesaplanır: ayarlar ve ışıklar katmanda saklanır, sonradan tekrar açılıp değiştirilebilir.
+import { h, btn, toast, sheet, slider, toggle, colorField } from './dom.js';
+import { NIGHT_DEFAULTS, LIGHT_KINDS, kindOf, makeLight, suggestLights, addLights } from '../core/night.js';
+import { runAsync } from './advanced.js';
+import { cache as assetCache, assetCanvas, importCanvasAsset, downscale, loadAssets } from './assets.js';
+import { getAsset } from '../core/store.js';
+import { clamp } from '../core/util.js';
+
+const PREVIEW = 900, FULL_CAP = 3200;
+const getData = c => c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height);
+function toCanvas(img) {
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const x = c.getContext('2d'); const id = x.createImageData(img.width, img.height); id.data.set(img.data); x.putImageData(id, 0, 0);
+  return c;
+}
+
+export async function openNight(ed, layerId) {
+  const L0 = ed.doc.layers.find(l => l.id === layerId);
+  if (!L0 || L0.type !== 'image') { toast('Önce bir fotoğraf seç'); return; }
+  // gündüz aslı: daha önce gece yapıldıysa onun kaynağı
+  const srcId = L0.night?.srcAssetId || L0.assetId;
+  if (!assetCache.has(srcId)) await loadAssets([srcId]).catch(() => {});
+  const a = assetCache.get(srcId);
+  if (!a || !a.img) { toast('Fotoğrafın aslı bulunamadı', { kind: 'bad' }); return; }
+  const dayC = downscale(a.img, a.w, a.h, PREVIEW); const day = getData(dayC);
+  const PW = day.width, PH = day.height;
+  const grade = { ...NIGHT_DEFAULTS, ...(L0.night?.grade || {}) };
+  let lights = (L0.night?.lights || []).map(l => ({ ...l }));
+  let nightBase = null, kind = 'window', sel = null, before = false, busy = false, gtimer = 0;
+
+  const pv = h('canvas', { class: 'adv-canvas', id: 'night-canvas', width: PW, height: PH });
+  const ov = h('canvas', { class: 'adv-overlay', id: 'night-overlay', width: PW, height: PH });
+  const tag = h('span', { class: 'dv-tag hidden' }, 'Gündüz');
+  const busyTag = h('span', { class: 'adv-busy hidden' }, 'Hesaplanıyor…');
+  const stage = h('div', { class: 'adv-stage' }, pv, ov, tag, busyTag);
+
+  const paint = () => {
+    const x = pv.getContext('2d');
+    if (before || !nightBase) x.drawImage(dayC, 0, 0);
+    else x.drawImage(toCanvas(addLights(nightBase, day, lights, grade)), 0, 0);
+    tag.classList.toggle('hidden', !before);
+    const o = ov.getContext('2d'); o.clearRect(0, 0, PW, PH);
+    if (before) return;
+    for (const l of lights) {
+      const on = l.id === sel; o.lineWidth = on ? 2.5 : 1.2; o.strokeStyle = on ? '#4da3ff' : l.on ? 'rgba(255,220,150,.75)' : 'rgba(255,255,255,.45)';
+      o.setLineDash(l.on ? [] : [4, 3]);
+      if (l.kind === 'window') o.strokeRect((l.x - l.w / 2) * PW, (l.y - l.h / 2) * PH, l.w * PW, l.h * PH);
+      else { o.beginPath(); o.arc(l.x * PW, l.y * PH, on ? 11 : 8, 0, Math.PI * 2); o.stroke(); }
+    }
+    o.setLineDash([]);
+  };
+  async function regrade() {
+    clearTimeout(gtimer); busy = true; busyTag.classList.remove('hidden');
+    try { nightBase = await runAsync('nightgrade', day, grade); }
+    catch (e) { toast('Gece hesaplanamadı: ' + (e.message || e), { kind: 'bad' }); }
+    busy = false; busyTag.classList.add('hidden'); paint();
+  }
+  const soon = (ms = 200) => { clearTimeout(gtimer); gtimer = setTimeout(regrade, ms); };
+
+  // ——— dokun: ışık seç ya da yeni ışık ekle ———
+  const posOf = e => { const r = ov.getBoundingClientRect(); return [((e.clientX ?? 0) - r.left) / (r.width || PW), ((e.clientY ?? 0) - r.top) / (r.height || PH)]; };
+  const hitTest = (x, y) => {
+    for (let i = lights.length - 1; i >= 0; i--) {
+      const l = lights[i];
+      if (l.kind === 'window' ? Math.abs(x - l.x) <= l.w / 2 + 0.01 && Math.abs(y - l.y) <= l.h / 2 + 0.01 : Math.hypot((x - l.x) * PW, (y - l.y) * PH) < 16) return l;
+    }
+    return null;
+  };
+  let drag = null;
+  ov.addEventListener('pointerdown', e => {
+    if (before) return;
+    const [x, y] = posOf(e); const hit = hitTest(x, y);
+    if (hit) { sel = hit.id; drag = { id: hit.id, dx: x - hit.x, dy: y - hit.y, moved: false }; ov.setPointerCapture?.(e.pointerId); }
+    else { const l = makeLight(kind, clamp(x, 0, 1), clamp(y, 0, 1)); lights.push(l); sel = l.id; }
+    drawList(); paint();
+  });
+  ov.addEventListener('pointermove', e => {
+    if (!drag) return; const [x, y] = posOf(e); const l = lights.find(q => q.id === drag.id); if (!l) return;
+    l.x = clamp(x - drag.dx, 0, 1); l.y = clamp(y - drag.dy, 0, 1); drag.moved = true; paint();
+  });
+  const endDrag = () => {
+    if (!drag) return;
+    const l = lights.find(q => q.id === drag.id);
+    if (l && !drag.moved) { l.on = !l.on; drawList(); } // dokununca yak/söndür
+    drag = null; paint();
+  };
+  ov.addEventListener('pointerup', endDrag); ov.addEventListener('pointercancel', endDrag);
+
+  // ——— kontroller ———
+  const kinds = h('div', { class: 'chips', id: 'night-kinds' });
+  const drawKinds = () => kinds.replaceChildren(...LIGHT_KINDS.map(k => h('button', { type: 'button', class: 'chip' + (k.id === kind ? ' on' : ''), id: 'night-k-' + k.id, title: k.hint, onclick: () => { kind = k.id; drawKinds(); toast(`${k.label}: fotoğrafta yakmak istediğin yere dokun`, { ms: 1500 }); } }, k.label)));
+  const list = h('div', { class: 'col night-list', id: 'night-lights' });
+  function drawList() {
+    const rows = lights.map((l, i) => {
+      const k = kindOf(l.kind), open = l.id === sel;
+      const row = h('div', { class: 'night-row' + (open ? ' open' : ''), 'data-light': l.id },
+        h('div', { class: 'row' },
+          h('button', { type: 'button', class: 'lbl linkish', onclick: () => { sel = open ? null : l.id; drawList(); paint(); } }, `${k.label} ${i + 1}`),
+          toggle('', l.on, v => { l.on = v; paint(); }),
+          btn('', () => { lights = lights.filter(q => q.id !== l.id); if (sel === l.id) sel = null; drawList(); paint(); }, { icon: 'trash', cls: 'sm ghost', title: 'Işığı kaldır' })));
+      if (open) row.append(
+        slider({ label: 'Parlaklık', value: l.intensity, min: 0, max: 100, unit: '%', onInput: v => { l.intensity = v; paint(); } }),
+        slider({ label: 'Yayılma', value: l.size, min: 0, max: 100, unit: '%', onInput: v => { l.size = v; paint(); } }),
+        l.kind === 'window' ? slider({ label: 'Genişlik', value: Math.round(l.w * 100), min: 1, max: 60, unit: '%', onInput: v => { l.w = v / 100; paint(); } }) : null,
+        l.kind === 'window' ? slider({ label: 'Yükseklik', value: Math.round(l.h * 100), min: 1, max: 60, unit: '%', onInput: v => { l.h = v / 100; paint(); } }) : null,
+        colorField('Işık rengi', l.color, v => { l.color = v; paint(); }, v => { l.color = v; paint(); }));
+      return row;
+    });
+    const on = lights.filter(l => l.on).length;
+    list.replaceChildren(
+      h('div', { class: 'row' }, h('b', {}, `Işıklar (${on}/${lights.length} yanıyor)`),
+        btn('Hepsini yak', () => { lights.forEach(l => l.on = true); drawList(); paint(); }, { cls: 'sm', id: 'night-all-on' }),
+        btn('Söndür', () => { lights.forEach(l => l.on = false); drawList(); paint(); }, { cls: 'sm', id: 'night-all-off' })),
+      ...(rows.length ? rows : [h('div', { class: 'tiny' }, '"Pencereleri bul"a dokun ya da aşağıdan ışık türünü seçip fotoğrafta yakmak istediğin yere dokun.')]));
+  }
+  const findBtn = btn('Pencereleri bul', () => {
+    const found = suggestLights(day).filter(n => !lights.some(l => l.kind === 'window' && Math.abs(l.x - n.x) < 0.02 && Math.abs(l.y - n.y) < 0.02));
+    lights.push(...found); drawList(); paint();
+    toast(found.length ? `${found.length} pencere bulundu ve yakıldı. Yanlış olanlara dokunup söndürebilirsin.` : 'Yeni pencere bulunamadı; pencerelere dokunarak kendin ekleyebilirsin.', { ms: 2600 });
+  }, { icon: 'wand', cls: 'sm', id: 'night-find' });
+
+  const gradeBox = h('div', { class: 'col' },
+    slider({ label: 'Gece', value: grade.strength, min: 0, max: 100, unit: '%', onInput: v => { grade.strength = v; soon(); }, onChange: v => { grade.strength = v; soon(0); } }),
+    slider({ label: 'Gökyüzü', value: grade.sky, min: 0, max: 100, unit: '%', onInput: v => { grade.sky = v; soon(); }, onChange: v => { grade.sky = v; soon(0); } }),
+    slider({ label: 'Akşam tonu', value: grade.dusk, min: 0, max: 100, unit: '%', onInput: v => { grade.dusk = v; soon(); }, onChange: v => { grade.dusk = v; soon(0); } }),
+    slider({ label: 'Yıldız', value: grade.stars, min: 0, max: 100, unit: '%', onInput: v => { grade.stars = v; soon(); }, onChange: v => { grade.stars = v; soon(0); } }),
+    slider({ label: 'Işık taşması', value: grade.glow, min: 0, max: 100, unit: '%', onInput: v => { grade.glow = v; paint(); } }));
+
+  const holdBtn = btn('Gündüz', () => {}, { icon: 'eye', cls: 'sm', id: 'night-before' });
+  holdBtn.addEventListener('pointerdown', () => { before = true; paint(); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => holdBtn.addEventListener(ev, () => { if (before) { before = false; paint(); } }));
+  const applyBtn = btn('Uygula', () => apply(), { icon: 'check', cls: 'primary', id: 'night-apply' });
+  const backBtn = L0.night ? btn('Gündüze dön', () => revert(), { icon: 'restore', cls: 'sm ghost', id: 'night-revert' }) : null;
+
+  async function apply() {
+    if (busy) return;
+    busy = true; applyBtn.disabled = true; busyTag.textContent = 'Tam çözünürlükte hesaplanıyor…'; busyTag.classList.remove('hidden');
+    try {
+      const Lc = ed.doc.layers.find(l => l.id === layerId); const rec = await getAsset(srcId);
+      const src = await assetCanvas(srcId, FULL_CAP); if (!src) throw new Error('Fotoğrafın aslı bulunamadı');
+      const res = await runAsync('night', getData(src), { grade, lights });
+      const name = (rec?.name || 'foto').replace(/\.[^.]+$/, '').replace(/-gece$/, '') + '-gece.jpg';
+      const na = await importCanvasAsset(toCanvas(res), { name, kind: 'photo', type: 'image/jpeg', quality: 0.95, meta: { from: srcId, tool: 'night' } });
+      ed.patch(layerId, {
+        assetId: na.id, natW: na.w, natH: na.h,
+        origAssetId: Lc.origAssetId || srcId, origNat: Lc.origNat || { w: a.w, h: a.h },
+        night: { srcAssetId: srcId, grade: { ...grade }, lights: lights.map(l => ({ ...l })) },
+        edits: [...(Lc.edits || []).filter(e => e.tool !== 'night'), { tool: 'night', at: Date.now() }],
+        altered: true,
+      });
+      ed.commit?.(); ed.refresh?.();
+      toast('Gece hali uygulandı. Tekrar açıp ışıkları değiştirebilirsin.', { ms: 2400 }); s.close();
+    } catch (e) { toast('Uygulanamadı: ' + (e.message || e), { kind: 'bad' }); }
+    finally { busy = false; applyBtn.disabled = false; busyTag.classList.add('hidden'); busyTag.textContent = 'Hesaplanıyor…'; }
+  }
+  async function revert() {
+    const Lc = ed.doc.layers.find(l => l.id === layerId); if (!Lc.night) return;
+    const edits = (Lc.edits || []).filter(e => e.tool !== 'night');
+    const backToOrig = srcId === Lc.origAssetId;
+    ed.patch(layerId, { assetId: srcId, natW: a.w, natH: a.h, night: null, edits, ...(backToOrig ? { origAssetId: null, origNat: null, altered: false, edits: [] } : {}) });
+    ed.commit?.(); ed.refresh?.(); toast('Gündüz haline dönüldü'); s.close();
+  }
+
+  drawKinds(); drawList();
+  const body = h('div', { class: 'adv night' }, stage,
+    h('div', { class: 'btnrow adv-actions' }, holdBtn, backBtn, applyBtn),
+    h('div', { class: 'col adv-controls' },
+      h('div', { class: 'hint' }, 'Gündüz fotoğrafını geceye çevirir. Işığa dokununca yanar ya da söner, sürükleyince yeri değişir.'),
+      gradeBox, h('div', { class: 'btnrow' }, findBtn), h('div', { class: 'tiny' }, 'Yeni ışık türü (seçip fotoğrafa dokun):'), kinds, list,
+      h('div', { class: 'tiny warn' }, 'Bu fotoğraftaki gerçeği değiştirir. Dışa aktarmada "Temsili görseldir" yazısını eklemeyi hatırlatırım.')));
+  const s = sheet({ title: 'Gece stüdyosu', cls: 'adv-sheet', full: true, body });
+  paint(); regrade();
+  return { close: () => s.close(), get state() { return { grade, lights, nightBase } } };
+}

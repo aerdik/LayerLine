@@ -1,0 +1,71 @@
+// Editörün alt araç çubuğu: hangi araçlar görünsün, hangi sırayla (Ayarlar › Araç çubuğu).
+export const TOOL_LIST = [
+  { id: 'photo', icon: 'image', label: 'Fotoğraf' },
+  { id: 'text', icon: 'text', label: 'Yazı' },
+  { id: 'shape', icon: 'shape', label: 'Şekil' },
+  { id: 'logo', icon: 'logo', label: 'Logo' },
+  { id: 'brand', icon: 'palette', label: 'Marka' },
+  { id: 'layers', icon: 'layers', label: 'Katmanlar' },
+  { id: 'canvas', icon: 'frame', label: 'Tuval' },
+  { id: 'develop', icon: 'sun', label: 'Düzenle', extra: true },
+  { id: 'advanced', icon: 'brush', label: 'İleri', extra: true },
+  { id: 'draw', icon: 'pen', label: 'Çizim', extra: true },
+  { id: 'night', icon: 'moon', label: 'Gece', extra: true },
+  { id: 'versions', icon: 'restore', label: 'Sürümler', extra: true },
+  { id: 'calendar', icon: 'clock', label: 'Takvime ekle', extra: true },
+  { id: 'fx', icon: 'fx', label: 'Efekt', extra: true },
+  { id: 'hide', icon: 'blur', label: 'Gizle', extra: true },
+  { id: 'undo', icon: 'undo', label: 'Geri al', extra: true },
+  { id: 'redo', icon: 'redo', label: 'Yinele', extra: true },
+  { id: 'export', icon: 'share', label: 'Dışa aktar', extra: true },
+  { id: 'finder', icon: 'search', label: 'Bul', extra: true },
+];
+const IDS = TOOL_LIST.map(t => t.id);
+const DEFAULT_HIDDEN = TOOL_LIST.filter(t => t.extra).map(t => t.id);
+
+// settings.tools = { order: [...], hidden: [...] }
+export function toolOrder(settings = {}) {
+  const cfg = settings.tools || {};
+  const ord = Array.isArray(cfg.order) ? cfg.order.filter(x => IDS.includes(x)) : [];
+  for (const x of IDS) if (!ord.includes(x)) ord.push(x);
+  const hidden = new Set(Array.isArray(cfg.hidden) ? cfg.hidden : DEFAULT_HIDDEN);
+  return ord.map(id => ({ ...TOOL_LIST.find(t => t.id === id), hidden: hidden.has(id) }));
+}
+export function visibleTools(settings) { return toolOrder(settings).filter(t => !t.hidden); }
+
+// Klavye kısayolları (iPad klavyesi / bilgisayar). Ayarlar › Kısayollar'dan değiştirilebilir.
+export const SHORTCUTS = [
+  { id: 'undo', label: 'Geri al', def: 'mod+z' },
+  { id: 'redo', label: 'Yinele', def: 'mod+shift+z' },
+  { id: 'duplicate', label: 'Kopyasını oluştur', def: 'mod+d' },
+  { id: 'save', label: 'Kaydet', def: 'mod+s' },
+  { id: 'export', label: 'Dışa aktar', def: 'mod+e' },
+  { id: 'fit', label: 'Ekrana sığdır', def: 'mod+0' },
+  { id: 'text', label: 'Yazı ekle', def: 't' },
+  { id: 'shape', label: 'Şekil ekle', def: 's' },
+  { id: 'photo', label: 'Fotoğraf ekle', def: 'p' },
+  { id: 'hide', label: 'Gizleme alanı ekle', def: 'b' },
+  { id: 'develop', label: 'Fotoğrafı düzenle', def: 'd' },
+  { id: 'advanced', label: 'İleri araçlar (silme, kumlanma…)', def: 'e' },
+  { id: 'night', label: 'Gece stüdyosu', def: 'g' },
+  { id: 'layers', label: 'Katmanlar', def: 'l' },
+  { id: 'zoomIn', label: 'Yakınlaştır', def: '=' },
+  { id: 'zoomOut', label: 'Uzaklaştır', def: '-' },
+  { id: 'zones', label: 'Ölü alanları aç/kapa', def: 'z' },
+  { id: 'finder', label: 'Nerede bulurum?', def: 'mod+k' },
+];
+export function keyName(e) {
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key.toLowerCase();
+  if (['meta', 'control', 'shift', 'alt'].includes(k)) return '';
+  return (e.metaKey || e.ctrlKey ? 'mod+' : '') + (e.altKey ? 'alt+' : '') + (e.shiftKey && k.length > 1 ? 'shift+' : e.shiftKey && /[a-z0-9]/.test(k) ? 'shift+' : '') + (k === '+' ? '=' : k);
+}
+export function shortcutMap(settings = {}) {
+  const over = settings.shortcuts || {};
+  const m = new Map();
+  for (const s of SHORTCUTS) { const key = over[s.id] ?? s.def; if (key) m.set(key, s.id); }
+  return m;
+}
+export function prettyKey(k) {
+  if (!k) return '—';
+  return k.split('+').map(p => ({ mod: '⌘', shift: '⇧', alt: '⌥', '=': '+', arrowleft: '←', arrowright: '→', arrowup: '↑', arrowdown: '↓', ' ': 'Boşluk' }[p] || p.toUpperCase())).join(' ');
+}

@@ -1,0 +1,112 @@
+// Uygulamanın giriş noktası: açılış onayı, ekranlar arası geçiş, ayarlar, kurtarma.
+import { h, $, btn, toast } from './ui/dom.js';
+import { kv, loadProject, saveProject, requestPersist, storeMode, store } from './core/store.js';
+import { migrateDoc } from './core/doc.js';
+import { CONSENT, CONSENT_VERSION, VERSION } from './version.js';
+import { initFonts } from './ui/fonts.js';
+import { initUpdates } from './ui/update.js';
+import { registerCommands } from './ui/commands.js';
+
+const DEFAULT_SETTINGS = { accent: '#4f8cff', uiScale: 1, showZones: true, snap: true, exportPrefs: null, iconSize: 'md', panelAlpha: 1, startup: 'start', tools: null, shortcuts: {}, startOrder: null, startHidden: [], layouts: [] };
+
+const app = {
+  settings: { ...DEFAULT_SETTINGS },
+  root: null,
+  editor: null,
+  mount(el) { const c = this._cleanup; this._cleanup = null; if (c) try { c(); } catch {} this.root.replaceChildren(el); },
+  async setSetting(k, v) { this.settings[k] = v; applyTheme(); await kv.set('settings', this.settings).catch(() => {}); },
+  async openStart() {
+    this.editor = null;
+    const { renderStart } = await import('./ui/start.js');
+    await renderStart(this);
+  },
+  async openEditor(docOrId) {
+    let doc = docOrId;
+    if (typeof docOrId === 'string') doc = await loadProject(docOrId);
+    if (!doc) { toast('Çalışma bulunamadı', { kind: 'bad' }); return this.openStart(); }
+    doc = migrateDoc(doc);
+    await saveProject(doc).catch(() => {});
+    const { openEditor } = await import('./ui/editor.js');
+    this.editor = await openEditor(this, doc);
+  },
+  async openExport(doc) { const { openExport } = await import('./ui/exportview.js'); return openExport(this, doc); },
+  async openSettings(section) { const { openSettings } = await import('./ui/settings.js'); return openSettings(this, section); },
+  async openClients(opts) { this.editor = null; const { openClients } = await import('./ui/clients.js'); return openClients(this, opts); },
+  async openClient(id) { this.editor = null; const { openClientEditor } = await import('./ui/clients.js'); return openClientEditor(this, id); },
+  async openTemplates(opts = {}) { this.editor = null; const { openTemplates } = await import('./ui/tplpick.js'); return openTemplates(this, opts); },
+  async openBatch(opts = {}) { this.editor = null; const { openBatch } = await import('./ui/batch.js'); return openBatch(this, opts); },
+  async openImport() { this.editor = null; const { openImport } = await import('./ui/importer.js'); return openImport(this); },
+  async openCalendar(opts = {}) { this.editor = null; const { openCalendar } = await import('./ui/calendar.js'); return openCalendar(this, opts); },
+  async openFinder() { const { openFinder } = await import('./ui/finder.js'); return openFinder(this); },
+  showConsent(readOnly = false) { return showConsent(readOnly); },
+};
+window.layerline = app; // hata ayıklama için
+
+function applyTheme() {
+  const r = document.documentElement.style;
+  r.setProperty('--acc', app.settings.accent || DEFAULT_SETTINGS.accent);
+  r.setProperty('--ui', String(app.settings.uiScale || 1));
+  r.setProperty('--ico', String({ sm: 0.85, md: 1, lg: 1.2 }[app.settings.iconSize] || 1));
+  r.setProperty('--panel-a', String(app.settings.panelAlpha || 1));
+  document.documentElement.classList.toggle('glass', (app.settings.panelAlpha || 1) < 1);
+}
+
+function showConsent(readOnly) {
+  return new Promise(resolve => {
+    const done = async () => {
+      if (!readOnly) await kv.set('consent', { version: CONSENT_VERSION, at: Date.now(), app: VERSION }).catch(() => {});
+      wrap.remove(); resolve(true);
+    };
+    const wrap = h('div', { class: 'consent', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'consent-t' },
+      h('div', { class: 'card' },
+        h('img', { class: 'logo', src: 'icons/icon-192.png', alt: '' }),
+        h('h1', { id: 'consent-t' }, CONSENT.title),
+        h('p', { class: 'muted' }, CONSENT.intro),
+        CONSENT.sections.map(([t, p]) => h('section', {}, h('h3', {}, t), h('p', {}, p))),
+        readOnly ? btn('Kapat', done, { cls: 'primary block' }) : btn(CONSENT.accept, done, { cls: 'primary block', id: 'consent-ok' }),
+        h('p', { class: 'tiny', style: { textAlign: 'center' } }, readOnly ? `Kabul edilen sürüm: ${CONSENT_VERSION}` : 'Bu metni istediğin zaman Ayarlar › Hakkında bölümünden tekrar okuyabilirsin.')));
+    document.body.append(wrap);
+  });
+}
+
+// Beklenmedik hatalar: çalışma zaten kayıtlı; kullanıcıya sakin bir not göster, kaydı tut.
+function logError(msg) {
+  console.error(msg);
+  kv.get('errors').then(list => { list = (list || []).slice(-19); list.push({ at: Date.now(), msg: String(msg).slice(0, 400), v: VERSION }); return kv.set('errors', list); }).catch(() => {});
+}
+let lastErrToast = 0;
+window.addEventListener('error', e => { logError(e.message + ' @' + (e.filename || '') + ':' + (e.lineno || '')); if (Date.now() - lastErrToast > 8000) { lastErrToast = Date.now(); toast('Beklenmedik bir hata oldu. Çalışman kayıtlı.', { kind: 'bad' }); } });
+window.addEventListener('unhandledrejection', e => logError('promise: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
+
+async function boot() {
+  app.root = $('#app');
+  try { app.settings = { ...DEFAULT_SETTINGS, ...((await kv.get('settings')) || {}) }; } catch {}
+  applyTheme();
+  const fontsP = initFonts('fonts/');
+  initUpdates(app);
+  const consent = await kv.get('consent').catch(() => null);
+  if (!consent || consent.version < CONSENT_VERSION) await showConsent(false);
+  // Safari'nin verileri kendiliğinden silmemesi için kalıcı depolama iste
+  requestPersist().then(ok => kv.set('persisted', ok)).catch(() => {});
+  await fontsP;
+  registerCommands('app', {
+    settings: () => app.openSettings(), backup: () => app.openSettings('storage'), storage: () => app.openSettings('storage'),
+    trash: () => app.openSettings('trash'), about: () => app.openSettings('about'), consent: () => app.showConsent(true),
+    update: () => app.openSettings('about'), accent: () => app.openSettings('look'), new: () => app.openStart(),
+    batch: () => app.openBatch(), sd: () => app.openImport(), calendar: () => app.openCalendar(),
+    clients: () => app.openClients(), templates: () => app.openTemplates({}), 'client-new': () => app.openClients().then(() => document.getElementById('cl-new')?.click()),
+  });
+  // "?p=id" ile doğrudan açılış (kestirme / ana ekran kısayolu için)
+  const params = new URLSearchParams(location.search);
+  if (params.get('new')) { const { quickNew } = await import('./ui/start.js'); return quickNew(app, params.get('new')); }
+  const su = app.settings.startup || 'start';
+  const session = su === 'last' ? await kv.get('session').catch(() => null) : null;
+  if (su === 'last' && session && session.projectId) await app.openEditor(session.projectId);
+  else if (su === 'batch') await app.openBatch();
+  else if (su === 'sd') await app.openImport();
+  else if (su === 'clients') await app.openClients();
+  else await app.openStart();
+  if (storeMode === 'memory') toast('Bu ortamda cihaz depolaması kapalı: değişiklikler sayfa kapanınca kaybolur.', { kind: 'bad', ms: 6000 });
+}
+boot().catch(e => { logError(e && (e.stack || e.message)); document.body.append(h('pre', { style: { color: '#f88', padding: '20px', whiteSpace: 'pre-wrap' } }, 'Layerline açılamadı: ' + (e && e.message))); });
+void store;

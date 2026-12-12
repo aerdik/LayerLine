@@ -1,0 +1,283 @@
+// Müşteri kartları: logo (renkli/beyaz/siyah otomatik), renkler logodan, fontlar, çalışanlar,
+// ofis bilgileri, hazır yazılar, etiketler, yasal bilgi ve geçmiş işler. Her şey otomatik kaydedilir.
+import { h, icon, btn, iconBtn, toast, confirmBox, sheet, toggle, colorField, field, pickFiles } from './dom.js';
+import { SECTORS, sectorOf, createClient, listClients, getClient, saveClient, archiveClient, clientAssetIds, searchClients, normalizeHashtags, igHandle } from '../core/clients.js';
+import { removeFlatBackground, recolor, hasTransparency, averageOpaque, extractColors, paletteRoles, alphaBounds, logoSolid } from '../core/brand.js';
+import { listProjects } from '../core/store.js';
+import { importImage, importCanvasAsset, assetCanvas, loadAssets, cache as assetCache } from './assets.js';
+import { fontState, CATEGORIES, ensureFont, nearestWeight } from './fonts.js';
+import { uid, debounce, formatDateTR } from '../core/util.js';
+import { registerCommands } from './commands.js';
+
+const COLOR_LABELS = { primary: 'Ana renk', secondary: 'İkinci renk', accent: 'Vurgu', dark: 'Koyu', light: 'Açık', paper: 'Zemin' };
+const LOGO_LABELS = { color: 'Renkli', white: 'Beyaz', black: 'Siyah' };
+
+// ——— Logo işleme: düz zemini sil, boşluğu kırp, beyaz ve siyah çeşidini üret, renkleri çıkar ———
+export async function processLogo(originalId, { removeBg = true } = {}) {
+  const cv = await assetCanvas(originalId, 1600);
+  if (!cv) throw new Error('Logo açılamadı');
+  const x = cv.getContext('2d', { willReadFrequently: true });
+  const img = x.getImageData(0, 0, cv.width, cv.height);
+  let removed = 0;
+  if (removeBg && !hasTransparency(img)) { removed = removeFlatBackground(img).removed; }
+  const b = alphaBounds(img, 10) || { x: 0, y: 0, w: cv.width, h: cv.height };
+  const pad = Math.round(Math.max(b.w, b.h) * 0.02);
+  const bx = Math.max(0, b.x - pad), by = Math.max(0, b.y - pad);
+  const bw = Math.min(cv.width - bx, b.w + pad * 2), bh = Math.min(cv.height - by, b.h + pad * 2);
+  const out = document.createElement('canvas'); out.width = bw; out.height = bh;
+  const ox = out.getContext('2d', { willReadFrequently: true });
+  const tmp = document.createElement('canvas'); tmp.width = cv.width; tmp.height = cv.height; tmp.getContext('2d').putImageData(img, 0, 0);
+  ox.drawImage(tmp, bx, by, bw, bh, 0, 0, bw, bh);
+  const data = ox.getImageData(0, 0, bw, bh);
+  const avg = averageOpaque(data);
+  const colors = paletteRoles(extractColors(data.data, { k: 6 }));
+  const color = await importCanvasAsset(out, { name: 'logo-renkli.png' });
+  const variant = async (hex, name) => {
+    const c = document.createElement('canvas'); c.width = bw; c.height = bh;
+    const id = recolor(new ImageData(new Uint8ClampedArray(data.data), bw, bh), hex);
+    c.getContext('2d').putImageData(id, 0, 0);
+    const a = await importCanvasAsset(c, { name });
+    return { assetId: a.id, w: a.w, h: a.h, avg: hex };
+  };
+  return {
+    removed: removed > 0,
+    logos: {
+      color: { assetId: color.id, w: color.w, h: color.h, avg, solid: logoSolid(data) },
+      white: await variant('#ffffff', 'logo-beyaz.png'),
+      black: await variant('#111111', 'logo-siyah.png'),
+    },
+    colors,
+  };
+}
+
+function logoPreview(a, dark) {
+  const box = h('div', { class: 'logo-slot' + (dark ? ' dark' : '') });
+  if (a?.assetId) {
+    const c = assetCache.get(a.assetId);
+    if (c) { const cv = document.createElement('canvas'); const k = Math.min(160 / c.w, 72 / c.h, 1); cv.width = Math.max(1, Math.round(c.w * k)); cv.height = Math.max(1, Math.round(c.h * k)); cv.getContext('2d').drawImage(c.img, 0, 0, cv.width, cv.height); box.append(cv); }
+  } else box.append(h('span', { class: 'tiny' }, 'Yok'));
+  return box;
+}
+
+function personAvatar(p, size = 44) {
+  const el = h('span', { class: 'avatar', style: { width: size + 'px', height: size + 'px' } });
+  const c = p?.photo?.assetId && assetCache.get(p.photo.assetId);
+  if (c) { const cv = document.createElement('canvas'); cv.width = cv.height = size * 2; const k = Math.max(cv.width / c.w, cv.height / c.h); cv.getContext('2d').drawImage(c.img, (cv.width - c.w * k) / 2, (cv.height - c.h * k) / 4, c.w * k, c.h * k); el.append(cv); }
+  else el.append(icon('user'));
+  return el;
+}
+
+// ——— Liste ekranı ———
+export async function openClients(app, { archived = false } = {}) {
+  const all = await listClients({ archived });
+  for (const c of all) await loadAssets(clientAssetIds(c).filter(id => id !== c.logos?.original?.assetId));
+  const q = h('input', { class: 'inp', type: 'search', placeholder: 'Müşteri ara', 'aria-label': 'Müşteri ara', oninput: () => draw() });
+  const list = h('div', { class: 'cl-list' });
+  const draw = () => {
+    const items = searchClients(all, q.value);
+    if (!items.length) { list.replaceChildren(h('div', { class: 'empty' }, archived ? 'Arşivde müşteri yok.' : all.length ? 'Aramaya uyan müşteri yok.' : 'Henüz müşteri yok. Logosunu bir kere ekle, bütün şablonlar kendiliğinden dolsun.')); return; }
+    list.replaceChildren(...items.map(c => h('button', { class: 'cl-card', type: 'button', onclick: () => openClientEditor(app, c.id) },
+      logoPreview(c.logos.color || c.logos.black, false),
+      h('div', { class: 'grow' }, h('b', {}, c.name), h('small', {}, [sectorOf(c.sector).label, igHandle(c.office.instagram)].filter(Boolean).join(' · ')),
+        h('div', { class: 'dots' }, ['primary', 'secondary', 'dark'].map(k => h('i', { style: { background: c.colors[k] } })))),
+      icon('right'))));
+  };
+  draw();
+  const top = h('header', { class: 'top' },
+    iconBtn('home', 'Başlangıç ekranı', () => app.openStart()),
+    h('h1', { class: 'title' }, archived ? 'Arşivdeki müşteriler' : 'Müşteriler'),
+    iconBtn('search', 'Nerede bulurum?', () => app.openFinder(), 'finder-btn'),
+    iconBtn('gear', 'Ayarlar', () => app.openSettings()));
+  const body = h('main', { class: 'start-b' },
+    h('div', { class: 'row' }, q, archived ? null : btn('Yeni müşteri', () => newClient(app), { icon: 'plus', cls: 'primary', id: 'cl-new' })),
+    list,
+    h('div', { class: 'btnrow', style: { justifyContent: 'center' } },
+      archived ? btn('Müşterilere dön', () => openClients(app), { icon: 'back', cls: 'ghost' }) : btn('Arşivdekiler', () => openClients(app, { archived: true }), { icon: 'folder', cls: 'ghost' }),
+      btn('Şablondan başla', () => app.openTemplates({}), { icon: 'stack', cls: 'ghost' })));
+  registerCommands('clients', { 'client-new': () => newClient(app) });
+  app.mount(h('div', { class: 'view' }, top, body));
+}
+
+async function newClient(app) {
+  const c = createClient({ name: 'Yeni müşteri' });
+  await saveClient(c);
+  openClientEditor(app, c.id, { fresh: true });
+}
+
+// ——— Müşteri kartı düzenleme ———
+export async function openClientEditor(app, id, { fresh = false } = {}) {
+  const c = await getClient(id);
+  if (!c) { toast('Müşteri bulunamadı', { kind: 'bad' }); return openClients(app); }
+  await loadAssets(clientAssetIds(c));
+  let saving = Promise.resolve();
+  const persist = debounce(() => { saving = saveClient(c).catch(e => toast('Kaydedilemedi: ' + (e.message || e), { kind: 'bad' })); }, 400);
+  const save = () => { persist(); };
+  const flush = async () => { persist.flush?.(); await saving; await saveClient(c); };
+
+  const body = h('main', { class: 'start-b cl-edit' });
+  const titleEl = h('h1', { class: 'title' }, c.name);
+  const top = h('header', { class: 'top' },
+    iconBtn('back', 'Müşterilere dön', async () => { await flush(); openClients(app); }),
+    titleEl,
+    iconBtn('search', 'Nerede bulurum?', () => app.openFinder(), 'finder-btn'));
+  const goTpl = btn('Bu müşteri için şablon seç', async () => { await flush(); app.openTemplates({ clientId: c.id }); }, { icon: 'stack', cls: 'primary block', id: 'cl-templates' });
+
+  const sec = (title, idAttr, ...kids) => h('section', { class: 'cl-sec', id: idAttr }, h('h2', {}, title), ...kids);
+
+  // Genel
+  const nameI = h('input', { class: 'inp', value: c.name, id: 'cl-name', oninput: () => { c.name = nameI.value.trim() || 'Adsız müşteri'; titleEl.textContent = c.name; save(); } });
+  const sectorSel = h('select', { class: 'inp', id: 'cl-sector', onchange: async () => {
+    const prev = sectorOf(c.sector).fonts; c.sector = sectorSel.value;
+    const same = ['heading', 'body', 'script'].every(k => c.fonts[k] === prev[k]);
+    if (same) { c.fonts = { ...sectorOf(c.sector).fonts }; drawFonts(); }
+    save();
+  } }, SECTORS.map(s => h('option', { value: s.id, selected: s.id === c.sector }, s.label)));
+  const general = sec('Genel', 'cl-general', h('div', { class: 'grid2' }, field('Firma adı', nameI), field('Sektör', sectorSel)),
+    h('div', { class: 'tiny' }, 'Sektör, şablon listesinde önce hangilerinin çıkacağını ve varsayılan fontları belirler.'));
+  if (fresh) setTimeout(() => { nameI.focus(); nameI.select(); }, 60);
+
+  // Logo
+  const logoBox = h('div', {});
+  const drawLogos = () => {
+    const has = !!c.logos.color;
+    logoBox.replaceChildren(
+      has ? h('div', { class: 'logo-row' }, ['color', 'white', 'black'].map(k => h('div', { class: 'col center' }, logoPreview(c.logos[k], k === 'white'), h('small', {}, LOGO_LABELS[k]),
+        btn('Değiştir', () => replaceVariant(k), { cls: 'sm ghost' })))) : h('div', { class: 'empty' }, 'Logo yok. Yüklediğinde beyaz ve siyah çeşidi kendiliğinden hazırlanır, renkler logodan alınır.'),
+      h('div', { class: 'btnrow' }, btn(has ? 'Yeni logo yükle' : 'Logo yükle', () => uploadLogo(), { icon: 'logo', cls: has ? '' : 'primary', id: 'cl-logo' }),
+        has ? btn('Logoyu kaldır', async () => { if (!(await confirmBox('Logo kaldırılsın mı?', 'Şablonlarda logonun yerine firma adı yazıyla görünür.', { ok: 'Kaldır', danger: true }))) return; c.logos = { original: null, color: null, white: null, black: null }; save(); drawLogos(); }, { icon: 'trash', cls: 'ghost' }) : null),
+      c.logos.original ? toggle('Logonun düz arka planını otomatik sil', c.logoBgRemove !== false, async v => { c.logoBgRemove = v; await reprocess(); }) : null);
+  };
+  async function uploadLogo() {
+    const [f] = await pickFiles({ accept: 'image/png,image/svg+xml,image/webp,image/jpeg,image/*' }); if (!f) return;
+    try {
+      toast('Logo hazırlanıyor…', { ms: 1500 });
+      const a = await importImage(f, { kind: 'logo' });
+      c.logos.original = { assetId: a.id, w: a.w, h: a.h };
+      await reprocess(true);
+    } catch (e) { toast(e.message || 'Logo açılamadı', { kind: 'bad' }); }
+  }
+  async function reprocess(announce = false) {
+    const r = await processLogo(c.logos.original.assetId, { removeBg: c.logoBgRemove !== false });
+    c.logos = { ...c.logos, ...r.logos };
+    if (c.colorsAuto !== false) { c.colors = { ...c.colors, ...r.colors }; drawColors(); }
+    save(); drawLogos();
+    if (announce) toast(r.removed ? 'Logo hazır: düz arka planı silindi, beyaz ve siyah çeşidi yapıldı, renkler logodan alındı.' : 'Logo hazır: beyaz ve siyah çeşidi yapıldı, renkler logodan alındı.', { kind: 'ok', ms: 4000 });
+  }
+  async function replaceVariant(k) {
+    const [f] = await pickFiles({ accept: 'image/*' }); if (!f) return;
+    const a = await importImage(f, { kind: 'logo' });
+    const cv = await assetCanvas(a.id, 1600);
+    const avg = averageOpaque(cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, cv.width, cv.height));
+    c.logos[k] = { assetId: a.id, w: a.w, h: a.h, avg };
+    await loadAssets([a.id]); save(); drawLogos(); toast(`${LOGO_LABELS[k]} logo değişti`);
+  }
+  drawLogos();
+  const logoSec = sec('Logo', 'cl-logos', logoBox);
+
+  // Renkler
+  const colorBox = h('div', {});
+  const drawColors = () => {
+    colorBox.replaceChildren(
+      h('div', { class: 'grid2' }, Object.keys(COLOR_LABELS).map(k => colorField(COLOR_LABELS[k], c.colors[k], v => { c.colors[k] = v; c.colorsAuto = false; save(); }, null))),
+      h('div', { class: 'btnrow' }, c.logos.color ? btn('Renkleri logodan yeniden al', async () => {
+        const cv = await assetCanvas(c.logos.color.assetId, 800); const d = cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, cv.width, cv.height);
+        c.colors = { ...c.colors, ...paletteRoles(extractColors(d.data, { k: 6 })) }; c.colorsAuto = true; save(); drawColors(); toast('Renkler logodan alındı');
+      }, { icon: 'palette', cls: 'sm' }) : null),
+      h('div', { class: 'tiny' }, c.colorsAuto !== false ? 'Renkler logodan otomatik alındı. Elle değiştirirsen senin seçimin korunur.' : 'Renkleri elle seçtin; logoyu değiştirsen de korunur.'));
+  };
+  drawColors();
+  const colorSec = sec('Marka renkleri', 'cl-colors', colorBox);
+
+  // Fontlar
+  const fontBox = h('div', {});
+  const fontSelect = (role, label) => {
+    const sel = h('select', { class: 'inp', onchange: async () => {
+      c.fonts[role] = sel.value;
+      if (role === 'heading') c.fonts.headingW = nearestWeight(sel.value, c.fonts.headingW || 700);
+      if (role === 'body') c.fonts.bodyW = nearestWeight(sel.value, c.fonts.bodyW || 400);
+      save(); drawFonts();
+    } }, CATEGORIES.filter(cat => fontState.list.some(f => f.cat === cat.id)).map(cat => h('optgroup', { label: cat.label },
+      fontState.list.filter(f => f.cat === cat.id).map(f => h('option', { value: f.family, selected: f.family === c.fonts[role] }, f.family)))));
+    if (!fontState.list.some(f => f.family === c.fonts[role])) sel.prepend(h('option', { value: c.fonts[role], selected: true }, c.fonts[role]));
+    const w = role === 'heading' ? c.fonts.headingW : role === 'body' ? c.fonts.bodyW : 400;
+    const sample = h('div', { class: 'font-sample', style: { fontFamily: `"${c.fonts[role]}"`, fontWeight: w } }, role === 'script' ? 'Hoş geldiniz' : role === 'heading' ? 'SATILIK DAİRE' : 'Şehir merkezinde, güneş alan çağdaş ev');
+    ensureFont(c.fonts[role], w);
+    return field(label, h('div', { class: 'col' }, sel, sample));
+  };
+  const drawFonts = () => fontBox.replaceChildren(fontSelect('heading', 'Başlık fontu'), fontSelect('body', 'Metin fontu'), fontSelect('script', 'El yazısı fontu'),
+    h('div', { class: 'btnrow' }, btn('Sektörün önerdiğine dön', () => { c.fonts = { ...sectorOf(c.sector).fonts }; save(); drawFonts(); }, { cls: 'sm ghost' })));
+  drawFonts();
+  const fontSec = sec('Fontlar', 'cl-fonts', fontBox);
+
+  // Çalışanlar
+  const peopleBox = h('div', { class: 'col' });
+  const drawPeople = () => {
+    peopleBox.replaceChildren(
+      ...(c.people.length ? c.people.map(p => h('button', { class: 'cl-person', type: 'button', onclick: () => editPerson(p) }, personAvatar(p), h('div', { class: 'grow' }, h('b', {}, p.name || 'Adsız'), h('small', {}, [p.title, p.phone].filter(Boolean).join(' · '))), icon('pen'))) : [h('div', { class: 'tiny' }, 'Emlakçı, usta, şef gibi şablonlarda adı, fotoğrafı ve telefonu görünecek kişiler.')]),
+      btn('Kişi ekle', () => editPerson(null), { icon: 'plus', cls: 'sm', id: 'cl-person-add' }));
+  };
+  function editPerson(p) {
+    const isNew = !p;
+    const cur = p ? { ...p } : { id: uid('pp'), name: '', title: '', phone: '', photo: null };
+    const nm = h('input', { class: 'inp', value: cur.name, placeholder: 'Ad soyad' });
+    const tt = h('input', { class: 'inp', value: cur.title, placeholder: 'Ünvan (ör. Gayrimenkul Danışmanı)' });
+    const ph = h('input', { class: 'inp', value: cur.phone, type: 'tel', inputmode: 'tel', placeholder: '0 5xx xxx xx xx' });
+    const av = h('div', { class: 'row' }, personAvatar(cur, 64));
+    const photoB = btn(cur.photo ? 'Fotoğrafı değiştir' : 'Fotoğraf ekle', async () => {
+      const [f] = await pickFiles({ accept: 'image/*' }); if (!f) return;
+      const a = await importImage(f, { kind: 'photo' }); cur.photo = { assetId: a.id, w: a.w, h: a.h };
+      av.replaceChildren(personAvatar(cur, 64)); photoB.lastChild.textContent = 'Fotoğrafı değiştir';
+    }, { icon: 'image', cls: 'sm' });
+    const s = sheet({ title: isNew ? 'Yeni kişi' : cur.name || 'Kişi', body: h('div', { class: 'col' }, h('div', { class: 'row' }, av, photoB), field('Ad soyad', nm), field('Ünvan', tt), field('Telefon', ph),
+      h('div', { class: 'btnrow' },
+        btn('Kaydet', () => { cur.name = nm.value.trim(); cur.title = tt.value.trim(); cur.phone = ph.value.trim(); if (isNew) c.people.push(cur); else Object.assign(p, cur); save(); drawPeople(); s.close(); }, { icon: 'check', cls: 'primary' }),
+        isNew ? null : btn('Kaldır', async () => { if (!(await confirmBox('Kişi kaldırılsın mı?', `${cur.name || 'Bu kişi'} müşteri kartından çıkar. Önceki çalışmalar etkilenmez.`, { ok: 'Kaldır', danger: true }))) return; c.people = c.people.filter(x => x.id !== p.id); save(); drawPeople(); s.close(); }, { icon: 'trash', cls: 'danger' }))) });
+  }
+  drawPeople();
+  const peopleSec = sec('Çalışanlar', 'cl-people', peopleBox);
+
+  // Ofis
+  const off = (k, label, attrs = {}) => { const i = h(attrs.area ? 'textarea' : 'input', { class: 'inp', value: c.office[k] || '', rows: attrs.area ? 2 : undefined, type: attrs.type || 'text', inputmode: attrs.mode, placeholder: attrs.ph || '', oninput: () => { c.office[k] = i.value; save(); } }); if (attrs.area) i.value = c.office[k] || ''; return field(label, i); };
+  const officeSec = sec('İletişim bilgileri', 'cl-office', h('div', { class: 'grid2' },
+    off('phone', 'Telefon', { type: 'tel', mode: 'tel' }), off('instagram', 'Instagram', { ph: '@kullaniciadi' }),
+    off('web', 'Web sitesi', { ph: 'www.ornek.com' }), off('email', 'E-posta', { type: 'email', mode: 'email' }),
+    off('hours', 'Çalışma saatleri', { ph: 'Pzt–Cmt 09.00–19.00' })), off('address', 'Adres', { area: true }));
+
+  // Hazır yazılar
+  const snipBox = h('div', { class: 'col' });
+  const drawSnips = () => snipBox.replaceChildren(...c.snippets.map(sn => {
+    const lb = h('input', { class: 'inp sm', value: sn.label, placeholder: 'Ad (ör. Slogan)', oninput: () => { sn.label = lb.value; save(); } });
+    const tx = h('textarea', { class: 'inp', rows: 2, placeholder: 'Yazı', oninput: () => { sn.text = tx.value; save(); } }); tx.value = sn.text || '';
+    return h('div', { class: 'snip' }, h('div', { class: 'row' }, lb, iconBtn('trash', 'Kaldır', () => { c.snippets = c.snippets.filter(x => x !== sn); save(); drawSnips(); }, 'sm')), tx);
+  }), btn('Hazır yazı ekle', () => { c.snippets.push({ id: uid('sn'), label: '', text: '' }); save(); drawSnips(); }, { icon: 'plus', cls: 'sm' }));
+  drawSnips();
+  const snipSec = sec('Hazır yazılar', 'cl-snippets', h('div', { class: 'tiny' }, 'Slogan, kampanya cümlesi gibi sık kullandıkların. Editörde Marka panelinden tek dokunuşla eklenir.'), snipBox);
+
+  // Açıklama, etiketler, yasal
+  const tags = h('textarea', { class: 'inp', rows: 3, placeholder: '#emlak #turgutlu #satilikdaire', onchange: () => { c.hashtags = normalizeHashtags(tags.value); tags.value = c.hashtags; tagInfo.textContent = tagCount(); save(); }, oninput: () => { c.hashtags = tags.value; save(); } }); tags.value = c.hashtags || '';
+  const tagCount = () => { const n = normalizeHashtags(c.hashtags).split(' ').filter(Boolean).length; return n > 30 ? `${n} etiket: Instagram en çok 30 etiket kabul eder.` : `${n} etiket`; };
+  const tagInfo = h('div', { class: 'tiny' }, tagCount());
+  const capEnd = h('textarea', { class: 'inp', rows: 3, placeholder: 'Ör. Detaylı bilgi için DM veya 0 5xx…', oninput: () => { c.captionEnd = capEnd.value; save(); } }); capEnd.value = c.captionEnd || '';
+  const legal = h('input', { class: 'inp', value: c.legal || '', placeholder: 'Ör. Yetki Belgesi No: 4500000', oninput: () => { c.legal = legal.value; save(); } });
+  const textSec = sec('Açıklama ve etiketler', 'cl-caption', field('Açıklama sonu (her gönderiye eklenir)', capEnd), field('Hashtag listesi', h('div', { class: 'col' }, tags, tagInfo)), field('Yasal bilgi (şablonların altında küçük yazı)', legal));
+
+  // Geçmiş işler
+  const pastBox = h('div', { class: 'recent' });
+  listProjects().then(ps => {
+    const mine = ps.filter(p => p.clientId === c.id);
+    pastBox.replaceChildren(...(mine.length ? mine.map(p => h('div', { class: 'rcard', role: 'button', tabindex: 0, onclick: async () => { await flush(); app.openEditor(p.id); } },
+      h('div', { class: 'th', style: { backgroundImage: p.thumb ? `url("${p.thumb}")` : 'none' } }), h('b', {}, p.name), h('small', {}, formatDateTR(p.updatedAt)))) : [h('div', { class: 'empty', style: { gridColumn: '1 / -1' } }, 'Bu müşteriyle henüz çalışma yok.')]));
+  }).catch(() => {});
+  const pastSec = sec('Geçmiş işler', 'cl-past', pastBox);
+
+  const foot = h('div', { class: 'btnrow', style: { justifyContent: 'center' } },
+    c.archivedAt ? btn('Arşivden çıkar', async () => { await flush(); await archiveClient(c.id, false); toast('Müşteri geri geldi'); openClients(app); }, { icon: 'restore' })
+      : btn('Arşive kaldır', async () => { if (!(await confirmBox('Arşive kaldırılsın mı?', 'Müşteri listeden kalkar, bilgileri ve çalışmaları silinmez. Arşivden geri getirebilirsin.', { ok: 'Arşive kaldır' }))) return; await flush(); await archiveClient(c.id, true); toast('Arşive kaldırıldı'); openClients(app); }, { icon: 'folder', cls: 'ghost' }));
+
+  body.append(goTpl, general, logoSec, colorSec, fontSec, peopleSec, officeSec, snipSec, textSec, pastSec, foot);
+  registerCommands('client', { 'client-logo': () => { logoSec.scrollIntoView({ behavior: 'smooth' }); }, 'client-colors': () => colorSec.scrollIntoView({ behavior: 'smooth' }) });
+  const onHide = () => { if (document.visibilityState === 'hidden') flush(); };
+  document.addEventListener('visibilitychange', onHide);
+  app.mount(h('div', { class: 'view' }, top, body));
+  app._cleanup = () => { document.removeEventListener('visibilitychange', onHide); flush().catch(() => {}); };
+}

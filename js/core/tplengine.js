@@ -1,0 +1,364 @@
+// Şablon motoru: şablon katmanlarını müşteri kartına ve alan değerlerine bağlar.
+// Yazılar "{fiyat}" gibi yer tutucularla, renkler "primary" gibi marka rolleriyle saklanır;
+// müşteri değişince ya da alanlar güncellenince her şey yeniden dolar. DOM gerektirmez.
+import { uid, clamp, clone } from './util.js';
+import { hexToRgb, withAlpha, textOn, contrast, pickLogoVariant } from './brand.js';
+import { DEFAULT_COLORS, igHandle, webShort, personOf, sectorOf } from './clients.js';
+
+// ——— Renk belirteçleri ———
+// "primary", "dark@0.6" (saydamlık), "on:primary" (zemine göre okunaklı), "secondary^dark"
+// (zemin "dark" iken ikinci renk okunuyorsa o, değilse okunaklı renk), "#ff0000".
+export function resolveColor(token, colors = DEFAULT_COLORS) {
+  if (!token) return '#000000';
+  let t = String(token), alpha = null;
+  const at = t.lastIndexOf('@');
+  if (at > 0) { alpha = parseFloat(t.slice(at + 1)); t = t.slice(0, at); }
+  let hex;
+  if (t.startsWith('#')) hex = t;
+  else if (t.startsWith('on:')) hex = textOn(resolveColor(t.slice(3), colors), colors.dark && contrast(colors.dark, '#ffffff') > 7 ? colors.dark : '#16181d');
+  else if (t.includes('^')) {
+    const [want, bgTok] = t.split('^');
+    const bg = resolveColor(bgTok, colors), c = resolveColor(want, colors);
+    hex = contrast(c, bg) >= 2.6 ? c : textOn(bg);
+  } else hex = colors[t] || DEFAULT_COLORS[t] || '#000000';
+  if (alpha !== null && isFinite(alpha)) return withAlpha(hex, alpha);
+  return hex.length > 7 ? hex : hex.toLowerCase();
+}
+
+// ——— Yer tutucular ———
+export function formatPrice(v, suffix = ' ₺') {
+  const s = String(v ?? '').trim();
+  if (!s) return '';
+  if (/[a-zçğıöşü]/i.test(s.replace(/tl|₺/gi, ''))) return s; // "Fiyat sorunuz", "25.000/ay" vb. olduğu gibi
+  const digits = s.replace(/[^\d]/g, '');
+  if (!digits) return s;
+  return Number(digits).toLocaleString('tr-TR') + suffix;
+}
+function bullets(s) { return String(s || '').split('\n').map(x => x.trim()).filter(Boolean).map(x => '•  ' + x.replace(/^[-•*·]\s*/, '')).join('\n'); }
+// Menü satırı: "Adana kebap - 250" / "Adana kebap ..... 250 ₺" / "Adana kebap\t250"
+export function splitMenu(s) {
+  const rows = String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
+  return rows.map(r => {
+    const m = r.match(/^(.*?)(?:\s*[-–—:\t]+\s*|\s*\.{2,}\s*|\s{2,})([\d.,]+\s*(?:₺|tl|TL)?)\s*$/);
+    if (m) return { name: m[1].trim(), price: formatPrice(m[2]) };
+    const m2 = r.match(/^(.*\D)\s+([\d.,]+)\s*(?:₺|tl|TL)?$/);
+    if (m2) return { name: m2[1].trim(), price: formatPrice(m2[2]) };
+    return { name: r, price: '' };
+  });
+}
+
+export function bindData({ client, fields = {}, defs = [] }) {
+  const c = client || null;
+  const person = personOf(c, fields.kisi);
+  const vals = {};
+  for (const d of defs) {
+    const v = fields[d.key] ?? '';
+    vals[d.key] = d.type === 'price' ? formatPrice(v, d.suffix ?? ' ₺') : String(v);
+  }
+  for (const [k, v] of Object.entries(fields)) if (!(k in vals) && typeof v === 'string') vals[k] = v;
+  const firstSnippet = label => (c?.snippets || []).find(s => s.label && s.label.toLocaleLowerCase('tr') === label && s.text)?.text || '';
+  Object.assign(vals, {
+    firma: c?.name || '', telefon: c?.office.phone || '', instagram: igHandle(c?.office.instagram), web: webShort(c?.office.web),
+    adres: c?.office.address || '', eposta: c?.office.email || '', saat: c?.office.hours || vals.saat || '', yasal: c?.legal || '', slogan: firstSnippet('slogan'),
+    kisi: person?.name || '', 'kisi.unvan': person?.title || '', 'kisi.telefon': person?.phone || '',
+  });
+  return vals;
+}
+
+function lookup(expr, vals) {
+  // {a|b} ilk dolu olan; {liste:madde} dönüşüm
+  for (const alt of expr.split('|')) {
+    const [key, fn] = alt.trim().split(':');
+    let v = vals[key];
+    if (v == null) v = '';
+    v = String(v);
+    if (fn === 'madde') v = bullets(v);
+    else if (fn === 'ad') v = splitMenu(v).map(r => r.name).join('\n');
+    else if (fn === 'fiyat') v = splitMenu(v).map(r => r.price).join('\n');
+    else if (fn === 'buyuk') v = v.toLocaleUpperCase('tr-TR');
+    if (v.trim()) return v;
+  }
+  return '';
+}
+const PH = /\{([^{}]+)\}/g;
+function resolveOne(tpl, vals) {
+  let hadPh = false, allEmpty = true;
+  const s = String(tpl).replace(PH, (_, e) => { hadPh = true; const v = lookup(e, vals); if (v) allEmpty = false; return v; });
+  return { s, empty: hadPh && allEmpty };
+}
+// bind: "metin {alan}" ya da ["{oda}", "{m2} m²"] (boş parçalar atlanır, sep ile birleşir)
+export function resolveBind(bind, vals, sep = ' · ') {
+  if (Array.isArray(bind)) return bind.map(b => resolveOne(b, vals)).filter(r => !r.empty && r.s.trim()).map(r => r.s.trim()).join(sep);
+  const r = resolveOne(bind, vals);
+  return r.empty ? '' : r.s;
+}
+
+// ——— Fotoğraf çerçevesi: fotoğraf kutuyu doldurur, kutu boyu değişince esnemez ———
+export function coverCrop(natW, natH, w, h, fit = {}) {
+  const zoom = Math.max(1, fit.zoom || 1), px = clamp(fit.px ?? 0.5, 0, 1), py = clamp(fit.py ?? 0.5, 0, 1);
+  if (!natW || !natH || !w || !h) return { x: 0, y: 0, w: 1, h: 1 };
+  const boxA = Math.abs(w / h), imgA = natW / natH;
+  let cw = 1, ch = 1;
+  if (imgA > boxA) cw = boxA / imgA; else ch = imgA / boxA;
+  cw /= zoom; ch /= zoom;
+  return { x: (1 - cw) * px, y: (1 - ch) * py, w: cw, h: ch };
+}
+export function refit(L) { if (L.fit && L.assetId && L.natW) L.crop = coverCrop(L.natW, L.natH, L.w, L.h, L.fit); return L; }
+export function fillSlot(L, asset) {
+  L.assetId = asset.id; L.natW = asset.w; L.natH = asset.h;
+  L.fit = { zoom: 1, px: 0.5, py: 0.5, ...(L.fit || {}) };
+  refit(L);
+  return L;
+}
+
+// ——— Katman üreticileri (şablon tanımlarında kullanılır) ———
+const BASE = () => ({ id: uid('ly'), name: '', rot: 0, opacity: 1, blend: 'normal', visible: true, locked: false, flipX: false, flipY: false, effects: [] });
+const C = (b) => ({ x: b[0] + b[2] / 2, y: b[1] + b[3] / 2, w: b[2], h: b[3] });
+
+export function makeKit(ctx) {
+  const { colors, fonts } = ctx;
+  const col = t => resolveColor(t, colors);
+  const fam = r => (r === 'heading' ? fonts.heading : r === 'script' ? fonts.script : r === 'body' ? fonts.body : r);
+  const wOf = (r, w) => w ?? (r === 'heading' ? fonts.headingW : r === 'body' ? fonts.bodyW : 400);
+  const u = ctx.u;
+  return {
+    rect(b, o = {}) {
+      const fill = o.fill ? { on: true, type: o.fill2 ? 'linear' : 'solid', color: col(o.fill), color2: col(o.fill2 || o.fill), angle: o.angle ?? 90 } : { on: false, type: 'solid', color: '#000000', color2: '#000000', angle: 90 };
+      const stroke = o.stroke ? { on: true, color: col(o.stroke), width: o.sw || 4 * u } : { on: false, color: '#000000', width: 4 };
+      return { ...BASE(), type: 'shape', kind: o.kind || 'rect', name: o.name || 'Şekil', ...C(b), fill, stroke, radius: o.radius || 0, points: o.points || 5, roles: { fill: o.fill || null, fill2: o.fill2 || null, stroke: o.stroke || null }, opacity: o.opacity ?? 1 };
+    },
+    ellipse(b, o = {}) { return this.rect(b, { ...o, kind: 'ellipse', name: o.name || 'Daire' }); },
+    star(b, o = {}) { return this.rect(b, { ...o, kind: 'star', name: o.name || 'Yıldız' }); },
+    line(x, y, w, o = {}) {
+      const sw = o.width || 4 * u;
+      return { ...BASE(), type: 'shape', kind: 'line', name: o.name || 'Çizgi', x: x + w / 2, y, w, h: Math.max(8, sw), fill: { on: false, type: 'solid', color: '#000000', color2: '#000000', angle: 90 }, stroke: { on: true, color: col(o.color || 'light'), width: sw }, radius: 0, points: 5, roles: { stroke: o.color || 'light' }, strikeOf: o.strikeOf || null };
+    },
+    photo(slot, b, o = {}) {
+      return { ...BASE(), type: 'image', name: o.name || 'Fotoğraf alanı', slot, assetId: null, natW: 0, natH: 0, ...C(b), crop: { x: 0, y: 0, w: 1, h: 1 }, adjust: {}, fit: { zoom: 1, px: 0.5, py: 0.5 }, radius: o.radius || 0, mask: o.mask || null, autoFill: slot === 'kisi' };
+    },
+    text(bind, b, o = {}) {
+      const font = o.font || 'body';
+      const L = {
+        ...BASE(), type: 'text', name: o.name || 'Yazı', text: '', bind, sep: o.sep || ' · ',
+        font: fam(font), fontRole: ['heading', 'body', 'script'].includes(font) ? font : null, weightRole: o.w == null ? font : null,
+        weight: wOf(font, o.w), italic: !!o.italic, size: (o.size || 40) * u, lineHeight: o.lh || 1.15, tracking: o.tr || 0,
+        align: o.align || 'left', upper: !!o.upper, autoW: false,
+        fill: { type: 'solid', color: col(o.color || 'dark'), color2: '#ffffff', angle: 90 },
+        stroke: { on: false, color: '#000000', width: 4 },
+        shadow: o.shadow ? { on: true, color: '#000000', blur: 18 * u, dx: 0, dy: 3 * u, opacity: 0.45 } : { on: false, color: '#000000', blur: 12, dx: 0, dy: 4, opacity: 0.5 },
+        roles: { fill: o.color || 'dark' }, hideEmpty: o.hideEmpty ?? true,
+        tf: { max: (o.size || 40) * u, min: (o.minSize || (o.size || 40) * 0.35) * u, boxW: b[2], boxH: b[3], top: b[1], left: b[0], anchor: o.anchor || 'c', maxLines: o.maxLines || 0, group: o.group || null },
+        tk: o.key || null,
+        ...C(b),
+      };
+      return L;
+    },
+    logo(b, bg = 'photo', o = {}) {
+      return { ...BASE(), type: 'logo', name: 'Logo', assetId: null, natW: 0, natH: 0, ...C(b), crop: { x: 0, y: 0, w: 1, h: 1 }, adjust: {}, logoBg: bg, logoBox: { b, align: o.align || 'c' }, brandLogo: true };
+    },
+  };
+}
+
+// Story'de Instagram üstte profil adını, altta mesaj kutusunu gösterir: şablon güvenli alana
+// (1080×1400) kurulur, kenara dayanan zemin ve fotoğraflar tam boya uzatılır.
+export const STORY_SAFE = { top: 220, bottom: 300 };
+export function buildTemplate(tpl, { W, H, client, fields = {}, preset = null }) {
+  const colors = { ...DEFAULT_COLORS, ...(client?.colors || {}) };
+  const fonts = { ...sectorOf(client?.sector || tpl.sectors?.[0] || 'genel').fonts, ...(client?.fonts || {}) };
+  const u = W / 1080;
+  const safe = preset?.id === 'story' && !tpl.fullStory;
+  const top = safe ? STORY_SAFE.top * u : 0, Hb = safe ? H - (STORY_SAFE.top + STORY_SAFE.bottom) * u : H;
+  const r = Hb / W;
+  const ctx = { W, H: Hb, u, r, story: r >= 1.6, sq: r < 1.12, tall: r > 1.3, colors, fonts, preset, client, fullH: H };
+  const kit = makeKit(ctx);
+  const out = tpl.build(ctx, kit);
+  const layers = out.layers.filter(Boolean);
+  if (safe) {
+    const eps = 1;
+    for (const L of layers) {
+      const t0 = L.y - L.h / 2, b0 = L.y + L.h / 2;
+      let nt = t0 + top, nb = b0 + top;
+      const full = L.type === 'image' || (L.type === 'shape' && L.kind === 'rect' && (L.w >= W - eps || (t0 <= eps && b0 >= Hb - eps)));
+      if (full && t0 <= eps) nt = 0;
+      if (full && b0 >= Hb - eps) nb = H;
+      L.y = (nt + nb) / 2; L.h = nb - nt;
+      if (L.tf) L.tf.top += top;
+      if (L.logoBox) L.logoBox = { ...L.logoBox, b: [L.logoBox.b[0], L.logoBox.b[1] + top, L.logoBox.b[2], L.logoBox.b[3]] };
+    }
+  }
+  return { bg: out.bg || 'light', layers };
+}
+
+export function defaultFields(tpl, client) {
+  const f = {};
+  for (const d of tpl.fields || []) {
+    if (d.type === 'person') { f[d.key] = client?.people?.[0]?.id || ''; continue; }
+    const sd = d.bySector && client?.sector && d.bySector[client.sector];
+    f[d.key] = sd ?? d.def ?? '';
+  }
+  return f;
+}
+
+// ——— Bağlantıları güncelle: alan değerleri, müşteri bilgileri, renkler, fontlar, logo ———
+// hooks.layout(L) → { lines:[{width}], height } (yazı sığdırma için), hooks.weight(family, w) → uygun kalınlık
+export function applyBinding(doc, { client, defs = [], hooks = {} }) {
+  const colors = { ...DEFAULT_COLORS, ...(client?.colors || {}) };
+  const fonts = { ...sectorOf(client?.sector || 'genel').fonts, ...(client?.fonts || {}) };
+  const vals = bindData({ client, fields: doc.fields || {}, defs });
+  if (doc.bgRole) doc.bg.color = resolveColor(doc.bgRole, colors);
+  const person = personOf(client, doc.fields?.kisi);
+  for (const L of doc.layers) {
+    // renkler
+    if (L.roles) {
+      if (L.type === 'text') { if (L.roles.fill) L.fill.color = resolveColor(L.roles.fill, colors); }
+      else {
+        if (L.roles.fill && L.fill) L.fill.color = resolveColor(L.roles.fill, colors);
+        if (L.roles.fill2 && L.fill) L.fill.color2 = resolveColor(L.roles.fill2, colors);
+        if (L.roles.stroke && L.stroke) L.stroke.color = resolveColor(L.roles.stroke, colors);
+      }
+    }
+    if (L.type === 'text') {
+      if (L.fontRole) {
+        L.font = L.fontRole === 'heading' ? fonts.heading : L.fontRole === 'script' ? fonts.script : fonts.body;
+        if (L.weightRole) L.weight = L.weightRole === 'heading' ? fonts.headingW : L.weightRole === 'body' ? fonts.bodyW : 400;
+      }
+      if (hooks.weight) L.weight = hooks.weight(L.font, L.weight);
+      if (L.bind != null) {
+        const t = resolveBind(L.bind, vals, L.sep);
+        L.text = t;
+        if (L.hideEmpty !== false) { if (!t.trim()) { L.visible = false; L.autoHidden = true; } else if (L.autoHidden) { L.visible = true; L.autoHidden = false; } }
+        if (!t.trim()) L.text = ' ';
+      }
+    }
+    // kişi fotoğrafı
+    if (L.type === 'image' && L.slot === 'kisi' && L.autoFill !== false) {
+      if (person?.photo?.assetId) fillSlot(L, { id: person.photo.assetId, w: person.photo.w, h: person.photo.h });
+    }
+    // marka logosu
+    if (L.brandLogo) setLogo(L, client, colors, fonts);
+  }
+  if (hooks.layout) fitAll(doc, hooks.layout);
+  return doc;
+}
+
+function bgColorAt(bgTok, colors) { return bgTok === 'photo' ? 'photo' : resolveColor(bgTok, colors); }
+function setLogo(L, client, colors, fonts) {
+  const v = pickLogoVariant(client?.logos, bgColorAt(L.logoBg, colors));
+  const a = v ? client.logos[v] : null;
+  const [bx, by, bw, bh] = L.logoBox.b;
+  if (a) {
+    const k = Math.min(bw / a.w, bh / a.h);
+    L.assetId = a.assetId; L.natW = a.w; L.natH = a.h; L.crop = { x: 0, y: 0, w: 1, h: 1 };
+    L.w = a.w * k; L.h = a.h * k;
+    const al = L.logoBox.align;
+    L.x = al === 'l' ? bx + L.w / 2 : al === 'r' ? bx + bw - L.w / 2 : bx + bw / 2;
+    L.y = by + bh / 2;
+    L.logoVariant = v; L.wm = null;
+  } else {
+    // logo yoksa: firma adını yazıyla göster (logo yüklenince kendiliğinden logoya döner)
+    L.assetId = null; L.logoVariant = null;
+    L.x = bx + bw / 2; L.y = by + bh / 2; L.w = bw; L.h = bh;
+    const photo = L.logoBg === 'photo';
+    L.wm = client?.name ? { text: client.name, font: fonts.heading, weight: fonts.headingW, align: L.logoBox.align === 'l' ? 'left' : L.logoBox.align === 'r' ? 'right' : 'center',
+      color: photo ? '#ffffff' : textOn(resolveColor(L.logoBg, colors)), shadow: photo } : null;
+  }
+  const show = !!(L.assetId || L.wm);
+  if (!show) { L.visible = false; L.autoHidden = true; }
+  else if (L.autoHidden || L.visible === false) { L.visible = !L.userHidden; L.autoHidden = false; }
+}
+
+// Yazıları kutularına sığdır (taşarsa küçült), sonra hizalama noktasına yerleştir
+export function fitText(L, layout) {
+  const tf = L.tf; if (!tf) return null;
+  L.w = tf.boxW;
+  let size = tf.max, lay = null;
+  for (let i = 0; i < 40; i++) {
+    L.size = size;
+    lay = layout(L);
+    const widest = Math.max(0, ...lay.lines.map(l => l.width));
+    const ok = lay.height <= tf.boxH * 1.001 && widest <= tf.boxW * 1.001 && (!tf.maxLines || lay.lines.length <= tf.maxLines);
+    if (ok || size <= tf.min) break;
+    size = Math.max(tf.min, size * 0.94);
+  }
+  return lay;
+}
+function place(L, lay) {
+  const tf = L.tf;
+  L.h = Math.max(lay.height, L.size * 0.5);
+  L.x = tf.left + tf.boxW / 2;
+  L.y = tf.anchor === 't' ? tf.top + L.h / 2 : tf.anchor === 'b' ? tf.top + tf.boxH - L.h / 2 : tf.top + tf.boxH / 2;
+}
+export function fitAll(doc, layout) {
+  const groups = new Map();
+  const lays = new Map();
+  for (const L of doc.layers) if (L.type === 'text' && L.tf) {
+    const lay = fitText(L, layout); lays.set(L.id, lay);
+    if (L.tf.group) { const g = groups.get(L.tf.group) || []; g.push(L); groups.set(L.tf.group, g); }
+  }
+  for (const g of groups.values()) {
+    const min = Math.min(...g.map(L => L.size));
+    for (const L of g) { L.size = min; lays.set(L.id, layout(L)); }
+  }
+  for (const L of doc.layers) if (L.type === 'text' && L.tf) place(L, lays.get(L.id));
+  // üstü çizili eski fiyat çizgisi yazının genişliğine otursun
+  for (const S of doc.layers) if (S.strikeOf) {
+    const T = doc.layers.find(x => x.tk === S.strikeOf);
+    if (!T || !lays.get(T.id)) continue;
+    const lay = lays.get(T.id); const tw = Math.max(0, ...lay.lines.map(l => l.width));
+    const left = T.align === 'left' ? T.x - T.w / 2 : T.align === 'right' ? T.x + T.w / 2 - tw : T.x - tw / 2;
+    S.w = tw + T.size * 0.2; S.x = left + tw / 2; S.y = T.y; S.visible = T.visible;
+  }
+}
+
+// Kullanıcı elle değiştirdiğinde bağlantıyı kopar (elle yapılan iş korunur)
+export function detachOnPatch(L, p) {
+  if (!L) return;
+  if ('text' in p && L.bind != null) { L.bind = null; L.autoHidden = false; }
+  if (('size' in p || 'w' in p) && L.tf) L.tf = null;
+  if (p.fill && L.roles) { if ('color' in p.fill) L.roles.fill = null; if ('color2' in p.fill) L.roles.fill2 = null; }
+  if (p.stroke && 'color' in p.stroke && L.roles) L.roles.stroke = null;
+  if ('font' in p) { L.fontRole = null; L.weightRole = null; }
+  if ('weight' in p) L.weightRole = null;
+  if (('assetId' in p) && L.brandLogo) L.brandLogo = false;
+  if ('assetId' in p && L.slot === 'kisi') L.autoFill = false;
+  if ('visible' in p && L.brandLogo) L.userHidden = !p.visible;
+  if (('x' in p || 'y' in p || 'w' in p || 'h' in p) && L.brandLogo) { L.logoBox = { b: [ (p.x ?? L.x) - (p.w ?? L.w) / 2, (p.y ?? L.y) - (p.h ?? L.h) / 2, p.w ?? L.w, p.h ?? L.h ], align: 'c' }; }
+}
+
+export function emptySlots(doc) { return doc.layers.filter(L => L.type === 'image' && L.slot && !L.assetId && L.visible); }
+export { clone as _clone, hexToRgb as _hex };
+
+// ——— Şablondan yeni çalışma ———
+// photos: [{id,w,h}] sırayla boş alanlara dolar; slotFill: { slotAdı: {asset, fit} } (başka boyuta taşırken)
+export function instantiate(tpl, { preset, client = null, fields = null, photos = [], slotFill = null, hooks = {}, createDoc, name }) {
+  const W = preset.w, H = preset.h;
+  const f = fields || defaultFields(tpl, client);
+  const built = buildTemplate(tpl, { W, H, client, fields: f, preset });
+  const doc = createDoc({ w: W, h: H, name: name || tpl.label, workspace: preset.id === 'story' ? 'story' : 'post', preset: preset.id });
+  doc.layers = built.layers;
+  doc.bgRole = built.bg; doc.bg = { color: resolveColor(built.bg, { ...DEFAULT_COLORS, ...(client?.colors || {}) }), transparent: false };
+  doc.templateId = tpl.id; doc.clientId = client?.id || null; doc.fields = f;
+  const slots = doc.layers.filter(L => L.type === 'image' && L.slot && L.slot !== 'kisi');
+  if (slotFill) {
+    for (const L of slots) { const s = slotFill[L.slot]; if (s?.asset) { L.fit = { ...L.fit, ...(s.fit || {}) }; fillSlot(L, s.asset); } }
+  } else photos.forEach((a, i) => { if (slots[i]) fillSlot(slots[i], a); });
+  doc.caption = captionFor(client);
+  applyBinding(doc, { client, defs: tpl.fields, hooks });
+  return doc;
+}
+
+export function captionFor(client) {
+  if (!client) return '';
+  const parts = [];
+  if (client.captionEnd) parts.push(client.captionEnd.trim());
+  const tags = Array.isArray(client.hashtags) ? client.hashtags.join(' ') : String(client.hashtags || '').trim();
+  if (tags) parts.push(tags);
+  return parts.length ? '\n\n' + parts.join('\n\n') : '';
+}
+
+// Aynı şablonu başka boyutta kur (bir kere yaz, her boyut)
+export function slotFillOf(doc) {
+  const out = {};
+  for (const L of doc.layers) if (L.type === 'image' && L.slot && L.assetId) out[L.slot] = { asset: { id: L.assetId, w: L.natW, h: L.natH }, fit: L.fit };
+  return out;
+}

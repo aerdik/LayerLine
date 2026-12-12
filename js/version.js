@@ -1,0 +1,44 @@
+// Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
+export const VERSION = '0.2.0';
+export const CHANGES = [
+  {
+    v: '0.2.0', date: '2026-12-12', title: 'Bütün araçlar geldi',
+    items: [
+      'Müşteri kartları: logo çeşitleri, renkler, fontlar, emlakçılar, hashtag ve yasal bilgiler bir kere girilir',
+      'Sektöre göre hazır şablonlar: emlak, yemek, giyim, sanayi, galeri ve dahası',
+      'Fotoğraf araçları: otomatik ışık ve renk, perspektif, gökyüzü, LUT atmosfer paketleri',
+      '20 fotoğrafı tek tuşla, her birini kendine göre düzenleme ve seri eşitleme',
+      'Bölünmüş carousel, Instagram profil önizlemesi, gölge ve katman efektleri',
+      'Kişiselleştirilebilir araç çubuğu, kısayollar, okunabilirlik kontrolü',
+      'İleri araçlar: kumlanma, sis, nesne silme, pencere dengeleme, sanat modları',
+      'Gece stüdyosu: gündüzü geceye çevir, pencere ve lambaları tek tek yak',
+      'İçerik takvimi, sürüm geçmişi ve çizim stüdyosu',
+    ],
+  },
+  {
+    v: '0.1.0', date: '2026-12-12', title: 'Temel atıldı',
+    items: [
+      'Başlangıç ekranı: çalışma alanları, hazır Instagram boyutları, son işler',
+      'Katmanlı editör: fotoğraf, yazı, şekil ve logo katmanları',
+      '27 karışım modu, parmağı kaydırarak canlı önizleme',
+      'Akıllı hizalama, Instagram ölü alan ve 3:4 ızgara göstergesi',
+      '80 Türkçe uyumlu font',
+      'Dışa aktarma ekranı: önizleme, filigran, carousel parçaları, açıklama',
+      'Her değişiklikte otomatik kayıt, çevrimdışı çalışma, güncelleme düğmesi',
+      '"Nerede bulurum?" araması',
+    ],
+  },
+];
+
+export const CONSENT_VERSION = 1;
+export const CONSENT = {
+  title: "Layerline'a hoş geldin",
+  intro: 'Layerline kişisel kullanım için geliştirilmiş bir fotoğraf düzenleme ve tasarım uygulamasıdır. Satılmaz, dağıtılmaz ve herhangi bir hizmet taahhüdü vermez.',
+  sections: [
+    ['Verilerin', 'Fotoğrafların, müşteri bilgilerin ve çalışmaların yalnızca bu cihazda ve kendi iCloud hesabında saklanır. Uygulama hiçbir veriyi bir sunucuya göndermez. Cihaz kaybı, silinme veya bozulmaya karşı yedek almak kullanıcının sorumluluğundadır.'],
+    ['Sorumluluk', 'Uygulama "olduğu gibi" sunulur. Hatasız ve kesintisiz çalışacağı garanti edilmez. Veri kaybı, hatalı çıktı veya uygulamanın kullanımından doğabilecek doğrudan ya da dolaylı hiçbir zarardan geliştirici sorumlu tutulamaz.'],
+    ['İçerik', 'Düzenlenen fotoğrafların, logoların, yazıların ve paylaşımların doğruluğu, telif ve kullanım hakları ile yasalara uygunluğu kullanıcıya aittir. Gerçeği değiştiren düzenlemeler (gece görünümü, gökyüzü değiştirme, nesne silme, sanal döşeme) ilanlarda kullanılıyorsa "temsili görsel" olarak belirtilmesi önerilir.'],
+    ['Üçüncü taraf bileşenler', 'Uygulamadaki fontlar, ikonlar ve açık kaynak modeller kendi ücretsiz lisanslarıyla gelir; lisans listesi Ayarlar > Hakkında bölümündedir.'],
+  ],
+  accept: 'Okudum, kabul ediyorum',
+};

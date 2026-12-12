@@ -1,0 +1,542 @@
+// Katmanlı editör: tuval, dokunmatik hareketler, seçim tutamaçları, geri al, otomatik kayıt.
+import { h, $, icon, btn, iconBtn, toast, confirmBox, promptBox, pickFiles, segmented } from './dom.js';
+import { renderDoc, textLayout, invalidateTextCache, renderToCanvas } from '../core/render.js';
+import { History } from '../core/history.js';
+import {
+  createTextLayer, createShapeLayer, createImageLayer, addLayer, removeLayer, updateLayer, moveLayer, duplicateLayer,
+  findLayer, layerIndex, touch, assetIdsOf, uniqueName,
+} from '../core/doc.js';
+import {
+  hitTest, pointInLayer, handlePositions, hitHandle, resizeFromHandle, angleFrom, normAngle, snapAngle,
+  screenToDoc, docToScreen, fitView, zoomAt, aabb, corners, HANDLES,
+} from '../core/geometry.js';
+import { snapTargets, snapBox, alignToCanvas } from '../core/snap.js';
+import { overlaysFor, zoneWarnings, ZONE_NOTE } from '../core/deadzones.js';
+import { saveProject, kv } from '../core/store.js';
+import { maybeAutoVersion } from '../core/versions.js';
+import { clamp, clone, debounce, deg2rad } from '../core/util.js';
+import { importImage, loadAssets, cache as assetCache } from './assets.js';
+import { ensureDocFonts, ensureFont, fontState } from './fonts.js';
+import { visibleTools, shortcutMap, keyName } from './toolbar.js';
+import { buildPanels } from './panels.js';
+import { registerCommands, unregisterCommands } from './commands.js';
+import { detachOnPatch, fillSlot, refit, emptySlots } from '../core/tplengine.js';
+
+const ROT_OFFSET_PX = 34; // döndürme tutamacının kutudan uzaklığı (ekran pikseli)
+const HANDLE_R_PX = 22;   // parmakla dokunma yarıçapı
+
+export async function openEditor(app, doc) {
+  const E = {
+    app, doc, sel: null, view: { zoom: 1, ox: 0, oy: 0 }, hist: new History(150), assets: assetCache,
+    guides: [], showZones: app.settings.showZones !== false, showGrid: false, snap: app.settings.snap !== false,
+    act: null, pointers: new Map(), lastTap: null, dirty: false, destroyed: false, dpr: 1, w: 0, h: 0, raf: 0,
+  };
+  await loadAssets(assetIdsOf(doc));
+  await ensureDocFonts(doc); invalidateTextCache();
+  const missing = [...new Set(doc.layers.filter(L => L.type === 'text' && !fontState.byFamily.has(L.font)).map(L => L.font))];
+  if (missing.length && fontState.list.length) setTimeout(() => toast(`Bu cihazda olmayan font: ${missing.slice(0, 3).join(', ')}. Benzer bir fontla gösteriliyor; yazı tipi listesinden kendi font dosyanı yükleyebilirsin.`, { kind: 'bad', ms: 6000 }), 600);
+  for (const L of doc.layers) if (L.type === 'text') syncTextBox(L);
+  E.hist.reset(doc);
+
+  // ---------- DOM ----------
+  const undoB = iconBtn('undo', 'Geri al (⌘Z)', () => undo());
+  const redoB = iconBtn('redo', 'Yinele (⇧⌘Z)', () => redo());
+  const nameEl = h('div', { class: 'name', role: 'button', tabindex: 0, title: 'Adını değiştir', onclick: () => rename() });
+  const top = h('header', { class: 'top' },
+    iconBtn('home', 'Başlangıç ekranı', () => close()),
+    undoB, redoB, nameEl,
+    iconBtn('search', 'Nerede bulurum?', () => app.openFinder(), 'finder-btn'),
+    iconBtn('gear', 'Ayarlar', () => app.openSettings()),
+    btn('Dışa aktar', () => openExport(), { icon: 'share', cls: 'primary', id: 'cmd-export' }));
+  const cv = h('canvas', { 'aria-label': 'Tasarım tuvali' });
+  const ctx = cv.getContext('2d');
+  const zoomTag = h('div', { class: 'zoomtag' });
+  const warnTag = h('div', { class: 'warn-tag hidden' });
+  const zonesB = iconBtn('frame', 'Instagram ölü alanlarını göster/gizle', () => { E.showZones = !E.showZones; app.setSetting('showZones', E.showZones); zonesB.setAttribute('aria-pressed', E.showZones); draw(); });
+  zonesB.id = 'cmd-zones'; zonesB.setAttribute('aria-pressed', E.showZones);
+  const gridB = iconBtn('grid', 'Üçte bir ızgarası', () => { E.showGrid = !E.showGrid; gridB.setAttribute('aria-pressed', E.showGrid); draw(); });
+  gridB.id = 'cmd-grid';
+  const fitB = iconBtn('zoomfit', 'Ekrana sığdır', () => fit()); fitB.id = 'cmd-fit';
+  const zenB = iconBtn('eye', 'Panelleri gizle, tuvali büyüt', () => { root.classList.toggle('zen'); zenB.setAttribute('aria-pressed', root.classList.contains('zen')); setTimeout(resize, 30); });
+  zenB.id = 'cmd-zen';
+  const stage = h('div', { class: 'stage' }, cv, zoomTag, warnTag, h('div', { class: 'floatbar' }, fitB, zonesB, gridB, zenB));
+  const toolFns = {
+    photo: () => addPhoto(), text: () => addText(), shape: () => panels.openShapePicker(), logo: () => addPhoto('logo'),
+    brand: () => openBrand(), layers: () => panels.showTab('layers', true), canvas: () => { select(null); panels.showTab('props', true); },
+    develop: () => { const L = selected(); const img = L && L.type === 'image' && L.assetId ? L : E.doc.layers.slice().reverse().find(l => l.type === 'image' && l.assetId); if (!img) return toast('Önce bir fotoğraf koy'); import('./develop.js').then(m => m.openDevelop(api(), img.id)); },
+    advanced: (tool) => { const L = selected(); const img = L && L.type === 'image' && L.assetId ? L : E.doc.layers.slice().reverse().find(l => l.type === 'image' && l.assetId); if (!img) return toast('Önce bir fotoğraf koy'); import('./advanced.js').then(m => m.openAdvanced(api(), img.id, typeof tool === 'string' ? tool : null)); },
+    night: () => { const L = selected(); const img = L && L.type === 'image' && L.assetId ? L : E.doc.layers.slice().reverse().find(l => l.type === 'image' && l.assetId); if (!img) return toast('Önce bir fotoğraf koy'); import('./night.js').then(m => m.openNight(api(), img.id)); },
+    draw: () => { const L = selected(); import('./draw.js').then(m => m.openDraw(api(), L && L.drawing ? L.id : null)); },
+    versions: () => { flush(); import('./versions.js').then(m => m.openVersions(app, api(), makeThumb)); },
+    calendar: () => { flush().then(() => app.openCalendar({ add: true, projectId: E.doc.id, clientId: E.doc.clientId || null, title: E.doc.name })); },
+    fx: () => panels.focusLayerSetting('effects'), hide: () => addHide('blur'), undo: () => undo(), redo: () => redo(),
+    export: () => openExport(), finder: () => app.openFinder(),
+  };
+  const tools = h('nav', { class: 'tools', 'aria-label': 'Araçlar' }, visibleTools(app.settings).map(t => h('button', { class: 'tool', id: 'tool-' + t.id, type: 'button', onclick: toolFns[t.id] }, icon(t.icon), h('span', {}, t.label))));
+  // Tuval aracı gizlenmiş olsa da komutlar ve testler çalışsın diye görünmez bir yedek düğme
+  if (!tools.querySelector('#tool-canvas')) tools.append(h('button', { class: 'tool hidden', id: 'tool-canvas', type: 'button', tabindex: -1, 'aria-hidden': 'true', onclick: toolFns.canvas }));
+  const panels = buildPanels(E, api());
+  E.panels = panels;
+  const root = h('div', { class: 'view ed' }, top, stage, panels.dock, tools);
+  app.mount(root);
+
+  // ---------- Çizim ----------
+  function resize() {
+    const r = stage.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const first = !E.w;
+    E.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    E.w = r.width; E.h = r.height;
+    cv.style.width = r.width + 'px'; cv.style.height = r.height + 'px';
+    cv.width = Math.round(r.width * E.dpr); cv.height = Math.round(r.height * E.dpr);
+    if (first || E.fitted) fit(); else draw();
+  }
+  function fit() { E.view = fitView(E.doc.w, E.doc.h, E.w, E.h, Math.min(28, E.w * 0.05)); E.fitted = true; draw(); }
+  function draw() { if (!E.raf) E.raf = requestAnimationFrame(paint); }
+  function paint() {
+    E.raf = 0; if (E.destroyed) return;
+    const { doc, view } = E;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--stage') || '#0d0e10';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    const k = E.dpr * view.zoom;
+    ctx.setTransform(k, 0, 0, k, E.dpr * view.ox, E.dpr * view.oy);
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 24 * E.dpr; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, doc.w, doc.h); ctx.restore();
+    renderDoc(ctx, doc, E.assets, { checker: true });
+    drawOverlay(k);
+    zoomTag.textContent = Math.round(view.zoom * 100) + '%';
+  }
+  function px(n) { return n / E.view.zoom; } // ekran pikselini belge birimine çevir
+  function drawOverlay() {
+    const { doc } = E;
+    ctx.save();
+    if (E.showZones) {
+      const ov = overlaysFor(doc);
+      for (const z of ov.rects) {
+        ctx.fillStyle = z.kind === 'crop' ? 'rgba(255,170,40,.16)' : 'rgba(255,60,60,.16)';
+        ctx.fillRect(z.x, z.y, z.w, z.h);
+        ctx.setLineDash([px(6), px(5)]); ctx.lineWidth = px(1.2);
+        ctx.strokeStyle = z.kind === 'crop' ? 'rgba(255,170,40,.8)' : 'rgba(255,90,90,.8)'; ctx.strokeRect(z.x, z.y, z.w, z.h);
+      }
+      ctx.setLineDash([px(8), px(6)]);
+      for (const l of ov.lines) { ctx.strokeStyle = 'rgba(80,160,255,.9)'; ctx.lineWidth = px(1.5); ctx.beginPath(); if (l.axis === 'y') { ctx.moveTo(0, l.pos); ctx.lineTo(doc.w, l.pos); } else { ctx.moveTo(l.pos, 0); ctx.lineTo(l.pos, doc.h); } ctx.stroke(); }
+      for (const c of ov.circles) {
+        ctx.save(); ctx.setLineDash([]); ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.beginPath(); ctx.rect(0, 0, doc.w, doc.h); ctx.arc(c.cx, c.cy, c.r, 0, Math.PI * 2, true); ctx.fill('evenodd');
+        ctx.strokeStyle = 'rgba(80,160,255,.9)'; ctx.lineWidth = px(1.5); ctx.beginPath(); ctx.arc(c.cx, c.cy, c.r, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+      }
+      ctx.setLineDash([]);
+    }
+    if (E.showGrid) {
+      ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = px(1);
+      ctx.beginPath();
+      for (let i = 1; i < 3; i++) { ctx.moveTo((doc.w * i) / 3, 0); ctx.lineTo((doc.w * i) / 3, doc.h); ctx.moveTo(0, (doc.h * i) / 3); ctx.lineTo(doc.w, (doc.h * i) / 3); }
+      ctx.stroke();
+    }
+    // Hizalama kılavuzları
+    ctx.strokeStyle = '#ff3fa4'; ctx.lineWidth = px(1.2);
+    for (const g of E.guides) { ctx.beginPath(); if (g.axis === 'x') { ctx.moveTo(g.pos, -px(4000)); ctx.lineTo(g.pos, doc.h + px(4000)); } else { ctx.moveTo(-px(4000), g.pos); ctx.lineTo(doc.w + px(4000), g.pos); } ctx.stroke(); }
+    // Seçim
+    const L = selected();
+    if (L) {
+      const c = corners(L);
+      ctx.strokeStyle = L.locked ? '#f5b74e' : '#4f8cff'; ctx.lineWidth = px(1.6);
+      ctx.beginPath(); c.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); ctx.stroke();
+      if (!L.locked && !E.act?.hideHandles) {
+        const hp = handlePositions(L, px(ROT_OFFSET_PX));
+        const top = hp.n;
+        ctx.beginPath(); ctx.moveTo(top.x, top.y); ctx.lineTo(hp.rot.x, hp.rot.y); ctx.stroke();
+        for (const k of visibleHandles(L)) {
+          const p = hp[k]; const r = px(k === 'rot' ? 7 : 6);
+          ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fillStyle = k === 'rot' ? '#4f8cff' : '#fff'; ctx.fill();
+          ctx.lineWidth = px(1.5); ctx.strokeStyle = '#4f8cff'; ctx.stroke();
+        }
+      }
+      if (E.act && (E.act.type === 'rotate' || E.act.type === 'ltransform')) {
+        const p = docToScreenLabel(L);
+        ctx.font = `600 ${px(12)}px UI, system-ui`; ctx.textAlign = 'center';
+        const t = Math.round(normAngle(L.rot)) + '°';
+        ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fillRect(p.x - px(22), p.y - px(11), px(44), px(20)); ctx.fillStyle = '#fff'; ctx.fillText(t, p.x, p.y + px(4));
+      }
+    }
+    ctx.restore();
+    // Ölü alan uyarısı
+    const L2 = selected();
+    if (E.showZones && L2 && L2.type === 'text') {
+      const w = zoneWarnings(E.doc, [{ id: L2.id, ...aabb(L2) }]);
+      warnTag.textContent = w.length ? `Yazı “${w[0].zone}” alanına taşıyor` : '';
+      warnTag.classList.toggle('hidden', !w.length);
+    } else warnTag.classList.add('hidden');
+  }
+  function docToScreenLabel(L) { const b = aabb(L); return { x: b.cx, y: b.y1 + px(22) }; }
+  function visibleHandles(L) {
+    if (L.type === 'text') return ['nw', 'ne', 'sw', 'se', 'e', 'w', 'rot'];
+    if (L.type === 'shape' && L.kind === 'line') return ['e', 'w', 'rot'];
+    return [...Object.keys(HANDLES), 'rot'];
+  }
+
+  // ---------- Seçim ve değişiklik ----------
+  function selected() { return E.sel ? findLayer(E.doc, E.sel) : null; }
+  function select(id) {
+    if (E.sel === id) return;
+    E.sel = id; panels.refresh(); draw();
+  }
+  const persist = debounce(async () => {
+    if (E.destroyed && !E.dirty) return;
+    try {
+      const thumb = await makeThumb();
+      await saveProject(E.doc, thumb); E.dirty = false;
+      maybeAutoVersion(E.doc, thumb).catch(() => {}); // 10 dakikada bir eski hali sakla
+    } catch (e) { console.error(e); toast('Kaydedilemedi: ' + (e.message || e), { kind: 'bad' }); }
+  }, 700);
+  async function makeThumb() {
+    const s = 220 / Math.max(E.doc.w, E.doc.h);
+    const c = renderToCanvas(E.doc, E.assets, Math.max(1, Math.round(E.doc.w * s)), Math.max(1, Math.round(E.doc.h * s)));
+    return c.toDataURL('image/jpeg', 0.75);
+  }
+  function commit(key = null, { refresh = true } = {}) {
+    touch(E.doc);
+    E.hist.push(E.doc, key);
+    E.dirty = true; persist();
+    updateUndo();
+    if (refresh) panels.refresh(); else panels.refreshLayers();
+    draw();
+  }
+  function updateUndo() { undoB.disabled = !E.hist.canUndo; redoB.disabled = !E.hist.canRedo; nameEl.replaceChildren(E.doc.name, h('small', {}, `${E.doc.w} × ${E.doc.h}`)); }
+  function applyState(d) {
+    if (!d) return;
+    E.doc = d; for (const L of d.layers) if (L.type === 'text') syncTextBox(L);
+    if (E.sel && !findLayer(d, E.sel)) E.sel = null;
+    E.dirty = true; persist(); updateUndo(); panels.refresh(); draw();
+  }
+  function undo() { if (!E.hist.canUndo) return; applyState(E.hist.undo()); toast('Geri alındı', { ms: 900 }); }
+  function redo() { if (!E.hist.canRedo) return; applyState(E.hist.redo()); toast('Yinelendi', { ms: 900 }); }
+  function patch(id, p, key) { detachOnPatch(findLayer(E.doc, id), p); updateLayer(E.doc, id, p); const L = findLayer(E.doc, id); if (L && L.type === 'text') syncTextBox(L); if (L && L.fit && ('w' in p || 'h' in p || 'fit' in p)) refit(L); commit(key, { refresh: false }); }
+  function livePatch(id, p) { detachOnPatch(findLayer(E.doc, id), p); updateLayer(E.doc, id, p); const L = findLayer(E.doc, id); if (L && L.type === 'text') syncTextBox(L); if (L && L.fit && ('w' in p || 'h' in p || 'fit' in p)) refit(L); draw(); }
+  // Tuvalde elle taşıma/boyutlandırma sonrası: şablon bağlantısını kullanıcının yaptığına uydur
+  function afterManual(L, kind, a) {
+    if (!L) return;
+    if (L.type === 'text' && L.tf) {
+      if (kind === 'move' && a) { L.tf = { ...L.tf, left: L.tf.left + (L.x - a.x0), top: L.tf.top + (L.y - a.y0) }; }
+      else if (kind !== 'move' && kind !== 'rotate') L.tf = null;
+    }
+    if (L.brandLogo) detachOnPatch(L, { x: L.x, y: L.y, w: L.w, h: L.h });
+    if (L.fit && L.assetId) refit(L);
+  }
+  function syncTextBox(L) {
+    if (L.autoW !== false) { // kutu yazıya sarılsın (tek tıkla eklenen başlıklar için)
+      const nat = textLayout({ ...L, w: 1e7 });
+      L.w = Math.max(Math.ceil(Math.max(0, ...nat.lines.map(l => l.width)) + L.size * 0.12), L.size * 0.6);
+    }
+    const lay = textLayout(L); L.h = Math.max(lay.height, L.size * 0.5);
+  }
+
+  // ---------- Ekleme ----------
+  function centerOfView() { const c = screenToDoc(E.view, E.w / 2, E.h / 2); return { x: clamp(c.x, 0, E.doc.w), y: clamp(c.y, 0, E.doc.h) }; }
+  async function addPhoto(kind = 'photo') {
+    const files = await pickFiles({ accept: kind === 'logo' ? 'image/png,image/svg+xml,image/webp,image/*' : 'image/*', multiple: kind !== 'logo' });
+    if (!files.length) return;
+    let last = null;
+    for (const f of files) {
+      try {
+        toast('Açılıyor: ' + f.name, { ms: 1200 });
+        const a = await importImage(f, { kind });
+        const L = createImageLayer(E.doc, { assetId: a.id, natW: a.w, natH: a.h, name: kind === 'logo' ? 'Logo' : (f.name.replace(/\.[^.]+$/, '') || 'Fotoğraf').slice(0, 40), type: kind === 'logo' ? 'logo' : 'image' });
+        L.name = uniqueName(E.doc, L.name);
+        // Fotoğraflar yazıların altına girsin: en üstteki fotoğrafın üstüne, yazıların altına koy
+        const idx = kind === 'logo' ? E.doc.layers.length : firstNonPhotoIndex();
+        addLayer(E.doc, L, idx); last = L;
+      } catch (e) { toast((e && e.message) || 'Dosya açılamadı', { kind: 'bad' }); }
+    }
+    if (last) { E.sel = last.id; commit(); }
+  }
+  function firstNonPhotoIndex() {
+    let i = 0; while (i < E.doc.layers.length && E.doc.layers[i].type === 'image') i++; return i;
+  }
+  function addText(props = {}) {
+    const c = centerOfView();
+    const L = createTextLayer(E.doc, { x: c.x, y: c.y, ...props });
+    L.name = uniqueName(E.doc, 'Yazı');
+    ensureFont(L.font, L.weight).then(n => { if (n) { invalidateTextCache(); syncTextBox(L); draw(); } });
+    syncTextBox(L);
+    addLayer(E.doc, L); E.sel = L.id; commit();
+    panels.editText(L, true);
+  }
+  function addShape(kind) {
+    const c = centerOfView();
+    const L = createShapeLayer(E.doc, kind, { x: c.x, y: c.y });
+    L.name = uniqueName(E.doc, L.name);
+    addLayer(E.doc, L); E.sel = L.id; commit();
+  }
+  function addHide(mode = 'blur') {
+    const c = centerOfView(), m = Math.min(E.doc.w, E.doc.h);
+    const L = createShapeLayer(E.doc, 'rect', { x: c.x, y: c.y, w: Math.round(m * 0.3), h: Math.round(m * 0.12), fill: { on: false, type: 'solid', color: '#000000' }, stroke: { on: false, color: '#ffffff', width: 0 }, hide: { mode, amount: Math.max(6, Math.round(m * 0.02)) } });
+    L.name = uniqueName(E.doc, 'Gizleme');
+    addLayer(E.doc, L); E.sel = L.id; commit();
+    toast('Gizleme alanını plakanın ya da yüzün üstüne taşı', { ms: 2200 });
+  }
+  function duplicate() { const L = selected(); if (!L) return; const d = duplicateLayer(E.doc, L.id); if (d) { d.x += 24; d.y += 24; E.sel = d.id; commit(); toast('Kopyalandı', { ms: 900 }); } }
+  async function del() { const L = selected(); if (!L) return; removeLayer(E.doc, L.id); E.sel = null; commit(); toast('Silindi. Geri almak için ⟲', { ms: 1800 }); }
+  function arrange(where) {
+    const L = selected(); if (!L) return; const i = layerIndex(E.doc, L.id), n = E.doc.layers.length;
+    const to = where === 'front' ? n - 1 : where === 'back' ? 0 : where === 'up' ? Math.min(n - 1, i + 1) : Math.max(0, i - 1);
+    moveLayer(E.doc, L.id, to); commit();
+  }
+  function align(where) { const L = selected(); if (!L) return; patch(L.id, alignToCanvas(L, E.doc, where)); }
+  function nudge(dx, dy) { const L = selected(); if (!L || L.locked) return; patch(L.id, { x: L.x + dx, y: L.y + dy }, 'nudge'); }
+  async function rename() { const n = await promptBox('Çalışmanın adı', E.doc.name); if (n) { E.doc.name = n.slice(0, 80); commit(); } }
+  async function openExport() { await flush(); app.openExport(E.doc); }
+  async function openBrand() { const { openBrandSheet } = await import('./brandsheet.js'); return openBrandSheet(app, E.api); }
+  async function flush() { persist.flush?.(); try { await saveProject(E.doc, await makeThumb()); E.dirty = false; } catch {} }
+  async function close() { await flush(); destroy(); app.openStart(); }
+
+  // ---------- Dokunma ve fare ----------
+  const pt = e => { const r = cv.getBoundingClientRect(); return { sx: e.clientX - r.left, sy: e.clientY - r.top }; };
+  cv.addEventListener('pointerdown', onDown);
+  cv.addEventListener('pointermove', onMove);
+  cv.addEventListener('pointerup', onUp);
+  cv.addEventListener('pointercancel', onUp);
+  cv.addEventListener('lostpointercapture', e => { if (E.pointers.has(e.pointerId)) onUp(e); });
+  cv.addEventListener('wheel', onWheel, { passive: false });
+  // iOS Safari'nin kendi yakınlaştırma hareketini engelle
+  for (const t of ['gesturestart', 'gesturechange', 'gestureend']) stage.addEventListener(t, e => e.preventDefault());
+
+  function onDown(e) {
+    cv.setPointerCapture(e.pointerId);
+    const p = pt(e); E.pointers.set(e.pointerId, p);
+    if (E.pointers.size === 2) return startTwo();
+    if (E.pointers.size > 2) return;
+    const d = screenToDoc(E.view, p.sx, p.sy);
+    const L = selected();
+    E.down = { ...p, t: performance.now(), d };
+    if (L && !L.locked) {
+      const hk = hitHandle(L, d.x, d.y, px(HANDLE_R_PX), px(ROT_OFFSET_PX));
+      if (hk && (visibleHandles(L).includes(hk))) {
+        if (hk === 'rot') E.act = { type: 'rotate', id: L.id, a0: angleFrom(L, d.x, d.y), r0: L.rot };
+        else E.act = { type: 'resize', id: L.id, handle: hk, start: clone(L) };
+        return;
+      }
+    }
+    // Seçili katmanın içine basıldıysa (üstünde başka katman olsa bile) onu taşı
+    let target = L && pointInLayer(L, d.x, d.y, px(4)) ? L : hitTest(E.doc, d.x, d.y, { pad: px(4) });
+    if (target) {
+      if (target.id !== E.sel) select(target.id);
+      E.act = target.locked ? { type: 'pan', ...p, ox: E.view.ox, oy: E.view.oy } : { type: 'move', id: target.id, d0: d, x0: target.x, y0: target.y, moved: false, targets: snapTargets(E.doc, [target.id]) };
+    } else {
+      E.act = { type: 'pan', ...p, ox: E.view.ox, oy: E.view.oy, deselect: true };
+    }
+  }
+  function onMove(e) {
+    if (!E.pointers.has(e.pointerId)) return;
+    const p = pt(e); E.pointers.set(e.pointerId, p);
+    if (E.pointers.size >= 2) return moveTwo();
+    const a = E.act; if (!a) return;
+    const d = screenToDoc(E.view, p.sx, p.sy);
+    const far = E.down && Math.hypot(p.sx - E.down.sx, p.sy - E.down.sy) > 5;
+    if (a.type === 'move') {
+      if (!far && !a.moved) return;
+      a.moved = true;
+      const L = findLayer(E.doc, a.id); if (!L) return;
+      let nx = a.x0 + (d.x - a.d0.x), ny = a.y0 + (d.y - a.d0.y);
+      E.guides = [];
+      if (E.snap && !e.altKey) {
+        const b = aabb({ ...L, x: nx, y: ny });
+        const s = snapBox(b, a.targets, px(7));
+        nx += s.dx; ny += s.dy; E.guides = s.guides;
+      }
+      L.x = nx; L.y = ny; draw();
+    } else if (a.type === 'resize') {
+      const L = findLayer(E.doc, a.id); if (!L) return;
+      const st = a.start; const corner = a.handle.length === 2;
+      const keep = L.type === 'text' ? corner : (L.type === 'image' || L.type === 'logo') && !L.fit ? (corner !== !!e.shiftKey) : !!e.shiftKey;
+      const r = resizeFromHandle(st, a.handle, d.x, d.y, { keepAspect: keep, fromCenter: e.altKey, minSize: px(12) });
+      if (L.type === 'text') {
+        if (corner) { const k = r.w / st.w; L.size = Math.max(4, st.size * k); L.w = r.w; }
+        else { L.w = r.w; L.autoW = false; }
+        syncTextBox(L);
+        // yüksekliği yeni düzene göre hesapla, tutulan kenar sabit kalsın
+        L.x = r.x; L.y = r.y;
+      } else { L.x = r.x; L.y = r.y; L.w = r.w; L.h = r.h; if (L.fit && L.assetId) refit(L); }
+      draw();
+    } else if (a.type === 'rotate') {
+      const L = findLayer(E.doc, a.id); if (!L) return;
+      let r = normAngle(a.r0 + angleFrom(L, d.x, d.y) - a.a0);
+      if (!e.shiftKey) r = snapAngle(r, 45, 4); else r = Math.round(r / 15) * 15;
+      L.rot = r; draw();
+    } else if (a.type === 'pan') {
+      if (!far && !a.panning) return;
+      a.panning = true;
+      E.view = { ...E.view, ox: a.ox + (p.sx - a.sx), oy: a.oy + (p.sy - a.sy) }; E.fitted = false; draw();
+    }
+  }
+  function onUp(e) {
+    const p = E.pointers.get(e.pointerId);
+    E.pointers.delete(e.pointerId);
+    try { cv.releasePointerCapture(e.pointerId); } catch {}
+    if (E.act && E.act.two) { if (E.pointers.size === 0) endTwo(); return; }
+    const a = E.act; E.act = null; E.guides = [];
+    if (!a) return draw();
+    const tap = E.down && p && Math.hypot(p.sx - E.down.sx, p.sy - E.down.sy) < 8 && performance.now() - E.down.t < 400;
+    if (a.type === 'move' && a.moved) { afterManual(findLayer(E.doc, a.id), 'move', a); commit('move-' + a.id); }
+    else if (a.type === 'resize' || a.type === 'rotate') { afterManual(findLayer(E.doc, a.id), a.type); commit(a.type + a.id); }
+    else if (a.type === 'pan' && a.deselect && tap) select(null);
+    if (tap && (a.type === 'move' || a.type === 'pan')) {
+      const now = performance.now();
+      const L = selected();
+      if (L && E.lastTap && now - E.lastTap.t < 380 && Math.hypot(p.sx - E.lastTap.sx, p.sy - E.lastTap.sy) < 30 && E.lastTap.id === L.id) {
+        E.lastTap = null;
+        if (L.type === 'text') panels.editText(L);
+        else if ((L.slot && !L.assetId) || (L.brandLogo && !L.assetId)) api().replaceImage();
+        else panels.showTab('props', true);
+      } else E.lastTap = { t: now, sx: p.sx, sy: p.sy, id: L?.id };
+    }
+    draw();
+  }
+  // İki parmak: seçili katmanın üstünde başladıysa katmanı büyüt/döndür, değilse görünümü yakınlaştır
+  function startTwo() {
+    const [a, b] = [...E.pointers.values()];
+    const mid = { sx: (a.sx + b.sx) / 2, sy: (a.sy + b.sy) / 2 };
+    const dist = Math.hypot(a.sx - b.sx, a.sy - b.sy), ang = Math.atan2(b.sy - a.sy, b.sx - a.sx);
+    const L = selected(); const prev = E.act;
+    const onLayer = L && !L.locked && prev && prev.type === 'move' && prev.id === L.id;
+    if (onLayer) {
+      const st = findLayer(E.doc, prev.id);
+      // ilk parmağın yaptığı küçük kaymayı geri al
+      st.x = prev.x0; st.y = prev.y0;
+      E.act = { type: 'ltransform', two: true, id: L.id, dist, ang, mid, start: clone(st), hideHandles: true };
+    } else E.act = { type: 'pinch', two: true, dist, mid, view: { ...E.view } };
+  }
+  function moveTwo() {
+    const a = E.act; if (!a || !a.two) return;
+    const [p, q] = [...E.pointers.values()];
+    const mid = { sx: (p.sx + q.sx) / 2, sy: (p.sy + q.sy) / 2 };
+    const dist = Math.max(10, Math.hypot(p.sx - q.sx, p.sy - q.sy)), ang = Math.atan2(q.sy - p.sy, q.sx - p.sx);
+    if (a.type === 'pinch') {
+      let v = zoomAt(a.view, a.mid.sx, a.mid.sy, dist / a.dist, 0.03, 24);
+      v = { ...v, ox: v.ox + (mid.sx - a.mid.sx), oy: v.oy + (mid.sy - a.mid.sy) };
+      E.view = v; E.fitted = false; draw();
+    } else if (a.type === 'ltransform') {
+      const L = findLayer(E.doc, a.id); if (!L) return;
+      const k = dist / a.dist; const st = a.start;
+      L.w = Math.max(4, st.w * k); L.h = Math.max(4, st.h * k);
+      if (L.type === 'text') { L.size = Math.max(4, st.size * k); syncTextBox(L); }
+      let r = st.rot + ((ang - a.ang) * 180) / Math.PI;
+      L.rot = snapAngle(normAngle(r), 45, 3);
+      L.x = st.x + (mid.sx - a.mid.sx) / E.view.zoom; L.y = st.y + (mid.sy - a.mid.sy) / E.view.zoom;
+      if (L.fit && L.assetId) refit(L);
+      draw();
+    }
+  }
+  function endTwo() { const a = E.act; E.act = null; if (a && a.type === 'ltransform') { afterManual(findLayer(E.doc, a.id), 'transform'); commit('lt' + a.id); } draw(); }
+  function onWheel(e) {
+    e.preventDefault();
+    const p = pt(e);
+    if (e.ctrlKey || e.metaKey) E.view = zoomAt(E.view, p.sx, p.sy, Math.exp(-e.deltaY * 0.01), 0.03, 24);
+    else E.view = { ...E.view, ox: E.view.ox - e.deltaX, oy: E.view.oy - e.deltaY };
+    E.fitted = false; draw();
+  }
+
+  // ---------- Klavye (iPad klavyesi / bilgisayar) ----------
+  const KEY_ACTIONS = {
+    undo: () => undo(), redo: () => redo(), duplicate: () => duplicate(), fit: () => fit(), export: () => openExport(),
+    save: () => { flush(); toast('Kaydedildi. Zaten her değişiklik kendiliğinden kaydediliyor.'); },
+    text: () => addText(), shape: () => panels.openShapePicker(), photo: () => addPhoto(), hide: () => addHide('blur'),
+    develop: () => toolFns.develop(), advanced: () => toolFns.advanced(), night: () => toolFns.night(), layers: () => panels.showTab('layers', true), finder: () => app.openFinder(),
+    zoomIn: () => { E.view = zoomAt(E.view, E.w / 2, E.h / 2, 1.25); E.fitted = false; draw(); },
+    zoomOut: () => { E.view = zoomAt(E.view, E.w / 2, E.h / 2, 0.8); E.fitted = false; draw(); },
+    zones: () => zonesB.click(),
+  };
+  function onKey(e) {
+    if (E.destroyed) return;
+    const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+    if (document.querySelector('.sheet-wrap:not(.ed-sheet), .modal-wrap, .savebox, .ex, .consent')) return;
+    const mod = e.metaKey || e.ctrlKey; const k = e.key.toLowerCase();
+    if (k === 'escape' && document.querySelector('.sheet-wrap.ed-sheet')) return; // önce açık paneli kapatsın
+    const act = shortcutMap(app.settings).get(keyName(e)) || (mod && k === 'y' ? 'redo' : null);
+    if (act && KEY_ACTIONS[act]) { e.preventDefault(); KEY_ACTIONS[act](); return; }
+    if (k === 'backspace' || k === 'delete') { e.preventDefault(); del(); }
+    else if (k === 'escape') select(null);
+    else if (k.startsWith('arrow')) {
+      e.preventDefault(); const s = e.shiftKey ? 10 : 1;
+      nudge(k === 'arrowleft' ? -s : k === 'arrowright' ? s : 0, k === 'arrowup' ? -s : k === 'arrowdown' ? s : 0);
+    }
+  }
+  document.addEventListener('keydown', onKey);
+
+  // Uygulama arka plana atılırsa veya kapanırsa hemen kaydet
+  const onHide = () => { if (document.visibilityState === 'hidden' && E.dirty) flush(); };
+  document.addEventListener('visibilitychange', onHide);
+  window.addEventListener('pagehide', onHide);
+  const ro = new ResizeObserver(() => resize()); ro.observe(stage);
+  const onFonts = () => { invalidateTextCache(); for (const L of E.doc.layers) if (L.type === 'text') syncTextBox(L); draw(); };
+  document.fonts?.addEventListener?.('loadingdone', onFonts);
+
+  function destroy() {
+    E.destroyed = true; ro.disconnect();
+    document.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', onHide);
+    document.fonts?.removeEventListener?.('loadingdone', onFonts);
+    unregisterCommands('editor');
+    kv.set('session', { projectId: E.doc.id, clean: true }).catch(() => {});
+  }
+
+  function api() {
+    return {
+      get doc() { return E.doc; }, selected, select, commit, patch, livePatch, draw, undo, redo, addText, addShape, addHide, addPhoto, duplicate, del, arrange, align,
+      syncTextBox, fit, openExport, rename, flush, refreshFonts: () => onFonts(),
+      replaceImage: async () => {
+        const L = selected(); if (!L || !(L.type === 'image' || L.type === 'logo')) return;
+        const [f] = await pickFiles({ accept: 'image/*' }); if (!f) return;
+        let a;
+        try { toast('Açılıyor: ' + f.name, { ms: 1000 }); a = await importImage(f, { kind: L.type === 'logo' ? 'logo' : 'photo' }); } catch (e) { return toast(e.message || 'Dosya açılamadı', { kind: 'bad' }); }
+        if (L.type === 'logo') {
+          const bw = L.brandLogo && L.logoBox ? L.logoBox.b[2] : L.w, bh = L.brandLogo && L.logoBox ? L.logoBox.b[3] : L.h;
+          const k = Math.min(bw / a.w, bh / a.h);
+          patch(L.id, { assetId: a.id, natW: a.w, natH: a.h, crop: { x: 0, y: 0, w: 1, h: 1 }, w: a.w * k, h: a.h * k, wm: null, visible: true });
+          return;
+        }
+        if (L.fit) { detachOnPatch(L, { assetId: a.id }); fillSlot(L, { id: a.id, w: a.w, h: a.h }); commit(); toast('Fotoğraf yerleşti. Kaydırmak ve yakınlaştırmak için Ayarlar › Çerçeve.', { ms: 2600 }); return; }
+        // fotoğraf: kutu aynı kalsın, yeni fotoğraf kutuyu doldursun (kırpma bozmadan)
+        const boxA = L.w / L.h, imgA = a.w / a.h;
+        const crop = imgA > boxA ? { w: boxA / imgA, h: 1 } : { w: 1, h: imgA / boxA };
+        crop.x = (1 - crop.w) / 2; crop.y = (1 - crop.h) / 2;
+        patch(L.id, { assetId: a.id, natW: a.w, natH: a.h, crop });
+      },
+      fillEmptySlots: async () => {
+        const slots = emptySlots(E.doc); if (!slots.length) return toast('Boş fotoğraf alanı yok');
+        const files = await pickFiles({ accept: 'image/*', multiple: true }); if (!files.length) return;
+        let i = 0;
+        for (const f of files) { if (i >= slots.length) break; try { const a = await importImage(f); fillSlot(slots[i], { id: a.id, w: a.w, h: a.h }); i++; } catch (e) { toast(e.message || 'Dosya açılamadı', { kind: 'bad' }); } }
+        commit(); toast(`${i} fotoğraf yerleşti`);
+      },
+      openBrand: () => openBrand(),
+      resizeDoc: (w, hh, scale, anchor = 'center') => { import('../core/doc.js').then(m => { m.resizeCanvas(E.doc, w, hh, { scaleContent: scale, anchor }); commit(); fit(); panels.refresh(); }); },
+    };
+  }
+
+  // Nerede bulurum? komutları: editör açıkken çalışanlar
+  registerCommands('editor', {
+    'add-text': () => addText(), 'add-photo': () => addPhoto(), 'add-logo': () => addPhoto('logo'),
+    'add-rect': () => addShape('rect'), 'add-ellipse': () => addShape('ellipse'), 'add-line': () => addShape('line'), 'add-star': () => addShape('star'), 'add-arrow': () => addShape('arrow'), 'add-triangle': () => addShape('triangle'),
+    'undo': () => undo(), 'redo': () => redo(), 'duplicate': () => duplicate(), 'delete': () => del(),
+    'layers': () => panels.showTab('layers', true), 'canvas-size': () => { select(null); panels.showTab('props', true); panels.focus('canvas-size'); },
+    'bg-color': () => { select(null); panels.showTab('props', true); panels.focus('bg'); },
+    'zones': () => { zonesB.click(); }, 'grid': () => gridB.click(), 'fit': () => fit(), 'zen': () => zenB.click(),
+    'export': () => openExport(), 'watermark': () => openExport(), 'rename': () => rename(),
+    'blend': () => panels.focusLayerSetting('blend'), 'opacity': () => panels.focusLayerSetting('opacity'),
+    'font': () => panels.focusLayerSetting('font'), 'text-shadow': () => panels.focusLayerSetting('shadow'), 'text-stroke': () => panels.focusLayerSetting('stroke'),
+    'align': () => panels.focusLayerSetting('align'), 'resize': () => panels.focusLayerSetting('size'), 'rotate': () => panels.focusLayerSetting('size'), 'flip': () => panels.focusLayerSetting('flip'), 'lock': () => panels.focusLayerSetting('lock'),
+    'brand': () => openBrand(), 'other-sizes': () => openBrand().then(() => setTimeout(() => document.getElementById('brand-sizes')?.scrollIntoView({ behavior: 'smooth' }), 300)), 'fill-photo': () => E.api.fillEmptySlots(),
+    'draw': () => toolFns.draw(), 'night': () => toolFns.night(), 'versions': () => toolFns.versions(), 'calendar': () => toolFns.calendar(),
+    'heal': () => toolFns.advanced('erase'), 'remove-bg': () => toolFns.advanced('cutout'), 'denoise': () => toolFns.advanced('denoise'), 'dehaze': () => toolFns.advanced('dehaze'),
+    'window-balance': () => toolFns.advanced('window'), 'grass': () => toolFns.advanced('grass'), 'recolor': () => toolFns.advanced('recolor'), 'upscale': () => toolFns.advanced('upscale'), 'spots': () => toolFns.advanced('spots'),
+    'hide-area': () => addHide('blur'), 'effects': () => panels.focusLayerSetting('effects'),
+    'front': () => arrange('front'), 'back': () => arrange('back'), 'gradient-text': () => panels.focusLayerSetting('fill'),
+  });
+
+  kv.set('session', { projectId: doc.id, clean: false }).catch(() => {});
+  await kv.set('lastOpen', doc.id).catch(() => {});
+  updateUndo();
+  panels.refresh();
+  requestAnimationFrame(resize);
+  E.api = api();
+  return E;
+}
