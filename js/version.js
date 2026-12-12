@@ -1,6 +1,20 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.10.0';
+export const VERSION = '0.11.0';
 export const CHANGES = [
+  {
+    v: '0.11.0', date: '2026-12-12', title: 'Çoklu seçim, Parçalarım, panorama ve renk araçları',
+    items: [
+      'Birden çok öğeyi birlikte seç: hiçbir şey seçili değilken alttaki Seç ile, ya da bir öğe seçiliyken Çoklu seç ile dokunduklarını ekle. Boş yerde parmağını sürükleyerek çerçeveyle de seçersin',
+      'Seçilenleri birlikte taşı, kopyala, sil. Seçilenleri düzenle ekranında: sola, ortaya, sağa, üste, alta hizala; yatay ve dikey eşit aralık; aynı genişlik ve aynı yükseklik',
+      'Grupla: logo ile yazısı, ikon ile telefonu gibi parçalar artık tek parça gibi taşınır ve büyür. Grubu çöz ile yeniden ayırırsın',
+      'Parçalarım: hazırladığın bir öğe grubunu (iletişim satırı, fiyat etiketi, logo + slogan…) kaydet, sonra Ekle › Parçalarım ile her işte tek dokunuşla koy. Başka boyuttaki tuvale konunca kendiliğinden ölçeklenir',
+      'Panorama birleştirme (Başlangıç › Fotoğraf işleri): yan yana çektiğin 2–10 kareyi seç, tek geniş fotoğraf olsun. Döndürerek ya da yana kayarak çekimi kendisi anlar, dikişleri gizler, kareler arasındaki ışık farkını eşitler, kenar boşluklarını kırpar',
+      'Panoramayı tek dokunuşla kaydırmalı gönderiye böl, çalışma olarak aç ya da Fotoğraflar\'a kaydet. Ortak alanı az olan kareler için uyarır',
+      'Renk eşleme (İleri araçlar): beğendiğin bir fotoğrafın renk havasını bu fotoğrafa taşır. Aynı serinin karelerini tek renkte toplamak için birebir',
+      'Duvar renk temizliği (İleri araçlar › Emlak için özel): çimden ve ağaçtan duvara vuran yeşili, beyaz duvardaki renk kaymasını bölge bölge temizler; istersen sarı ampul ışığını da. Çim, gök ve renkli eşyalar değişmez',
+      'Nerede bulurum? aramasında yeni araçlar: panorama, grupla, renk eşle, duvar, parçalarım',
+    ],
+  },
   {
     v: '0.10.0', date: '2026-12-12', title: 'Serbest ekleme, 19 yeni sektör şablonu, hızlı gönderi',
     items: [

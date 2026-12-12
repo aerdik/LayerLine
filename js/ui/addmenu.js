@@ -1,6 +1,7 @@
 // "+ Ekle" menüsü: düzenlerken her an görünür. Şablonun üstüne ya da yanına serbestçe
 // yazı, fotoğraf, logo, şekil, çizgi/ok, ikon, hazır etiket ve müşteri bilgisi eklenir.
-import { h, icon, toast, sheet } from './dom.js';
+import { h, icon, toast, sheet, confirmBox } from './dom.js';
+import { listParts, deletePart, partAssetIds } from '../core/userparts.js';
 import { createImageLayer, addLayer, uniqueName } from '../core/doc.js';
 import { textLayout, invalidateTextCache } from '../core/render.js';
 import { STICKERS, addSticker, contactLayers } from '../core/stickers.js';
@@ -76,13 +77,22 @@ export async function openAddMenu(ed) {
     for (const sn of client.snippets || []) plain('sn-' + sn.id, sn.label || 'Hazır yazı', sn.text);
   }
 
+  const parts = await listParts().catch(() => []);
+  const partGrid = h('div', { class: 'part-grid', id: 'add-parts' });
+  const drawParts = list => partGrid.replaceChildren(...list.map(pt => h('div', { class: 'part-cell', id: 'add-part-' + pt.id },
+    h('button', { type: 'button', class: 'part-use', style: 'all:unset;display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;cursor:pointer', onclick: done(async () => { await loadAssets(partAssetIds(pt)); await ed.placePart(pt); }) },
+      pt.thumb ? h('img', { src: pt.thumb, alt: '' }) : icon('part'), h('span', {}, pt.label)),
+    h('button', { type: 'button', class: 'btn ghost part-del', title: 'Sil', onclick: async e => { e.stopPropagation(); if (!(await confirmBox(`“${pt.label}” silinsin mi?`, "Parçalarım listesinden kalkar. Bunu kullanan işler etkilenmez.", { ok: "Sil", danger: true }))) return; await deletePart(pt.id); const rest = (await listParts()); drawParts(rest); } }, icon('x')))));
+  drawParts(parts);
   const body2 = h('div', { class: 'col add-menu', id: 'add-menu' },
     h('h4', {}, 'Temel'), h('div', { class: 'grid add-grid' }, temel),
     h('h4', {}, 'Müşteri bilgisi'),
     info.length ? h('div', { class: 'chips wrap' }, info) : h('p', { class: 'tiny' }, client ? 'Müşteri kartında telefon, adres gibi bilgiler boş.' : 'Çalışmaya müşteri seçilirse telefon, adres, web, Instagram tek dokunuşla eklenir.'),
     h('h4', {}, 'Hazır etiketler'), h('div', { class: 'stk-grid' }, stickers),
     h('p', { class: 'tiny' }, 'Etiketin yazısına iki kez dokunup değiştirebilirsin. Etiket tek parça taşınır; ayırmak için alttaki Ayır.'),
-    h('h4', {}, 'Şekil, çizgi, ikon'), h('div', { class: 'grid add-grid' }, sekil));
+    h('h4', {}, 'Şekil, çizgi, ikon'), h('div', { class: 'grid add-grid' }, sekil),
+    h('h4', {}, 'Parçalarım'),
+    parts.length ? partGrid : h('p', { class: 'tiny', id: 'add-parts-empty' }, 'Sık kullandığın bir etiketi, iletişim satırını ya da logo + yazı ikilisini seç, alttan “Parçalarıma kaydet”e dokun. Burada her işte tek dokunuşla hazır olur.'));
   s = sheet({ title: 'Ekle', cls: 'ed-sheet', body: body2 });
   return s;
 }

@@ -109,6 +109,8 @@ export async function gcAssets() {
   }
   // Şablonlarım'daki fotoğraf ve logolar da korunur
   for (const t of (await kv.get('userTemplates').catch(() => null)) || []) useDoc(t);
+  // Parçalarım'daki logolar da korunur
+  for (const t of (await kv.get('userParts').catch(() => null)) || []) useDoc(t);
   const keep = new Set((await kv.get('pinnedAssets')) || []);
   const ids = await store.keys('assets');
   let removed = 0;

@@ -13,7 +13,7 @@ const WS_ICON = { post: 'image', photo: 'photos', carousel: 'carousel', grid: 'g
 const SOON_STEP = {};
 
 // Bölünmüş carousel / profil ızgarası kurulum sayfası
-export function openSplitSetup(app, mode = 'swipe') {
+export function openSplitSetup(app, mode = 'swipe', { asset = null } = {}) {
   const st = { mode, cols: 3, rows: 1, ratio: mode === 'grid' ? '34' : '45' };
   const info = h('div', { class: 'hint', id: 'sp-info' });
   const body = h('div', { class: 'col' });
@@ -29,14 +29,17 @@ export function openSplitSetup(app, mode = 'swipe') {
         : h('div', { class: 'col' }, h('b', {}, 'Parça sayısı'), segmented([2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => ({ value: n, label: String(n) })), st.cols, v => { st.cols = v; draw(); }, { cls: 'scroll', id: 'sp-cols' })),
       h('div', { class: 'col' }, h('b', {}, 'Parça oranı'), segmented(Object.entries(TILE_RATIOS).map(([k, r]) => ({ value: k, label: r.label + (k === '45' ? ' (önerilen)' : k === '34' ? ' (profil)' : '') })), st.ratio, v => { st.ratio = v; draw(); })),
       info,
-      btn('Boş tuvalle başla', () => create(null), { icon: 'plus', cls: 'primary block', id: 'sp-blank' }),
-      btn('Panorama / geniş fotoğrafla başla', async () => { const [f] = await pickFiles({ accept: 'image/*' }); if (f) create(f); }, { icon: 'photos', cls: 'block', id: 'sp-photo' }),
+      asset ? btn('Birleştirdiğim panoramayla başla', () => create(asset), { icon: 'pano', cls: 'primary block', id: 'sp-asset' }) : null,
+      asset ? null : btn('Boş tuvalle başla', () => create(null), { icon: 'plus', cls: 'primary block', id: 'sp-blank' }),
+      asset ? null : btn('Panorama / geniş fotoğrafla başla', async () => { const [f] = await pickFiles({ accept: 'image/*' }); if (f) create(f); }, { icon: 'photos', cls: 'block', id: 'sp-photo' }),
+      asset ? null : btn('Birkaç fotoğrafı panorama yap', () => { s.close(); import('./pano.js').then(m => m.openPanorama(app)); }, { icon: 'pano', cls: 'block ghost', id: 'sp-pano' }),
       h('div', { class: 'tiny' }, st.mode === 'grid' ? 'İpucu: dışa aktarırken dosyalar paylaşım sırasıyla adlandırılır (1-paylas, 2-paylas…).' : 'İpucu: geniş bir fotoğraf seçersen parça sayısı fotoğrafın oranına göre önerilir.'));
   };
   const create = async file => {
     try {
       let a = null;
-      if (file) { toast('Fotoğraf açılıyor…', { ms: 1200 }); a = await importImage(file); if (st.mode === 'swipe') st.cols = autoPartsFor(a.w, a.h, st.ratio); }
+      if (file && file.id && file.w) { a = file; if (st.mode === 'swipe') st.cols = autoPartsFor(a.w, a.h, st.ratio); }
+      else if (file) { toast('Fotoğraf açılıyor…', { ms: 1200 }); a = await importImage(file); if (st.mode === 'swipe') st.cols = autoPartsFor(a.w, a.h, st.ratio); }
       const z = splitSize(st);
       const name = `${st.mode === 'grid' ? 'Profil ızgarası' : `Carousel ${z.cols} parça`} · ${new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' })}`;
       const doc = createDoc({ w: z.w, h: z.h, name, workspace: st.mode === 'grid' ? 'grid' : 'carousel' });
@@ -133,7 +136,8 @@ export async function renderStart(app) {
   // Fotoğraf işleri: toplu akıllı düzenleme, karttan aktarma
   const photoGrid = h('div', { class: 'grid' },
     h('button', { class: 'tile', type: 'button', id: 'ws-batch', onclick: () => app.openBatch() }, icon('wand'), h('b', {}, 'Toplu akıllı düzenleme'), h('small', {}, 'Çok sayıda fotoğrafı tek tuşla, her birini kendine göre düzelt')),
-    h('button', { class: 'tile', type: 'button', id: 'ws-sd', onclick: () => app.openImport() }, icon('sd'), h('b', {}, 'Karttan aktar'), h('small', {}, 'SD kart, RAW dosyaları, otomatik eleme')));
+    h('button', { class: 'tile', type: 'button', id: 'ws-sd', onclick: () => app.openImport() }, icon('sd'), h('b', {}, 'Karttan aktar'), h('small', {}, 'SD kart, RAW dosyaları, otomatik eleme')),
+    h('button', { class: 'tile', type: 'button', id: 'ws-pano', onclick: () => app.openPanorama() }, icon('pano'), h('b', {}, 'Panorama birleştirme'), h('small', {}, 'Yan yana çekilmiş kareleri tek geniş fotoğraf yap, istersen kaydırmalı gönderiye böl')));
   secs.photo = h('section', { 'data-sec': 'photo' }, h('h2', {}, 'Fotoğraf işleri'), photoGrid);
 
   // Çalışma alanları

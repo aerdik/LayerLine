@@ -8,6 +8,7 @@ import { ART_TOOLS, runArt } from './art.js';
 import { replaceSky, SKIES } from './sky.js';
 import { skinRetouch, glareReduce, moireRemove, warpField, placeScreen } from './retouch.js';
 import { hdrMerge, focusStack } from './stack.js';
+import { colorMatch, wallClean } from './colormatch.js';
 
 const mk = (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
 const copy = img => ({ width: img.width, height: img.height, data: new Uint8ClampedArray(img.data) });
@@ -403,6 +404,10 @@ export const ADVANCED_TOOLS = [
   { id: 'recolor', label: 'Renk değiştirme', hint: 'Duvar, araba boyası, kıyafet', group: 'Silme ve değiştirme', colors: true, sliders: [['tolerance', 'Yakın renkleri de al', 50]] },
   { id: 'window', label: 'Pencere dengeleme', hint: 'İçerisi aydınlık, pencere dışı yanmamış', group: 'Emlak için özel', sliders: [['amount', 'Güç', 70]] },
   { id: 'grass', label: 'Çim yeşillendirme', hint: 'Kuru çimi canlı yeşile çevirir', group: 'Emlak için özel', sliders: [['amount', 'Güç', 70]] },
+  { id: 'wallclean', label: 'Duvar renk temizliği', hint: 'Çimden duvara vuran yeşili ve beyaz duvardaki renk kaymasını temizler', group: 'Emlak için özel',
+    sliders: [['amount', 'Güç', 70], ['warm', 'Sarı ampul ışığını da temizle', 30], ['whites', 'Beyazları aç', 30]] },
+  { id: 'colormatch', label: 'Renk eşleme', hint: 'Beğendiğin bir fotoğrafın renk havasını bu fotoğrafa taşır', group: 'Renk', refPhoto: true,
+    sliders: [['amount', 'Güç', 80], ['luma', 'Işığı da taşı', 50]] },
   { id: 'sky', label: 'Gökyüzü değiştirme', hint: 'Soluk ya da bulutsuz göğü canlı bir gökle değiştirir', group: 'Emlak için özel',
     choices: ['style', [...Object.entries(SKIES).map(([k, v]) => [k, v.label]), ['photo', 'Kendi fotoğrafım']], 'clouds'],
     sliders: [['amount', 'Güç', 100], ['match', 'Ön planı göğe uydur', 50]] },
@@ -443,6 +448,8 @@ export function runTool(id, img, o = {}) {
     case 'screen': return placeScreen(img, o.screenImg || null, o.quad || null, o);
     case 'hdr': return hdrMerge(img, o.others || [], o);
     case 'focus': return focusStack(img, o.others || [], o);
+    case 'wallclean': return wallClean(img, { amount: p('amount'), warm: (o.warm ?? 30) / 100, whites: (o.whites ?? 30) / 100 });
+    case 'colormatch': return o.refImg ? colorMatch(img, o.refImg, { amount: p('amount'), luma: p('luma') }) : copy(img);
     case 'sky': return replaceSky(img, { style: o.style === 'photo' ? 'clouds' : o.style, amount: o.amount ?? 100, match: o.match ?? 50, skyImg: o.style === 'photo' ? o.skyImg || null : null });
     default: return id.startsWith('art-') ? runArt(id, img, o) : copy(img);
   }

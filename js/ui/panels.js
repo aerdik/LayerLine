@@ -56,12 +56,27 @@ export function buildPanels(E, ed) {
     const L = ed.selected();
     const q = (ic, label, fn, id) => h('button', { class: 'qbtn', type: 'button', id, onclick: fn }, icon(ic), h('span', {}, label));
     const items = [];
+    const M = ed.multi;
+    if (M) {
+      items.push(h('div', { class: 'qcount', id: 'q-mcount' }, `${M.length} seçili`));
+      items.push(q('al-hc', 'Hizala', () => openMultiSheet(), 'q-malign'));
+      const anyLinked = M.some(id => findLayer(ed.doc, id)?.link);
+      items.push(q('group', 'Grupla', () => ed.groupSel(), 'q-group'));
+      if (anyLinked) items.push(q('unlink', 'Grubu çöz', () => ed.ungroupSel(), 'q-ungroup'));
+      items.push(q('part', 'Parçalarıma kaydet', () => ed.savePartSel(), 'q-savepart'));
+      items.push(q('copy', 'Kopyala', () => ed.duplicate(), 'q-mcopy'));
+      items.push(q('trash', 'Sil', () => ed.del(), 'q-mdel'));
+      items.push(q('multi', 'Hepsini seç', () => ed.selectAll(), 'q-mall'));
+      items.push(q('check', 'Bitti', () => ed.endMulti(), 'q-mdone'));
+      quick.replaceChildren(...items); return;
+    }
     if (!L) {
       const empty = ed.doc.layers.filter(x => x.type === 'image' && x.slot && !x.assetId && x.visible).length;
       if (empty) items.push(q('image', `Fotoğrafları koy (${empty})`, () => ed.fillEmptySlots(), 'q-fill'));
       items.unshift(q('plus', 'Ekle', () => ed.openAdd(), 'q-add'));
       if (!empty) items.push(h('div', { class: 'qhint' }, 'Bir öğeye dokun ya da Ekle ile istediğini koy'));
       if (ed.doc.templateId || ed.doc.clientId) items.push(q('palette', 'Marka', () => ed.openBrand(), 'q-brand'));
+      items.push(q('multi', 'Seç', () => ed.startMulti([]), 'q-multi0'));
       items.push(q('layers', 'Katmanlar', () => showTab('layers', true)));
       items.push(q('frame', 'Tuval', () => showTab('props', true)));
     } else {
@@ -77,6 +92,7 @@ export function buildPanels(E, ed) {
       items.push(q('fx', 'Efekt', () => { showTab('props', true); setTimeout(() => focusLayerSetting('effects'), 260); }, 'q-fx'));
       if (L.link) items.push(q('unlink', 'Ayır', () => ed.unlinkSel(), 'q-unlink'));
       if (L.type === 'text' && (L.tf || L.tk || L.row || L.iconBind)) items.push(q('unlink', 'Şablondan ayır', () => { ed.patch(L.id, { tf: null, tk: null, row: null, iconBind: null, hideEmpty: false }); toast('Bu yazı artık kendiliğinden küçülüp büyümez'); refresh(); }, 'q-detach'));
+      items.push(q('multi', 'Çoklu seç', () => ed.startMulti(), 'q-multi'));
       items.push(q('copy', 'Kopyala', () => ed.duplicate()));
       items.push(q(L.locked ? 'unlock' : 'lock', L.locked ? 'Kilidi aç' : 'Kilitle', () => ed.patch(L.id, { locked: !L.locked }) || refresh()));
       items.push(q('trash', 'Sil', () => ed.del()));
@@ -85,11 +101,43 @@ export function buildPanels(E, ed) {
     quick.replaceChildren(...items);
   }
 
+  // ---------- Çoklu seçim ----------
+  function multiProps(pane) {
+    const M = ed.multi || [];
+    pane.append(h('div', { class: 'hint' }, M.length < 2 ? 'Tuvalde öğelere dokunarak seçime ekle. Boş yerde parmağını sürüklersen çerçevenin içindekiler seçilir.' : 'Hizalama seçilenlerin kendi kutusuna göre yapılır. Tek öğe seçiliyse tuvale hizalanır.'));
+    const al = (ic, w, t, id) => { const b = iconBtn(ic, t, () => ed.alignSel(w)); b.id = id; return b; };
+    pane.append(h('h4', {}, 'Hizala'));
+    pane.append(h('div', { class: 'btnrow' }, al('al-left', 'left', 'Sola', 'm-al-left'), al('al-hc', 'hcenter', 'Yatay ortala', 'm-al-hc'), al('al-right', 'right', 'Sağa', 'm-al-right'), al('al-top', 'top', 'Üste', 'm-al-top'), al('al-vc', 'vcenter', 'Dikey ortala', 'm-al-vc'), al('al-bottom', 'bottom', 'Alta', 'm-al-bottom')));
+    pane.append(h('h4', {}, 'Eşit aralık ve boyut'));
+    pane.append(h('div', { class: 'btnrow wrap' },
+      btn('Yatay eşit aralık', () => ed.distributeSel('x'), { icon: 'dist-h', cls: 'sm', id: 'm-dist-x' }),
+      btn('Dikey eşit aralık', () => ed.distributeSel('y'), { icon: 'dist-v', cls: 'sm', id: 'm-dist-y' }),
+      btn('Aynı genişlik', () => ed.matchSel('w'), { icon: 'match', cls: 'sm', id: 'm-match-w' }),
+      btn('Aynı yükseklik', () => ed.matchSel('h'), { icon: 'match', cls: 'sm', id: 'm-match-h' })));
+    pane.append(h('h4', {}, 'Grup'));
+    pane.append(h('div', { class: 'btnrow wrap' },
+      btn('Grupla', () => ed.groupSel(), { icon: 'group', cls: 'sm', id: 'm-group' }),
+      btn('Grubu çöz', () => ed.ungroupSel(), { icon: 'unlink', cls: 'sm', id: 'm-ungroup' }),
+      btn('Parçalarıma kaydet', () => ed.savePartSel(), { icon: 'part', cls: 'sm', id: 'm-savepart' })));
+    pane.append(h('div', { class: 'btnrow wrap' },
+      btn('Kopyala', () => ed.duplicate(), { icon: 'copy', cls: 'sm' }),
+      btn('Sil', () => ed.del(), { icon: 'trash', cls: 'sm' }),
+      btn('Hepsini seç', () => ed.selectAll(), { icon: 'multi', cls: 'sm' }),
+      btn('Bitti', () => ed.endMulti(), { icon: 'check', cls: 'sm primary', id: 'm-done' })));
+  }
+  function openMultiSheet() {
+    if (openSheet) { openSheet.close(); openSheet = null; }
+    const pane = h('div', { class: 'pane' }); multiProps(pane);
+    const s = sheet({ title: 'Seçilenleri düzenle', body: pane, cls: 'ed-sheet', onClose: () => { if (openSheet === s) openSheet = null; } });
+    s.multi = true; openSheet = s;
+  }
+
   // ---------- Ayarlar paneli ----------
   function renderProps() {
     const sc = props.scrollTop;
     const L = ed.selected();
     const pane = h('div', { class: 'pane' });
+    if (ed.multi) { props.replaceChildren(h('div', { class: 'pane-title' }, icon('multi'), `${ed.multi.length} öğe seçili`), pane); multiProps(pane); props.scrollTop = sc; return; }
     props.replaceChildren(h('div', { class: 'pane-title' }, icon('gear'), L ? (TYPE_LABEL[L.type] || 'Katman') + ' ayarları' : 'Tuval'), pane);
     if (!L) canvasProps(pane); else layerProps(pane, L);
     props.scrollTop = sc;
@@ -139,6 +187,7 @@ export function buildPanels(E, ed) {
     pane.append(slider({ label: 'Opaklık', value: Math.round(L.opacity * 100), min: 0, max: 100, unit: '%', onInput: v => live({ opacity: v / 100 }), onChange: v => P({ opacity: v / 100 }, 'op' + L.id) }));
     if (!L.hide) { pane.append(blendControl(L, P, live)); pane.append(fxSection(ed, L, refresh)); }
     pane.append(h('h4', { id: 'set-align' }, 'Hizala'));
+    if (isLand()) pane.append(btn('Çoklu seç (birden çok öğeyi birlikte hizala, grupla)', () => ed.startMulti(), { icon: 'multi', cls: 'sm block', id: 'set-multi' }));
     const al = (ic, w, t) => iconBtn(ic, t, () => ed.align(w));
     pane.append(h('div', { class: 'btnrow' }, al('al-left', 'left', 'Sola'), al('al-hc', 'hcenter', 'Yatay ortala'), al('al-right', 'right', 'Sağa'), al('al-top', 'top', 'Üste'), al('al-vc', 'vcenter', 'Dikey ortala'), al('al-bottom', 'bottom', 'Alta')));
     pane.append(h('div', { class: 'btnrow', id: 'set-flip' },
@@ -465,7 +514,7 @@ export function buildPanels(E, ed) {
   function focus(name) { setTimeout(() => flash(props.querySelector('#set-' + name)), isLand() ? 0 : 280); }
 
   const refreshLayers = debounce(() => renderLayers(), 120);
-  function refresh() { renderQuick(); renderProps(); renderLayers(); }
+  function refresh() { if (!ed.multi && openSheet?.multi) { openSheet.close(); openSheet = null; } renderQuick(); renderProps(); renderLayers(); }
   place();
   return { dock, refresh, refreshLayers, showTab, editText, openFontSheet, openShapePicker, focusLayerSetting, focus };
 }

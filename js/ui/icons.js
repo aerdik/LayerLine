@@ -3,6 +3,13 @@ const p = d => `<path d="${d}"/>`;
 export const ICONS = {
   dot: '<circle cx="12" cy="12" r="2"/>',
   plus: p('M12 5v14M5 12h14'),
+  multi: '<rect x="3" y="3" width="9" height="9" rx="1.5"/><rect x="12" y="12" width="9" height="9" rx="1.5" stroke-dasharray="2.5 2"/>',
+  group: '<rect x="3" y="3" width="18" height="18" rx="2" stroke-dasharray="3 2.5"/><rect x="7" y="7" width="5" height="5" rx="1"/><rect x="12" y="12" width="5" height="5" rx="1"/>',
+  'dist-h': p('M3 4v16M21 4v16') + '<rect x="9" y="7" width="6" height="10" rx="1.2"/>',
+  'dist-v': p('M4 3h16M4 21h16') + '<rect x="7" y="9" width="10" height="6" rx="1.2"/>',
+  part: p('M12 3l8 4.5v9L12 21l-8-4.5v-9z') + p('M12 12l8-4.5M12 12v9M12 12L4 7.5'),
+  pano: '<rect x="2.5" y="7" width="19" height="10" rx="2"/>' + p('M8.5 7v10M15.5 7v10'),
+  match: '<circle cx="7" cy="12" r="4"/><rect x="13" y="8" width="8" height="8" rx="1.5"/>' + p('M11 12h2'),
   unlink: p('M9.5 14.5l-2 2a3 3 0 01-4.2-4.2l2-2M14.5 9.5l2-2a3 3 0 014.2 4.2l-2 2M8 5V3M5 8H3M16 19v2M19 16h2'),
   x: p('M6 6l12 12M18 6L6 18'),
   check: p('M5 12.5l4.5 4.5L19 7.5'),

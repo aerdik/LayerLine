@@ -22,13 +22,14 @@ import { buildPanels } from './panels.js';
 import { registerCommands, unregisterCommands } from './commands.js';
 import { detachOnPatch, fillSlot, refit, emptySlots } from '../core/tplengine.js';
 import { linkedOf, followTransform, relink, unlink } from '../core/stickers.js';
+import { expandIds, selectionBox, alignUnits, distributeUnits, matchSize, groupIds, ungroupIds, idsInRect } from '../core/arrange.js';
 
 const ROT_OFFSET_PX = 34; // döndürme tutamacının kutudan uzaklığı (ekran pikseli)
 const HANDLE_R_PX = 22;   // parmakla dokunma yarıçapı
 
 export async function openEditor(app, doc) {
   const E = {
-    app, doc, sel: null, view: { zoom: 1, ox: 0, oy: 0 }, hist: new History(150), assets: assetCache,
+    app, doc, sel: null, msel: null, view: { zoom: 1, ox: 0, oy: 0 }, hist: new History(150), assets: assetCache,
     guides: [], showZones: app.settings.showZones !== false, showGrid: false, snap: app.settings.snap !== false,
     act: null, pointers: new Map(), lastTap: null, dirty: false, destroyed: false, dpr: 1, w: 0, h: 0, raf: 0,
   };
@@ -137,8 +138,22 @@ export async function openEditor(app, doc) {
     // Hizalama kılavuzları
     ctx.strokeStyle = '#ff3fa4'; ctx.lineWidth = px(1.2);
     for (const g of E.guides) { ctx.beginPath(); if (g.axis === 'x') { ctx.moveTo(g.pos, -px(4000)); ctx.lineTo(g.pos, doc.h + px(4000)); } else { ctx.moveTo(-px(4000), g.pos); ctx.lineTo(doc.w + px(4000), g.pos); } ctx.stroke(); }
+    // Çoklu seçim
+    if (E.msel) {
+      const ids = [...E.msel].filter(id => findLayer(doc, id));
+      ctx.setLineDash([px(5), px(4)]); ctx.lineWidth = px(1.4); ctx.strokeStyle = '#4f8cff';
+      for (const id of ids) { const c = corners(findLayer(doc, id)); ctx.beginPath(); c.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); ctx.stroke(); }
+      ctx.setLineDash([]);
+      const b = ids.length > 1 ? selectionBox(doc, ids) : null;
+      if (b) { ctx.lineWidth = px(1.8); ctx.strokeRect(b.x0 - px(4), b.y0 - px(4), b.w + px(8), b.h + px(8)); }
+    }
+    if (E.act?.type === 'marquee') {
+      const a = E.act; const x = Math.min(a.d0.x, a.d1.x), y = Math.min(a.d0.y, a.d1.y);
+      ctx.fillStyle = 'rgba(79,140,255,.12)'; ctx.fillRect(x, y, Math.abs(a.d1.x - a.d0.x), Math.abs(a.d1.y - a.d0.y));
+      ctx.setLineDash([px(4), px(3)]); ctx.strokeStyle = '#4f8cff'; ctx.lineWidth = px(1.2); ctx.strokeRect(x, y, Math.abs(a.d1.x - a.d0.x), Math.abs(a.d1.y - a.d0.y)); ctx.setLineDash([]);
+    }
     // Seçim
-    const L = selected();
+    const L = E.msel ? null : selected();
     if (L) {
       const c = corners(L);
       ctx.strokeStyle = L.locked ? '#f5b74e' : '#4f8cff'; ctx.lineWidth = px(1.6);
@@ -179,6 +194,7 @@ export async function openEditor(app, doc) {
   // ---------- Seçim ve değişiklik ----------
   function selected() { return E.sel ? findLayer(E.doc, E.sel) : null; }
   function select(id) {
+    if (E.msel) { E.msel = null; E.sel = id; panels.refresh(); draw(); return; }
     if (E.sel === id) return;
     E.sel = id; panels.refresh(); draw();
   }
@@ -208,6 +224,7 @@ export async function openEditor(app, doc) {
     if (!d) return;
     E.doc = d; for (const L of d.layers) if (L.type === 'text') syncTextBox(L);
     if (E.sel && !findLayer(d, E.sel)) E.sel = null;
+    if (E.msel) { for (const id of [...E.msel]) if (!findLayer(d, id)) E.msel.delete(id); if (!E.msel.size) E.msel = null; }
     E.dirty = true; persist(); updateUndo(); panels.refresh(); draw();
   }
   function undo() { if (!E.hist.canUndo) return; applyState(E.hist.undo()); toast('Geri alındı', { ms: 900 }); }
@@ -278,6 +295,7 @@ export async function openEditor(app, doc) {
   }
   function openAdd() { return import('./addmenu.js').then(m => m.openAddMenu(api())); }
   function duplicate() {
+    if (E.msel) return duplicateMulti();
     const L = selected(); if (!L) return;
     const mates = linkedOf(E.doc, L);
     const d = duplicateLayer(E.doc, L.id); if (!d) return;
@@ -286,14 +304,83 @@ export async function openEditor(app, doc) {
     E.sel = d.id; commit(); toast('Kopyalandı', { ms: 900 });
   }
   function unlinkSel() { const L = selected(); if (!L) return; if (unlink(E.doc, L)) { commit(); toast('Ayrıldı: artık her parça tek başına taşınır', { ms: 1800 }); panels.refresh(); } }
-  async function del() { const L = selected(); if (!L) return; for (const o of linkedOf(E.doc, L)) removeLayer(E.doc, o.id); removeLayer(E.doc, L.id); E.sel = null; commit(); toast('Silindi. Geri almak için ⟲', { ms: 1800 }); }
+  async function del() { if (E.msel) { const ids = multiIds(); if (!ids.length) return; for (const id of ids) removeLayer(E.doc, id); E.msel = null; E.sel = null; commit(); toast(`${ids.length} öğe silindi. Geri almak için ⟲`, { ms: 1800 }); return; } const L = selected(); if (!L) return; for (const o of linkedOf(E.doc, L)) removeLayer(E.doc, o.id); removeLayer(E.doc, L.id); E.sel = null; commit(); toast('Silindi. Geri almak için ⟲', { ms: 1800 }); }
   function arrange(where) {
     const L = selected(); if (!L) return; const i = layerIndex(E.doc, L.id), n = E.doc.layers.length;
     const to = where === 'front' ? n - 1 : where === 'back' ? 0 : where === 'up' ? Math.min(n - 1, i + 1) : Math.max(0, i - 1);
     moveLayer(E.doc, L.id, to); commit();
   }
-  function align(where) { const L = selected(); if (!L) return; patch(L.id, alignToCanvas(L, E.doc, where)); }
-  function nudge(dx, dy) { const L = selected(); if (!L || L.locked) return; for (const o of linkedOf(E.doc, L)) updateLayer(E.doc, o.id, { x: o.x + dx, y: o.y + dy }); patch(L.id, { x: L.x + dx, y: L.y + dy }, 'nudge'); }
+  function align(where) {
+    if (E.msel) return alignSel(where);
+    const L = selected(); if (!L) return;
+    if (!L.link) return patch(L.id, alignToCanvas(L, E.doc, where));
+    applyList(alignUnits(E.doc, [L.id], where, { to: 'canvas' }), 'move');
+  }
+  // ---------- Çoklu seçim ----------
+  function startMulti(ids = E.sel ? [E.sel] : [], { quiet = false } = {}) {
+    E.msel = new Set(expandIds(E.doc, ids));
+    if (!E.sel || !E.msel.has(E.sel)) E.sel = [...E.msel][0] || null;
+    panels.refresh(); draw();
+    if (!quiet) toast('Çoklu seçim: dokunduğun öğeler seçime eklenir, tekrar dokunursan çıkar. Boş yerde parmağını sürükleyerek çerçeveyle seç.', { ms: 3200 });
+  }
+  function endMulti() { if (!E.msel) return; E.msel = null; panels.refresh(); draw(); }
+  function multiIds() { return E.msel ? [...E.msel].filter(id => findLayer(E.doc, id)) : (E.sel ? expandIds(E.doc, [E.sel]) : []); }
+  function selectAll() { startMulti(E.doc.layers.filter(L => L.visible !== false && !L.locked).map(L => L.id), { quiet: true }); }
+  function applyList(list, kind) {
+    if (!list.length) return false;
+    for (const u of list) {
+      const L = findLayer(E.doc, u.id); if (!L) continue;
+      const a = { x0: L.x, y0: L.y }; const { id, ...rest } = u;
+      Object.assign(L, rest);
+      if (L.type === 'text') { if ('w' in rest && kind !== 'move') L.autoW = rest.autoW ?? L.autoW; syncTextBox(L); }
+      if (L.fit && L.assetId && kind !== 'move') refit(L);
+      afterManual(L, kind, a);
+    }
+    commit(); return true;
+  }
+  function alignSel(where) { const ids = multiIds(); if (ids.length) applyList(alignUnits(E.doc, ids, where), 'move'); }
+  function distributeSel(axis) { const l = distributeUnits(E.doc, multiIds(), axis); if (!l.length) return toast('Eşit aralık için en az 3 öğe seç'); applyList(l, 'move'); }
+  function matchSel(dim) { const l = matchSize(E.doc, multiIds(), dim); if (!l.length) return toast('Boyut eşitlemek için en az 2 öğe seç (ilk seçtiğin ölçü olur)'); applyList(l, 'transform'); }
+  function groupSel() { if (!groupIds(E.doc, multiIds())) return toast('Gruplamak için en az 2 öğe seç'); commit(); toast('Gruplandı: artık birlikte taşınır, büyür ve döner. Ayırmak için Grubu çöz.', { ms: 2400 }); }
+  function ungroupSel() { const n = ungroupIds(E.doc, multiIds()); if (!n) return toast('Seçimde grup yok'); commit(); toast('Grup çözüldü: her parça tek başına taşınır', { ms: 1800 }); }
+  function duplicateMulti() {
+    const ids = multiIds(); if (!ids.length) return;
+    const groups = new Map(); const fresh = [];
+    for (const id of ids) {
+      const o = findLayer(E.doc, id); const c = duplicateLayer(E.doc, id); if (!c) continue;
+      c.x = o.x + 24; c.y = o.y + 24; delete c.link; fresh.push(c.id);
+      if (o.link) { if (!groups.has(o.link)) groups.set(o.link, []); groups.get(o.link).push(c); }
+    }
+    for (const g of groups.values()) if (g.length > 1) relink(g);
+    E.msel = new Set(fresh); E.sel = fresh[0] || null; commit(); toast(`${fresh.length} öğe kopyalandı`, { ms: 1200 });
+  }
+  function partThumb(ids) {
+    const b = selectionBox(E.doc, ids); if (!b || !b.w || !b.h) return null;
+    const set = new Set(ids);
+    const sub = { ...E.doc, w: Math.ceil(b.w), h: Math.ceil(b.h), bg: { color: '#000000', transparent: true }, layers: E.doc.layers.filter(L => set.has(L.id)).map(L => ({ ...L, x: L.x - b.x0, y: L.y - b.y0 })) };
+    const s = 160 / Math.max(sub.w, sub.h);
+    try { return renderToCanvas(sub, E.assets, Math.max(1, Math.round(sub.w * s)), Math.max(1, Math.round(sub.h * s))).toDataURL('image/png'); } catch { return null; }
+  }
+  async function savePartSel() {
+    const ids = multiIds(); if (!ids.length) return toast('Önce kaydedilecek öğeyi seç');
+    const { makePart, savePart } = await import('../core/userparts.js');
+    const first = ids.map(id => findLayer(E.doc, id)).find(L => L && L.type === 'text');
+    const name = await promptBox('Parçanın adı (Ekle › Parçalarım’da görünür)', (first?.text || 'Parçam').replace(/\s+/g, ' ').slice(0, 30));
+    if (name === null) return;
+    const rec = makePart(E.doc, ids, { label: name, thumb: partThumb(ids) });
+    if (!rec) return;
+    try { await savePart(rec); toast('Parçalarım’a kaydedildi. Ekle menüsünden her işte tek dokunuşla koyabilirsin.', { ms: 2600 }); } catch (e) { toast(e.message || 'Kaydedilemedi', { kind: 'bad' }); }
+  }
+  async function placePartById(part) {
+    const { placePart } = await import('../core/userparts.js');
+    const c = centerOfView();
+    const ls = placePart(E.doc, part, { x: c.x, y: c.y });
+    for (const L of ls) { L.name = uniqueName(E.doc, L.name || 'Parça'); addLayer(E.doc, L); if (L.type === 'text') { ensureFont(L.font, L.weight).then(n => { if (n) { invalidateTextCache(); syncTextBox(L); draw(); } }); syncTextBox(L); } }
+    E.msel = null; E.sel = ls[ls.length - 1]?.id || null; commit();
+  }
+  function nudge(dx, dy) {
+    if (E.msel) { const ids = multiIds().filter(id => !findLayer(E.doc, id).locked); for (const id of ids) { const o = findLayer(E.doc, id); o.x += dx; o.y += dy; } if (ids.length) commit('nudge'); return; }
+    const L = selected(); if (!L || L.locked) return; for (const o of linkedOf(E.doc, L)) updateLayer(E.doc, o.id, { x: o.x + dx, y: o.y + dy }); patch(L.id, { x: L.x + dx, y: L.y + dy }, 'nudge'); }
   // Bağlı katmanlar (etiket arka planı + yazısı, ikon + bilgi) birlikte büyüsün/dönsün
   function followMates(a, L) {
     if (!a?.pstart?.length) return;
@@ -329,6 +416,7 @@ export async function openEditor(app, doc) {
     const d = screenToDoc(E.view, p.sx, p.sy);
     const L = selected();
     E.down = { ...p, t: performance.now(), d };
+    if ((E.msel || e.shiftKey) && multiDown(e, p, d)) return;
     if (L && !L.locked) {
       const hk = hitHandle(L, d.x, d.y, px(HANDLE_R_PX), px(ROT_OFFSET_PX));
       if (hk && (visibleHandles(L).includes(hk))) {
@@ -347,6 +435,23 @@ export async function openEditor(app, doc) {
       E.act = { type: 'pan', ...p, ox: E.view.ox, oy: E.view.oy, deselect: true };
     }
   }
+  function multiDown(e, p, d) {
+    if (!E.msel) startMulti(E.sel ? [E.sel] : [], { quiet: true });
+    const target = hitTest(E.doc, d.x, d.y, { pad: px(4) });
+    if (!target) { E.act = { type: 'marquee', d0: d, d1: d }; draw(); return true; }
+    const was = E.msel.has(target.id);
+    if (!was) { for (const id of expandIds(E.doc, [target.id])) E.msel.add(id); E.sel = target.id; panels.refresh(); }
+    const ids = [...E.msel];
+    if (target.locked) { E.act = { type: 'pan', ...p, ox: E.view.ox, oy: E.view.oy, multi: true, toggle: target.id, toggleOff: was }; draw(); return true; }
+    const others = ids.filter(id => id !== target.id).map(id => findLayer(E.doc, id)).filter(o => o && !o.locked);
+    E.act = { type: 'move', id: target.id, d0: d, x0: target.x, y0: target.y, moved: false, multi: true, toggleOff: was, box0: selectionBox(E.doc, ids), mates: others.map(o => ({ id: o.id, x0: o.x, y0: o.y })), targets: snapTargets(E.doc, ids) };
+    draw(); return true;
+  }
+  function multiToggleOff(id) {
+    for (const x of expandIds(E.doc, [id])) E.msel.delete(x);
+    if (!E.msel.has(E.sel)) E.sel = [...E.msel][0] || null;
+    panels.refresh();
+  }
   function onMove(e) {
     if (!E.pointers.has(e.pointerId)) return;
     const p = pt(e); E.pointers.set(e.pointerId, p);
@@ -361,7 +466,7 @@ export async function openEditor(app, doc) {
       let nx = a.x0 + (d.x - a.d0.x), ny = a.y0 + (d.y - a.d0.y);
       E.guides = [];
       if (E.snap && !e.altKey) {
-        const b = aabb({ ...L, x: nx, y: ny });
+        const b = a.multi && a.box0 ? (q => ({ x0: q.x0 + nx - a.x0, x1: q.x1 + nx - a.x0, cx: q.cx + nx - a.x0, y0: q.y0 + ny - a.y0, y1: q.y1 + ny - a.y0, cy: q.cy + ny - a.y0 }))(a.box0) : aabb({ ...L, x: nx, y: ny });
         const s = snapBox(b, a.targets, px(7));
         nx += s.dx; ny += s.dy; E.guides = s.guides;
       }
@@ -387,6 +492,8 @@ export async function openEditor(app, doc) {
       let r = normAngle(a.r0 + angleFrom(L, d.x, d.y) - a.a0);
       if (!e.shiftKey) r = snapAngle(r, 45, 4); else r = Math.round(r / 15) * 15;
       L.rot = r; followMates(a, L); draw();
+    } else if (a.type === 'marquee') {
+      a.d1 = d; draw();
     } else if (a.type === 'pan') {
       if (!far && !a.panning) return;
       a.panning = true;
@@ -404,7 +511,9 @@ export async function openEditor(app, doc) {
     if (a.type === 'move' && a.moved) { afterManual(findLayer(E.doc, a.id), 'move', a); for (const m of a.mates || []) { const o = findLayer(E.doc, m.id); afterManual(o, 'move', { x0: m.x0, y0: m.y0 }); } commit('move-' + a.id); }
     else if (a.type === 'resize' || a.type === 'rotate') { afterManual(findLayer(E.doc, a.id), a.type); commit(a.type + a.id); }
     else if (a.type === 'pan' && a.deselect && tap) select(null);
-    if (tap && (a.type === 'move' || a.type === 'pan')) {
+    if (a.multi && tap && a.toggleOff) multiToggleOff(a.toggle || a.id);
+    if (a.type === 'marquee' && !tap) { for (const id of expandIds(E.doc, idsInRect(E.doc, { x0: a.d0.x, y0: a.d0.y, x1: a.d1.x, y1: a.d1.y }))) E.msel.add(id); if (!E.sel || !E.msel.has(E.sel)) E.sel = [...E.msel][0] || null; panels.refresh(); }
+    if (tap && !a.multi && (a.type === 'move' || a.type === 'pan')) {
       const now = performance.now();
       const L = selected();
       if (L && E.lastTap && now - E.lastTap.t < 380 && Math.hypot(p.sx - E.lastTap.sx, p.sy - E.lastTap.sy) < 30 && E.lastTap.id === L.id) {
@@ -422,7 +531,7 @@ export async function openEditor(app, doc) {
     const mid = { sx: (a.sx + b.sx) / 2, sy: (a.sy + b.sy) / 2 };
     const dist = Math.hypot(a.sx - b.sx, a.sy - b.sy), ang = Math.atan2(b.sy - a.sy, b.sx - a.sx);
     const L = selected(); const prev = E.act;
-    const onLayer = L && !L.locked && prev && prev.type === 'move' && prev.id === L.id;
+    const onLayer = !E.msel && L && !L.locked && prev && prev.type === 'move' && prev.id === L.id;
     if (onLayer) {
       const st = findLayer(E.doc, prev.id);
       // ilk parmağın yaptığı küçük kaymayı geri al
@@ -480,7 +589,9 @@ export async function openEditor(app, doc) {
     const act = shortcutMap(app.settings).get(keyName(e)) || (mod && k === 'y' ? 'redo' : null);
     if (act && KEY_ACTIONS[act]) { e.preventDefault(); KEY_ACTIONS[act](); return; }
     if (k === 'backspace' || k === 'delete') { e.preventDefault(); del(); }
-    else if (k === 'escape') select(null);
+    else if (k === 'escape') { if (E.msel) endMulti(); else select(null); }
+    else if (mod && k === 'a') { e.preventDefault(); selectAll(); }
+    else if (mod && k === 'g') { e.preventDefault(); if (e.shiftKey) ungroupSel(); else groupSel(); }
     else if (k.startsWith('arrow')) {
       e.preventDefault(); const s = e.shiftKey ? 10 : 1;
       nudge(k === 'arrowleft' ? -s : k === 'arrowright' ? s : 0, k === 'arrowup' ? -s : k === 'arrowdown' ? s : 0);
@@ -507,6 +618,7 @@ export async function openEditor(app, doc) {
   function api() {
     return {
       get doc() { return E.doc; }, selected, select, commit, patch, livePatch, draw, undo, redo, addText, addShape, addHide, addPhoto, duplicate, del, unlinkSel, openAdd: () => openAdd(), arrange, align,
+      get multi() { return E.msel ? multiIds() : null; }, startMulti, endMulti, selectAll, alignSel, distributeSel, matchSel, groupSel, ungroupSel, savePartSel, placePart: p => placePartById(p),
       syncTextBox, fit, openExport, rename, flush, refreshFonts: () => onFonts(),
       replaceImage: async () => {
         const L = selected(); if (!L || !(L.type === 'image' || L.type === 'logo')) return;
@@ -553,12 +665,13 @@ export async function openEditor(app, doc) {
     'brand': () => openBrand(), 'other-sizes': () => openBrand().then(() => setTimeout(() => document.getElementById('brand-sizes')?.scrollIntoView({ behavior: 'smooth' }), 300)), 'fill-photo': () => E.api.fillEmptySlots(), 'save-template': async () => { const [{ saveAsTemplate }, { getClient }] = await Promise.all([import('./brandsheet.js'), import('../core/clients.js')]); saveAsTemplate(E.api, await getClient(E.doc.clientId)); },
     'draw': () => toolFns.draw(), 'night': () => toolFns.night(), 'versions': () => toolFns.versions(), 'calendar': () => toolFns.calendar(),
     'heal': () => toolFns.advanced('erase'), 'remove-bg': () => toolFns.advanced('cutout'), 'denoise': () => toolFns.advanced('denoise'), 'dehaze': () => toolFns.advanced('dehaze'),
-    'window-balance': () => toolFns.advanced('window'), 'grass': () => toolFns.advanced('grass'), 'recolor': () => toolFns.advanced('recolor'), 'upscale': () => toolFns.advanced('upscale'), 'spots': () => toolFns.advanced('spots'), 'art': () => toolFns.advanced('art-sketch'), 'sky': () => toolFns.advanced('sky'), 'skin': () => toolFns.advanced('skin'), 'glare': () => toolFns.advanced('glare'), 'moire': () => toolFns.advanced('moire'), 'hdr': () => toolFns.advanced('hdr'), 'focus': () => toolFns.advanced('focus'), 'screen': () => toolFns.advanced('screen'), 'liquify': () => toolFns.advanced('liquify'),
+    'window-balance': () => toolFns.advanced('window'), 'grass': () => toolFns.advanced('grass'), 'recolor': () => toolFns.advanced('recolor'), 'upscale': () => toolFns.advanced('upscale'), 'spots': () => toolFns.advanced('spots'), 'art': () => toolFns.advanced('art-sketch'), 'sky': () => toolFns.advanced('sky'), 'skin': () => toolFns.advanced('skin'), 'glare': () => toolFns.advanced('glare'), 'moire': () => toolFns.advanced('moire'), 'hdr': () => toolFns.advanced('hdr'), 'focus': () => toolFns.advanced('focus'), 'screen': () => toolFns.advanced('screen'), 'liquify': () => toolFns.advanced('liquify'), 'colormatch': () => toolFns.advanced('colormatch'), 'wallclean': () => toolFns.advanced('wallclean'),
     'add-icon': () => import('./logo.js').then(m => m.openIconPicker(api())), 'vectorize': () => import('./logo.js').then(m => m.openVectorize(api())), 'logo-kit': () => import('./logo.js').then(m => m.openLogoKit(api())), 'logo-studio': () => toolFns.logostudio(), 'logo-starter': () => import('./logo.js').then(m => m.openLogoStarter(app, { clientId: E.doc.clientId })),
     'export-vector': () => import('./vexportui.js').then(m => m.openVectorExport(api())), 'logo-package': () => import('./logo.js').then(m => m.openLogoKit(api())),
     'text-to-shape': () => import('./vectortools.js').then(m => m.textToShape(api())), 'shape-combine': () => import('./vectortools.js').then(m => m.openCombine(api())),
     'pen': () => import('./vectortools.js').then(m => m.openPen(api())), 'parcel': () => import('./parcel.js').then(m => m.openParcel(api(), null)), 'mockups': () => import('./mockups.js').then(m => m.openMockups(api())),
     'hide-area': () => addHide('blur'), 'effects': () => panels.focusLayerSetting('effects'),
+    'multi-select': () => startMulti(), 'group': () => { if (!E.msel) startMulti(); else groupSel(); }, 'distribute': () => { if (!E.msel) startMulti(); else distributeSel('x'); }, 'save-part': () => savePartSel(), 'my-parts': () => openAdd(),
     'front': () => arrange('front'), 'back': () => arrange('back'), 'gradient-text': () => panels.focusLayerSetting('fill'),
   });
 

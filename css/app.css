@@ -586,3 +586,20 @@ input[type=color]::-webkit-color-swatch-wrapper { padding: 3px; } input[type=col
 .stk-burst { clip-path: polygon(50% 0, 61% 12%, 77% 6%, 80% 22%, 96% 26%, 90% 41%, 100% 54%, 88% 64%, 92% 80%, 76% 82%, 68% 97%, 54% 88%, 40% 100%, 31% 85%, 15% 90%, 14% 74%, 0 66%, 9% 52%, 2% 36%, 18% 30%, 20% 13%, 36% 15%); padding: 16px 12px; }
 .stk-ribbon { transform: rotate(-5deg); } .stk-tag { border-radius: 3px; }
 .chips.wrap { flex-wrap: wrap; }
+.qcount { align-self: center; padding: 0 10px; font-weight: 600; font-size: .85em; color: var(--acc, #4f8cff); white-space: nowrap; }
+.btnrow.wrap { flex-wrap: wrap; }
+.part-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.part-cell { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 6px; border-radius: 12px; background: var(--bg2, #1b1c20); border: 1px solid var(--line, #2a2b30); color: inherit; font: inherit; font-size: .78em; }
+.part-cell img { width: 100%; height: 64px; object-fit: contain; background: repeating-conic-gradient(#2a2b30 0 25%, #222327 0 50%) 0 0/12px 12px; border-radius: 8px; }
+.part-cell .part-del { position: absolute; top: 2px; right: 2px; width: 26px; height: 26px; min-height: 0; padding: 0; border-radius: 13px; }
+.part-cell span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Panorama */
+.pano-list { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 8px; }
+.pano-item { position: relative; flex: 0 0 auto; width: 104px; border-radius: 10px; overflow: hidden; background: var(--line); }
+.pano-item img { display: block; width: 104px; height: 78px; object-fit: cover; }
+.pano-n { position: absolute; top: 4px; left: 4px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; border-radius: 8px; padding: 1px 6px; }
+.pano-acts { display: flex; justify-content: space-between; padding: 2px; }
+.pano-acts .mini { width: 30px; height: 28px; border: 0; background: transparent; color: var(--tx); display: grid; place-items: center; border-radius: 6px; }
+.pano-acts .mini:disabled { opacity: .3; }
+.pano-acts .mini svg { width: 16px; height: 16px; }
+.pano-prev { width: 100%; max-height: 180px; object-fit: contain; border-radius: 10px; background: #000; }

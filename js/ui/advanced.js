@@ -51,14 +51,14 @@ export async function openAdvanced(ed, layerId, startTool = null) {
   const PW = base.width, PH = base.height;
   let tool = startTool || 'denoise', opts = {}, mask = new Uint8Array(PW * PH), result = null, before = false, busy = false, picking = false, timer = 0;
   // tanıma modeli: silmede dokun-seç ve nesne bulma, arka plan kaldırmada konu seçimi
-  let ai = aiReady(), objs = null, subj = null, subjMask = null, skyPhoto = null;
+  let ai = aiReady(), objs = null, subj = null, subjMask = null, skyPhoto = null, refPhoto = null;
   // sıvılaştırma alanı, ekran değiştirme (görsel + köşeler), birden çok fotoğraf
   let field = null, quad = null, screenImg = null, others = [];
   const artOnly = !!(startTool && startTool.startsWith('art-'));
   const visible = ADVANCED_TOOLS.filter(t => !!t.art === artOnly);
   if (!ai) checkAI().then(st => { if (st.status === 'ready') { ai = true; opts = { ...opts, ...modelDefaults(tool) }; drawControls(); if (tool === 'cutout') soon(0); } }).catch(() => {});
   const modelDefaults = t => t === 'erase' ? { pick: ai ? 'tap' : 'brush' } : t === 'cutout' ? { engine: ai ? 'model' : 'color' } : {};
-  const optsFor = t => { const T = ADVANCED_TOOLS.find(x => x.id === t) || {}, o = {}; for (const [k, , v] of (T.sliders || [])) o[k] = v; if (T.choices) o[T.choices[0]] = T.choices[2]; for (const [k, , v] of (T.colors2 || [])) o[k] = v; if (t === 'art-duotone') { const cl = brand(); if (cl?.primary) o.c1 = cl.primary; if (cl?.secondary || cl?.accent) o.c2 = cl.secondary || cl.accent; } if (t === 'sky' && skyPhoto) o.skyImg = skyPhoto; if (t === 'recolor') { o.from = o.from || null; o.to = '#2f5fd0'; } if (t === 'erase') o.brush = 28; if (T.maskable) { o.region = 'auto'; o.brush = 40; } return { ...o, ...modelDefaults(t) }; };
+  const optsFor = t => { const T = ADVANCED_TOOLS.find(x => x.id === t) || {}, o = {}; for (const [k, , v] of (T.sliders || [])) o[k] = v; if (T.choices) o[T.choices[0]] = T.choices[2]; for (const [k, , v] of (T.colors2 || [])) o[k] = v; if (t === 'art-duotone') { const cl = brand(); if (cl?.primary) o.c1 = cl.primary; if (cl?.secondary || cl?.accent) o.c2 = cl.secondary || cl.accent; } if (t === 'sky' && skyPhoto) o.skyImg = skyPhoto; if (T.refPhoto && refPhoto) o.refImg = refPhoto; if (t === 'recolor') { o.from = o.from || null; o.to = '#2f5fd0'; } if (t === 'erase') o.brush = 28; if (T.maskable) { o.region = 'auto'; o.brush = 40; } return { ...o, ...modelDefaults(t) }; };
   const brand = () => { try { return getClient(ed.doc.clientId)?.colors || null; } catch { return null; } };
   const Tool = () => ADVANCED_TOOLS.find(x => x.id === tool) || {};
   const painting = () => tool === 'erase' || (Tool().maskable && opts.region === 'paint');
@@ -95,6 +95,7 @@ export async function openAdvanced(ed, layerId, startTool = null) {
     if (tool === 'erase' && !mask.some(v => v)) { result = null; paint(); return; }
     if (tool === 'recolor' && !opts.from) { result = null; paint(); return; }
     if (tool === 'sky' && opts.style === 'photo' && !opts.skyImg) { result = null; paint(); return; }
+    if (Tool().refPhoto && !opts.refImg) { result = null; paint(); return; }
     if (tool === 'liquify') { result = field && !fieldIsEmpty(field) ? warpField(base, field) : null; paint(); return; }
     if (tool === 'screen' && (!screenImg || !quad)) { result = null; paint(); return; }
     if (Tool().multi && !others.length) { result = null; paint(); return; }
@@ -207,6 +208,11 @@ export async function openAdvanced(ed, layerId, startTool = null) {
       controls.append(h('div', { class: 'tiny' }, 'Göğü kendim buluyorum. Ağaç dalları ve çatı kenarları yumuşak geçer; ön plan yeni göğün ışığına hafifçe uyar.'));
       if (result?.note === 'nosky') controls.append(h('div', { class: 'tiny warn', id: 'adv-sky-none' }, 'Bu fotoğrafta değiştirilecek bir gökyüzü bulamadım.'));
     }
+    if (t.refPhoto) {
+      controls.append(h('div', { class: 'tiny' }, opts.refImg ? 'Örnek fotoğrafın renk havası bu fotoğrafa taşınıyor. Seri çekimlerde hepsine aynı örneği seçersen renkler birbirini tutar.' : 'Rengini beğendiğin bir fotoğraf seç: kendi eski işin, bir dergi sayfası ya da aynı serinin en güzel karesi.'),
+        h('div', { class: 'btnrow' }, btn(opts.refImg ? 'Başka örnek fotoğraf' : 'Örnek fotoğraf seç', () => pickRefPhoto(), { icon: 'image', cls: 'sm', id: 'adv-ref-photo' })));
+    }
+    if (tool === 'wallclean') controls.append(h('div', { class: 'tiny' }, 'Beyaz ve açık renkli duvarlardaki yeşil, sarı ya da mor kaymayı bölge bölge temizlerim. Çim, ağaç, gök ve renkli eşyalar değişmez.'));
     if (t.maskable) {
       controls.append(h('div', { class: 'chips', id: 'adv-region' },
         h('button', { type: 'button', class: 'chip' + (opts.region !== 'paint' ? ' on' : ''), id: 'adv-region-auto', onclick: () => { opts.region = 'auto'; drawControls(); soon(0); } }, 'Kendisi bulsun'),
@@ -246,6 +252,19 @@ export async function openAdvanced(ed, layerId, startTool = null) {
         const d = await decodeImage(f, { maxSide: 1600 });
         const c = downscale(d.img, d.w, d.h, 1600); d.img.close?.(); if (d.url) URL.revokeObjectURL(d.url);
         skyPhoto = getData(c); opts.skyImg = skyPhoto; opts.style = 'photo'; drawControls(); soon(0);
+      } catch (e) { toast('Fotoğraf açılamadı: ' + (e.message || e), { kind: 'bad' }); }
+    });
+    document.body.append(inp); inp.click();
+  }
+
+  function pickRefPhoto() {
+    const inp = h('input', { type: 'file', accept: 'image/*', style: 'display:none' });
+    inp.addEventListener('change', async () => {
+      const f = inp.files?.[0]; inp.remove(); if (!f) return;
+      try {
+        const d = await decodeImage(f, { maxSide: 800 });
+        const c = downscale(d.img, d.w, d.h, 800); d.img.close?.(); if (d.url) URL.revokeObjectURL(d.url);
+        refPhoto = getData(c); opts.refImg = refPhoto; drawControls(); soon(0);
       } catch (e) { toast('Fotoğraf açılamadı: ' + (e.message || e), { kind: 'bad' }); }
     });
     document.body.append(inp); inp.click();
@@ -339,6 +358,7 @@ export async function openAdvanced(ed, layerId, startTool = null) {
     if (tool === 'recolor' && !opts.from) return toast('Önce fotoğrafta değişecek renge dokun');
     if (tool === 'sky' && opts.style === 'photo' && !opts.skyImg) return toast('Önce bir gökyüzü fotoğrafı seç');
     if (tool === 'screen' && !screenImg) return toast('Önce ekrana konacak görseli seç');
+    if (Tool().refPhoto && !opts.refImg) return toast('Önce örnek fotoğrafı seç');
     if (tool === 'liquify' && (!field || fieldIsEmpty(field))) return toast('Önce fotoğrafın üstünde parmağını sürükle');
     if (Tool().multi && !others.length) return toast('Önce diğer çekimleri ekle');
     if (Tool().maskable && opts.region === 'paint' && !mask.some(v => v)) return toast('Önce uygulanacak yeri boya');
