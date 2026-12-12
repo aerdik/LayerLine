@@ -527,7 +527,7 @@ export async function openEditor(app, doc) {
     'brand': () => openBrand(), 'other-sizes': () => openBrand().then(() => setTimeout(() => document.getElementById('brand-sizes')?.scrollIntoView({ behavior: 'smooth' }), 300)), 'fill-photo': () => E.api.fillEmptySlots(),
     'draw': () => toolFns.draw(), 'night': () => toolFns.night(), 'versions': () => toolFns.versions(), 'calendar': () => toolFns.calendar(),
     'heal': () => toolFns.advanced('erase'), 'remove-bg': () => toolFns.advanced('cutout'), 'denoise': () => toolFns.advanced('denoise'), 'dehaze': () => toolFns.advanced('dehaze'),
-    'window-balance': () => toolFns.advanced('window'), 'grass': () => toolFns.advanced('grass'), 'recolor': () => toolFns.advanced('recolor'), 'upscale': () => toolFns.advanced('upscale'), 'spots': () => toolFns.advanced('spots'),
+    'window-balance': () => toolFns.advanced('window'), 'grass': () => toolFns.advanced('grass'), 'recolor': () => toolFns.advanced('recolor'), 'upscale': () => toolFns.advanced('upscale'), 'spots': () => toolFns.advanced('spots'), 'art': () => toolFns.advanced('art-sketch'), 'sky': () => toolFns.advanced('sky'),
     'hide-area': () => addHide('blur'), 'effects': () => panels.focusLayerSetting('effects'),
     'front': () => arrange('front'), 'back': () => arrange('back'), 'gradient-text': () => panels.focusLayerSetting('fill'),
   });

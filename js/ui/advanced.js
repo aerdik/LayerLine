@@ -3,9 +3,11 @@
 // Orijinal dosya hiç silinmez: "Orijinale dön" her zaman mümkün.
 import { h, btn, toast, sheet, slider, colorField, segmented } from './dom.js';
 import { ADVANCED_TOOLS, ALTERS_REALITY, runTool, unsharp, dilate } from '../core/advanced.js';
-import { cache as assetCache, assetCanvas, importCanvasAsset, downscale } from './assets.js';
+import { cache as assetCache, assetCanvas, importCanvasAsset, downscale, decode as decodeImage } from './assets.js';
 import { getAsset } from '../core/store.js';
 import { clamp } from '../core/util.js';
+import { fitArea } from '../core/memsafe.js';
+import { getClient } from '../core/clients.js';
 import { aiReady, checkAI, objectMask, selectAt, personMask, detect, alphaFromMask, growMask } from '../core/ai.js';
 
 const PREVIEW = 900, FULL_CAP = 3200, ERASE_WORK = 720;
@@ -48,10 +50,13 @@ export async function openAdvanced(ed, layerId, startTool = null) {
   const PW = base.width, PH = base.height;
   let tool = startTool || 'denoise', opts = {}, mask = new Uint8Array(PW * PH), result = null, before = false, busy = false, picking = false, timer = 0;
   // tanıma modeli: silmede dokun-seç ve nesne bulma, arka plan kaldırmada konu seçimi
-  let ai = aiReady(), objs = null, subj = null, subjMask = null;
+  let ai = aiReady(), objs = null, subj = null, subjMask = null, skyPhoto = null;
+  const artOnly = !!(startTool && startTool.startsWith('art-'));
+  const visible = ADVANCED_TOOLS.filter(t => !!t.art === artOnly);
   if (!ai) checkAI().then(st => { if (st.status === 'ready') { ai = true; opts = { ...opts, ...modelDefaults(tool) }; drawControls(); if (tool === 'cutout') soon(0); } }).catch(() => {});
   const modelDefaults = t => t === 'erase' ? { pick: ai ? 'tap' : 'brush' } : t === 'cutout' ? { engine: ai ? 'model' : 'color' } : {};
-  const optsFor = t => { const o = {}; for (const [k, , v] of (ADVANCED_TOOLS.find(x => x.id === t)?.sliders || [])) o[k] = v; if (t === 'recolor') { o.from = o.from || null; o.to = '#2f5fd0'; } if (t === 'erase') o.brush = 28; return { ...o, ...modelDefaults(t) }; };
+  const optsFor = t => { const T = ADVANCED_TOOLS.find(x => x.id === t) || {}, o = {}; for (const [k, , v] of (T.sliders || [])) o[k] = v; if (T.choices) o[T.choices[0]] = T.choices[2]; for (const [k, , v] of (T.colors2 || [])) o[k] = v; if (t === 'art-duotone') { const cl = brand(); if (cl?.primary) o.c1 = cl.primary; if (cl?.secondary || cl?.accent) o.c2 = cl.secondary || cl.accent; } if (t === 'sky' && skyPhoto) o.skyImg = skyPhoto; if (t === 'recolor') { o.from = o.from || null; o.to = '#2f5fd0'; } if (t === 'erase') o.brush = 28; return { ...o, ...modelDefaults(t) }; };
+  const brand = () => { try { return getClient(ed.doc.clientId)?.colors || null; } catch { return null; } };
   const useModelCut = () => tool === 'cutout' && opts.engine === 'model' && ai;
   opts = optsFor(tool);
 
@@ -76,6 +81,7 @@ export async function openAdvanced(ed, layerId, startTool = null) {
     if (tool === 'upscale') { result = null; paint(); return; }
     if (tool === 'erase' && !mask.some(v => v)) { result = null; paint(); return; }
     if (tool === 'recolor' && !opts.from) { result = null; paint(); return; }
+    if (tool === 'sky' && opts.style === 'photo' && !opts.skyImg) { result = null; paint(); return; }
     busy = true; busyTag.classList.remove('hidden');
     if (useModelCut()) {
       try {
@@ -87,6 +93,7 @@ export async function openAdvanced(ed, layerId, startTool = null) {
     try { result = await runAsync(tool, base, { ...opts, mask: tool === 'erase' ? dilate(mask, PW, PH, 1) : null }); }
     catch (e) { toast('Önizleme yapılamadı: ' + (e.message || e), { kind: 'bad' }); result = null; }
     busy = false; busyTag.classList.add('hidden'); paint();
+    if (tool === 'sky') drawControls();
   }
   const soon = (ms = 220) => { clearTimeout(timer); timer = setTimeout(preview, ms); };
 
@@ -107,11 +114,11 @@ export async function openAdvanced(ed, layerId, startTool = null) {
   ov.addEventListener('pointerup', endStroke); ov.addEventListener('pointercancel', endStroke);
 
   // ——— araç seçimi ———
-  const groups = [...new Set(ADVANCED_TOOLS.map(t => t.group))];
+  const groups = [...new Set(visible.map(t => t.group))];
   const chips = h('div', { class: 'adv-tools', id: 'adv-tools' });
   const drawChips = () => {
     chips.replaceChildren(...groups.map(g => h('div', { class: 'adv-group' }, h('div', { class: 'tiny' }, g),
-      h('div', { class: 'chips' }, ADVANCED_TOOLS.filter(t => t.group === g).map(t => h('button', { type: 'button', class: 'chip' + (t.id === tool ? ' on' : ''), 'data-tool': t.id, id: 'adv-t-' + t.id, title: t.hint,
+      h('div', { class: 'chips' }, visible.filter(t => t.group === g).map(t => h('button', { type: 'button', class: 'chip' + (t.id === tool ? ' on' : ''), 'data-tool': t.id, id: 'adv-t-' + t.id, title: t.hint,
         onclick: () => { tool = t.id; opts = optsFor(t.id); result = null; subj = null; subjMask = null; drawChips(); drawControls(); soon(0); } }, t.label))))));
   };
   const controls = h('div', { class: 'col adv-controls', id: 'adv-controls' });
@@ -144,9 +151,34 @@ export async function openAdvanced(ed, layerId, startTool = null) {
           btn('Yeniden seç', () => { picking = true; toast('Fotoğrafta bir renge dokun', { ms: 1400 }); }, { cls: 'sm ghost' })),
         colorField('Yeni renk', opts.to, v => { opts.to = v; soon(); }, v => { opts.to = v; soon(0); }));
     }
+    if (t.choices) {
+      const [ck, list] = t.choices;
+      controls.append(h('div', { class: 'chips', id: 'adv-choice' }, list.map(([v, lbl]) => h('button', { type: 'button', class: 'chip' + (opts[ck] === v ? ' on' : ''), id: 'adv-ch-' + v,
+        onclick: () => { opts[ck] = v; drawControls(); if (tool === 'sky' && v === 'photo' && !opts.skyImg) pickSkyPhoto(); else soon(0); } }, lbl))));
+    }
+    if (tool === 'sky') {
+      if (opts.style === 'photo') controls.append(h('div', { class: 'btnrow' }, btn(opts.skyImg ? 'Başka gökyüzü fotoğrafı' : 'Gökyüzü fotoğrafı seç', () => pickSkyPhoto(), { icon: 'image', cls: 'sm', id: 'adv-sky-photo' })));
+      controls.append(h('div', { class: 'tiny' }, 'Göğü kendim buluyorum. Ağaç dalları ve çatı kenarları yumuşak geçer; ön plan yeni göğün ışığına hafifçe uyar.'));
+      if (result?.note === 'nosky') controls.append(h('div', { class: 'tiny warn', id: 'adv-sky-none' }, 'Bu fotoğrafta değiştirilecek bir gökyüzü bulamadım.'));
+    }
+    for (const [k, label] of (t.colors2 || [])) controls.append(colorField(label, opts[k], v => { opts[k] = v; soon(); }, v => { opts[k] = v; soon(0); }));
+    if (tool === 'art-duotone' && brand()?.primary) controls.append(h('div', { class: 'tiny' }, 'Renkler müşterinin marka renklerinden geldi.'));
     for (const [k, label] of (t.sliders || [])) if (!(useModelCut() && k === 'tolerance')) controls.append(slider({ label, value: opts[k], min: 0, max: 100, unit: '%', onInput: v => { opts[k] = v; soon(); }, onChange: v => { opts[k] = v; soon(0); } }));
     if (tool === 'upscale') controls.append(h('div', { class: 'tiny' }, 'Uygula\'ya dokununca fotoğraf iki katına büyütülüp keskinleştirilir. Yapay zeka gibi detay uydurmaz; yazı ve yüz gibi ince detaylar sınırlı kalır.'));
     if (ALTERS_REALITY.has(tool)) controls.append(h('div', { class: 'tiny warn' }, 'Bu araç fotoğraftaki gerçeği değiştirir. Dışa aktarmada "Temsili görseldir" yazısını eklemeyi hatırlatırım.'));
+  }
+
+  function pickSkyPhoto() {
+    const inp = h('input', { type: 'file', accept: 'image/*', style: 'display:none' });
+    inp.addEventListener('change', async () => {
+      const f = inp.files?.[0]; inp.remove(); if (!f) return;
+      try {
+        const d = await decodeImage(f, { maxSide: 1600 });
+        const c = downscale(d.img, d.w, d.h, 1600); d.img.close?.(); if (d.url) URL.revokeObjectURL(d.url);
+        skyPhoto = getData(c); opts.skyImg = skyPhoto; opts.style = 'photo'; drawControls(); soon(0);
+      } catch (e) { toast('Fotoğraf açılamadı: ' + (e.message || e), { kind: 'bad' }); }
+    });
+    document.body.append(inp); inp.click();
   }
 
   // ——— tanıma modeli yardımcıları ———
@@ -195,10 +227,12 @@ export async function openAdvanced(ed, layerId, startTool = null) {
     if (busy) return;
     if (tool === 'erase' && !mask.some(v => v)) return toast(opts.pick === 'tap' && ai ? 'Önce silinecek şeye dokun' : 'Önce silinecek yeri boya');
     if (tool === 'recolor' && !opts.from) return toast('Önce fotoğrafta değişecek renge dokun');
+    if (tool === 'sky' && opts.style === 'photo' && !opts.skyImg) return toast('Önce bir gökyüzü fotoğrafı seç');
     busy = true; applyBtn.disabled = true; busyTag.textContent = 'Tam çözünürlükte uygulanıyor…'; busyTag.classList.remove('hidden');
     try {
       const Lc = L(); const rec = await getAsset(Lc.assetId);
-      const cap = tool === 'upscale' ? 3000 : FULL_CAP;
+      const T = ADVANCED_TOOLS.find(x => x.id === tool);
+      const cap = tool === 'upscale' ? 3000 : (T?.cap || FULL_CAP);
       const src = await assetCanvas(Lc.assetId, cap);
       if (!src) throw new Error('Fotoğrafın aslı bulunamadı');
       let out;
@@ -237,7 +271,7 @@ export async function openAdvanced(ed, layerId, startTool = null) {
   }
 
   drawChips(); drawControls();
-  const s = sheet({ title: 'İleri araçlar', cls: 'adv-sheet', full: true, body: h('div', { class: 'adv' }, stage, actions, controls, chips) });
+  const s = sheet({ title: artOnly ? 'Sanat modları' : 'İleri araçlar', cls: 'adv-sheet', full: true, body: h('div', { class: 'adv' }, stage, actions, controls, chips) });
   paint(); soon(0);
   return { close: () => s.close(), get state() { return { tool, opts, result, mask } } };
 }
@@ -311,7 +345,7 @@ async function eraseFull(src, mask, PW, PH) {
 }
 
 function upscale2x(src) {
-  const W = Math.min(6000, src.width * 2), H = Math.round(src.height * (W / src.width));
+  const { w: W, h: H } = fitArea(Math.min(6000, src.width * 2), Math.round(src.height * (Math.min(6000, src.width * 2) / src.width)), { maxPx: 12000000 }); // iPhone tuval sınırı
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, W, H);
   const id = x.getImageData(0, 0, W, H); const sh = unsharp(id, 0.55, 1.4);

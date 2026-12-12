@@ -4,6 +4,8 @@
 import { clamp } from './util.js';
 import { gaussBlur, lowBlur, rgb2hsl, hsl2rgb } from './develop.js';
 import { nightRender, nightGrade } from './night.js';
+import { ART_TOOLS, runArt } from './art.js';
+import { replaceSky, SKIES } from './sky.js';
 
 const mk = (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
 const copy = img => ({ width: img.width, height: img.height, data: new Uint8ClampedArray(img.data) });
@@ -398,6 +400,10 @@ export const ADVANCED_TOOLS = [
   { id: 'recolor', label: 'Renk değiştirme', hint: 'Duvar, araba boyası, kıyafet', group: 'Silme ve değiştirme', colors: true, sliders: [['tolerance', 'Yakın renkleri de al', 50]] },
   { id: 'window', label: 'Pencere dengeleme', hint: 'İçerisi aydınlık, pencere dışı yanmamış', group: 'Emlak için özel', sliders: [['amount', 'Güç', 70]] },
   { id: 'grass', label: 'Çim yeşillendirme', hint: 'Kuru çimi canlı yeşile çevirir', group: 'Emlak için özel', sliders: [['amount', 'Güç', 70]] },
+  { id: 'sky', label: 'Gökyüzü değiştirme', hint: 'Soluk ya da bulutsuz göğü canlı bir gökle değiştirir', group: 'Emlak için özel',
+    choices: ['style', [...Object.entries(SKIES).map(([k, v]) => [k, v.label]), ['photo', 'Kendi fotoğrafım']], 'clouds'],
+    sliders: [['amount', 'Güç', 100], ['match', 'Ön planı göğe uydur', 50]] },
+  ...ART_TOOLS,
 ];
 
 // Tek giriş noktası: araç kimliği + seçenekler → sonuç
@@ -418,7 +424,8 @@ export function runTool(id, img, o = {}) {
     case 'cutout': return cutout(img, p('tolerance'), p('feather'));
     case 'night': return nightRender(img, o);
     case 'nightgrade': return nightGrade(img, o);
-    default: return copy(img);
+    case 'sky': return replaceSky(img, { style: o.style === 'photo' ? 'clouds' : o.style, amount: o.amount ?? 100, match: o.match ?? 50, skyImg: o.style === 'photo' ? o.skyImg || null : null });
+    default: return id.startsWith('art-') ? runArt(id, img, o) : copy(img);
   }
 }
 // Gerçeği değiştiren araçlar: dışa aktarmada "Temsili görseldir" hatırlatması için

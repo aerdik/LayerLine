@@ -2,7 +2,7 @@
 // otomatik düzeltme, önce/sonra, ayar kopyala/seçerek yapıştır, kayıtlı ön ayarlar, .cube içe alma.
 // Orijinal fotoğraf hiç değişmez; ayarlar katmanın "adjust" alanında saklanır (bozmadan düzenleme).
 import { h, btn, iconBtn, toast, sheet, slider, toggle, segmented, promptBox, confirmBox, pickFiles, icon } from './dom.js';
-import { ADJ_DEFAULTS, HSL_BANDS, normAdjust, isNeutral, analyze, autoAdjust, AUTO_PARTS, parseCube } from '../core/develop.js';
+import { ADJ_DEFAULTS, HSL_BANDS, normAdjust, isNeutral, analyze, autoAdjust, AUTO_PARTS, parseCube, autoGeo } from '../core/develop.js';
 import { LUT_SETS, allPacks, registerCustomLut, customLuts } from '../core/luts.js';
 import { developImage, setDraft } from '../core/devcache.js';
 import { cache as assetCache } from './assets.js';
@@ -199,6 +199,17 @@ export async function openDevelop(ed, layerId) {
       h('button', { type: 'button', class: 'chip add', id: 'dv-save-preset', onclick: async () => { const n = await promptBox('Ön ayarın adı', 'Benim ayarım'); if (!n) return; await savePreset(n.slice(0, 40), adj); drawPresets(); toast('Kaydedildi. Toplu düzenlemede de kullanabilirsin.'); } }, icon('plus', 'small'), 'Kaydet'));
   }
 
+  // Duvar ve kolon kenarlarını bulup dik yapar (küçük kopyada arar, ayar olarak kaydeder)
+  function autoVertical() {
+    const c = developImage(a.img, a.w, a.h, {}, 240);
+    const id = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height);
+    const r = autoGeo(id);
+    if (r.reason === 'flat') return toast('Bu fotoğrafta düzeltilecek dik çizgi bulamadım', { ms: 1800 });
+    if (r.reason === 'straight') { if (adj.vert || adj.rotate) { adj.vert = 0; adj.rotate = 0; rebuild(); commit('force'); } return toast('Dik çizgiler zaten düz görünüyor', { ms: 1600 }); }
+    adj.vert = r.vert; adj.rotate = r.rotate; rebuild(); commit('force');
+    toast(`Dikey çizgiler düzeltildi (perspektif ${r.vert}, düzleme ${r.rotate}°). Kaydırıcılarla ince ayar yapabilirsin.`, { ms: 2400 });
+  }
+
   function rebuild() {
     const g = id => ADJ_GROUPS.find(x => x.id === id).keys;
     controls.replaceChildren(
@@ -208,7 +219,7 @@ export async function openDevelop(ed, layerId) {
       section('Ayrıntı', g('detail').map(sl), false, 'dv-detail'),
       section('Atmosfer paketleri', [lutWrap], false, 'dv-lut'),
       section('Renk kanalları (HSL)', [hslBlock()], false, 'dv-hsl'),
-      section('Perspektif ve düzleme', [h('div', { class: 'hint' }, 'Eğik duvar ve kolonları düzelt. Kenarlar otomatik doldurulur.'), ...g('geo').map(sl)], false, 'dv-geo'),
+      section('Perspektif ve düzleme', [h('div', { class: 'hint' }, 'Eğik duvar ve kolonları düzelt. Kenarlar otomatik doldurulur.'), h('div', { class: 'btnrow' }, btn('Otomatik dikey', () => autoVertical(), { icon: 'wand', cls: 'sm', id: 'dv-autogeo' })), ...g('geo').map(sl)], false, 'dv-geo'),
       section('Kalibrasyon', [calibBlock()], false, 'dv-calib'),
       section('Otomatik neleri düzeltsin', [partsEditor(parts)], false, 'dv-parts'));
     drawLuts();

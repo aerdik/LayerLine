@@ -309,6 +309,38 @@ export function geoWarp(img, o) {
   img.data.set(out);
 }
 
+// Otomatik dikey düzeltme: duvar, kolon ve pencere kenarlarını dik yapan perspektif ve düzleme değeri.
+// Dik kenarlar sütunlarda toplanır; en derli toplu olduğu ayar aranır. img küçük bir kopya olmalı (~240 px).
+export function verticalScore(img) {
+  const { width: w, height: h, data } = img, col = new Float64Array(w);
+  const Y = new Float32Array(w * h); for (let i = 0, p = 0; i < w * h; i++, p += 4) Y[i] = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+  const m = Math.max(2, Math.round(Math.min(w, h) * 0.04)); // kenardaki doldurma payı sayılmaz
+  for (let y = m; y < h - m; y++) for (let x = m; x < w - m; x++) {
+    const i = y * w + x;
+    const gx = (Y[i + 1 - w] + 2 * Y[i + 1] + Y[i + 1 + w]) - (Y[i - 1 - w] + 2 * Y[i - 1] + Y[i - 1 + w]);
+    const gy = (Y[i - 1 + w] + 2 * Y[i + w] + Y[i + 1 + w]) - (Y[i - 1 - w] + 2 * Y[i - w] + Y[i + 1 - w]);
+    const ax = Math.abs(gx); if (ax > 40 && ax > 2 * Math.abs(gy)) col[x] += ax;
+  }
+  let s1 = 0, s2 = 0; for (let x = 0; x < w; x++) { s1 += col[x]; s2 += col[x] * col[x]; }
+  return { score: s1 > 0 ? (s2 / (s1 * s1)) * w : 0, energy: s1 / (w * h) };
+}
+export function autoGeo(img, { rotate = true, maxVert = 50 } = {}) {
+  const evalAt = (vert, rot) => { const c = { width: img.width, height: img.height, data: new Uint8ClampedArray(img.data) }; if (vert || rot) geoWarp(c, { vert, horiz: 0, rotate: rot }); return verticalScore(c).score; };
+  const base = verticalScore(img);
+  if (base.energy < 0.6) return { vert: 0, rotate: 0, gain: 0, reason: 'flat' }; // dik çizgi yok
+  let bv = 0, br = 0, best = evalAt(0, 0); const s0 = best;
+  const tryV = list => { for (const v of list) { const sc = evalAt(v, br); if (sc > best * 1.002) { best = sc; bv = v; } } };
+  const tryR = list => { for (const r of list) { const sc = evalAt(bv, r); if (sc > best * 1.002) { best = sc; br = r; } } };
+  const range = (a, b, st) => { const o = []; for (let v = a; v <= b + 1e-9; v += st) o.push(Math.round(v * 10) / 10); return o; };
+  tryV(range(-maxVert, maxVert, 5));
+  if (rotate) tryR(range(-5, 5, 0.5));
+  tryV(range(Math.max(-maxVert, bv - 4), Math.min(maxVert, bv + 4), 1));
+  if (rotate) tryR(range(br - 0.4, br + 0.4, 0.1));
+  const gain = s0 > 0 ? best / s0 - 1 : 0;
+  if (gain < 0.03) return { vert: 0, rotate: 0, gain, reason: 'straight' }; // zaten düz
+  return { vert: bv, rotate: Math.round(br * 10) / 10, gain };
+}
+
 // Uzamsal ton işlemleri: netlik (clarity), pus giderme, vinyet, keskinlik, gürültü azaltma
 export function spatialPass(img, o, scaleRef = 1) {
   const { width: w, height: h, data } = img; const n = w * h;

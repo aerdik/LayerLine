@@ -1,6 +1,15 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.3.0';
+export const VERSION = '0.4.0';
 export const CHANGES = [
+  {
+    v: '0.4.0', date: '2026-12-12', title: 'Sanat modları ve gökyüzü',
+    items: [
+      'Sanat modları (fotoğrafı seç > Sanat): eskiz, kara kalem, mürekkep, mavi plan, sulu boya, yağlı boya, pastel, vintage, film, eskimiş baskı, polaroid, ışık sızıntısı, siyah beyaz, halftone, iki renk (marka renkleriyle) ve mozaik',
+      'Gökyüzü değiştirme (İleri > Gökyüzü değiştirme): açık mavi, bulutlu, gün batımı, dramatik, mavi saat ya da kendi gökyüzü fotoğrafın; dal ve çatı kenarları korunur, ön plan yeni ışığa uyar',
+      'Otomatik dikey (Düzenle > Perspektif): eğik duvar ve kolonları tek dokunuşla dik yapar',
+      'Büyük fotoğraflarda iPhone koruması: 48 MP ve üstü dosyalar gerektiği kadar küçük açılır, uygulama kapanmaz ya da boş görüntü vermez',
+    ],
+  },
   {
     v: '0.3.0', date: '2026-12-12', title: 'Tanıma modeli: dokun, seçsin',
     items: [
@@ -16,11 +25,11 @@ export const CHANGES = [
     items: [
       'Müşteri kartları: logo çeşitleri, renkler, fontlar, emlakçılar, hashtag ve yasal bilgiler bir kere girilir',
       'Sektöre göre hazır şablonlar: emlak, yemek, giyim, sanayi, galeri ve dahası',
-      'Fotoğraf araçları: otomatik ışık ve renk, perspektif, gökyüzü, LUT atmosfer paketleri',
+      'Fotoğraf araçları: otomatik ışık ve renk, perspektif, LUT atmosfer paketleri',
       '20 fotoğrafı tek tuşla, her birini kendine göre düzenleme ve seri eşitleme',
       'Bölünmüş carousel, Instagram profil önizlemesi, gölge ve katman efektleri',
       'Kişiselleştirilebilir araç çubuğu, kısayollar, okunabilirlik kontrolü',
-      'İleri araçlar: kumlanma, sis, nesne silme, pencere dengeleme, sanat modları',
+      'İleri araçlar: kumlanma, sis, nesne silme, pencere dengeleme',
       'Gece stüdyosu: gündüzü geceye çevir, pencere ve lambaları tek tek yak',
       'İçerik takvimi, sürüm geçmişi ve çizim stüdyosu',
     ],
