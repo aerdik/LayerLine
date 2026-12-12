@@ -1,6 +1,19 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.11.0';
+export const VERSION = '0.12.0';
 export const CHANGES = [
+  {
+    v: '0.12.0', date: '2026-12-12', title: 'Plaka kapatma, öne çıkan kapak seti, kat planı',
+    items: [
+      'Plaka kapat (Ekle › Plaka kapat, ya da fotoğraf seçiliyken Plaka): plakaya bir kez dokun, kendisi bulur ve eğimine göre kutuyu oturtur. Bulamazsa kutu yine konur, sürükleyip köşesinden büyütürsün',
+      'Plakayı dört şekilde kapat: bulanık, pikselli, müşterinin logosuyla ya da yazıyla (galeri adı, telefon…). Logolu ve yazılı kapakta zemin rengi, yazı rengi ve ince çerçeve senin elinde. Birden çok araçta her plakaya ayrı dokunursun',
+      'Öne çıkan kapak seti (Başlangıç › Müşteri işleri): müşterinin sektörüne göre hazır kapak listesi (emlakta Satılık, Kiralık, Satıldı, Arsa…; galeride Sıfır, İkinci el, Takas…; yemekte Menü, Kampanya…). Renkler müşteri kartından gelir',
+      'Kapaklarda 5 stil: dolu renk, geçişli, halkalı, açık ton, koyu. Her kapağın adını, ikonunu değiştir, ekle, çıkar. İkon Instagram\'ın kestiği ortadaki dairede kalır',
+      'Kapakları tek dokunuşla ZIP olarak indir ya da Fotoğraflar\'a kaydet; dosyalar sırayla adlanır (01-satilik.png…)',
+      'Kat planı (Ekle › Kat planı, ya da Başlangıç › Müşteri işleri): odaları adı ve metresiyle yaz, kapıyı ve pencereyi hangi duvarda olduğunu seçerek koy. Odaları sürükleyip birbirine daya, kenarlar yapışır',
+      'Her odanın m² hesabı ve toplam alan kendiliğinden yazılır. Başlık, ölçüleri göster, "Ölçüler yaklaşıktır" notu, duvar ve zemin rengi ayarlanır. Plan sonradan Planı düzenle ile yeniden açılır',
+      'Nerede bulurum? aramasında yeni araçlar: plaka, kat planı, öne çıkan kapak',
+    ],
+  },
   {
     v: '0.11.0', date: '2026-12-12', title: 'Çoklu seçim, Parçalarım, panorama ve renk araçları',
     items: [

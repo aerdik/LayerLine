@@ -36,6 +36,7 @@ const app = {
   async openTemplates(opts = {}) { this.editor = null; const { openTemplates } = await import('./ui/tplpick.js'); return openTemplates(this, opts); },
   async openBulkPosts(opts = {}) { this.editor = null; const { openBulkPosts } = await import('./ui/bulkposts.js'); return openBulkPosts(this, opts); },
   async openBatch(opts = {}) { this.editor = null; const { openBatch } = await import('./ui/batch.js'); return openBatch(this, opts); },
+  async openHighlights(opts = {}) { const { openHighlights } = await import('./ui/highlights.js'); return openHighlights(this, opts); },
   async openPanorama(opts = {}) { const { openPanorama } = await import('./ui/pano.js'); return openPanorama(this, opts); },
   async openImport() { this.editor = null; const { openImport } = await import('./ui/importer.js'); return openImport(this); },
   async openCalendar(opts = {}) { this.editor = null; const { openCalendar } = await import('./ui/calendar.js'); return openCalendar(this, opts); },
@@ -100,7 +101,7 @@ async function boot() {
     settings: () => app.openSettings(), backup: () => app.openSettings('storage'), storage: () => app.openSettings('storage'),
     trash: () => app.openSettings('trash'), 'ai-model': () => app.openSettings('ai'), about: () => app.openSettings('about'), consent: () => app.showConsent(true),
     update: () => app.openSettings('about'), accent: () => app.openSettings('look'), new: () => app.openStart(),
-    batch: () => app.openBatch(), panorama: () => app.openPanorama(), 'bulk-posts': () => app.openBulkPosts(), sd: () => app.openImport(), calendar: () => app.openCalendar(),
+    batch: () => app.openBatch(), panorama: () => app.openPanorama(), highlights: () => app.openHighlights(), 'bulk-posts': () => app.openBulkPosts(), sd: () => app.openImport(), calendar: () => app.openCalendar(),
     clients: () => app.openClients(), templates: () => app.openTemplates({}), 'my-templates': () => app.openTemplates({ group: 'mine' }), 'client-new': () => app.openClients().then(() => document.getElementById('cl-new')?.click()),
   });
   // "?p=id" ile doğrudan açılış (kestirme / ana ekran kısayolu için)

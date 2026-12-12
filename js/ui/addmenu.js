@@ -57,7 +57,9 @@ export async function openAddMenu(ed) {
     tile('icon', 'sparkle', 'İkon', 'Ev, araba, çatal…', () => import('./logo.js').then(x => x.openIconPicker(ed))),
     tile('pen', 'pen', 'Kalem', 'Kendi şeklin', () => import('./vectortools.js').then(x => x.openPen(ed))),
     tile('draw', 'brush', 'Serbest çizim', 'Parmakla çiz', () => import('./draw.js').then(x => x.openDraw(ed, null))),
-    tile('hide', 'blur', 'Gizle', 'Plaka, yüz', () => ed.addHide('blur')),
+    tile('floorplan', 'grid', 'Kat planı', 'Oda ölçüleriyle', () => import('./floorplan.js').then(x => x.openFloorPlan(ed))),
+    tile('plate', 'blur', 'Plaka kapat', 'Dokun, bulsun', () => import('./plate.js').then(x => x.openPlate(ed))),
+    tile('hide', 'blur', 'Gizle', 'Yüz, yazı', () => ed.addHide('blur')),
   ];
   const stickers = STICKERS.map(p => h('button', { class: 'stk-cell', type: 'button', id: 'add-stk-' + p.id, title: p.label, onclick: done(() => placeSticker(ed, p, { colors, font: heading })) }, stickerPreview(p, colors)));
 
