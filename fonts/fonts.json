@@ -1154,5 +1154,1114 @@
   "copyright": "Copyright 2019 The Sora Project Authors (https://github.com/sora-xor/sora-font)",
   "turkish": true,
   "missing": ""
+ },
+ {
+  "family": "Roboto Condensed",
+  "cat": "dar",
+  "faces": [
+   {
+    "file": "roboto-condensed-var.woff2",
+    "weight": "100 900"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2011 Google Inc. All Rights Reserved.",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Sofia Sans Condensed",
+  "cat": "dar",
+  "faces": [
+   {
+    "file": "sofia-sans-condensed-var.woff2",
+    "weight": "1 1000"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2019 The Sofia Sans Project Authors (https://github.com/lettersoup/Sofia-Sans)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Sofia Sans Extra Condensed",
+  "cat": "dar",
+  "faces": [
+   {
+    "file": "sofia-sans-extra-condensed-var.woff2",
+    "weight": "1 1000"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2019 The Sofia Sans Project Authors (https://github.com/lettersoup/Sofia-Sans)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Antonio",
+  "cat": "dar",
+  "faces": [
+   {
+    "file": "antonio-var.woff2",
+    "weight": "100 700"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2013 The Antonio Project Authors (https://github.com/googlefonts/antonioFont)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Mohave",
+  "cat": "dar",
+  "faces": [
+   {
+    "file": "mohave-var.woff2",
+    "weight": "300 700"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2019 The Mohave Project Authors (https://github.com/tokotype/Mohave-Typefaces)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Pathway Gothic One",
+  "cat": "dar",
+  "faces": [
+   {
+    "file": "pathway-gothic-one-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2013 The Pathway Gothic Project Authors (https://github.com/etunni/pathway-gothic), with Reserved Font Name \\'Pathway\\'",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Khand",
+  "cat": "dar",
+  "faces": [
+   {
+    "file": "khand-400.woff2",
+    "weight": "400"
+   },
+   {
+    "file": "khand-700.woff2",
+    "weight": "700"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2014 Indian Type Foundry (info@indiantypefoundry.com)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Smooch Sans",
+  "cat": "dar",
+  "faces": [
+   {
+    "file": "smooch-sans-var.woff2",
+    "weight": "100 900"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2016 The Smooch Sans Project Authors (https://github.com/googlefonts/smooch-sans)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Staatliches",
+  "cat": "dar",
+  "faces": [
+   {
+    "file": "staatliches-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2018 The Staatliches Project Authors (https://github.com/googlefonts/staatliches)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Asap Condensed",
+  "cat": "dar",
+  "faces": [
+   {
+    "file": "asap-condensed-400.woff2",
+    "weight": "400"
+   },
+   {
+    "file": "asap-condensed-700.woff2",
+    "weight": "700"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2018 The Asap Project Authors (https://github.com/Omnibus-Type/Asap)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "IBM Plex Sans Condensed",
+  "cat": "dar",
+  "faces": [
+   {
+    "file": "ibm-plex-sans-condensed-400.woff2",
+    "weight": "400"
+   },
+   {
+    "file": "ibm-plex-sans-condensed-700.woff2",
+    "weight": "700"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2019 IBM Corp. All rights reserved.",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Fira Sans Extra Condensed",
+  "cat": "dar",
+  "faces": [
+   {
+    "file": "fira-sans-extra-condensed-400.woff2",
+    "weight": "400"
+   },
+   {
+    "file": "fira-sans-extra-condensed-700.woff2",
+    "weight": "700"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Digitized data copyright 2012-2016, The Mozilla Foundation and Telefonica S.A.",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Six Caps",
+  "cat": "dar",
+  "faces": [
+   {
+    "file": "six-caps-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2010 by vernon adams (vern@newtypography.co.uk) with Reserved Font Names \\'Six Caps\\'. All rights reserved.",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Encode Sans Condensed",
+  "cat": "dar",
+  "faces": [
+   {
+    "file": "encode-sans-condensed-400.woff2",
+    "weight": "400"
+   },
+   {
+    "file": "encode-sans-condensed-700.woff2",
+    "weight": "700"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2012 The Encode Project Authors (impallari@gmail.com), with Reserved Font Name \\",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Pinyon Script",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "pinyon-script-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2022 The PinyonScript Project Authors (https://github.com/SorkinType/Pinyon)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Italianno",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "italianno-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2009 The Italianno Project Authors (https://github.com/googlefonts/italianno)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Damion",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "damion-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2014 The Damion Project Authors (https://github.com/googlefonts/damionFont)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Courgette",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "courgette-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2012, Sorkin Type Co (www.sorkintype.com eben@eyebytes.com) with Reserved Font Name \\",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Kalam",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "kalam-400.woff2",
+    "weight": "400"
+   },
+   {
+    "file": "kalam-700.woff2",
+    "weight": "700"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2014 Indian Type Foundry (info@indiantypefoundry.com)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Petit Formal Script",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "petit-formal-script-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2011, Pablo Impallari (www.impallari.com|impallari@gmail.com), Copyright (c) 2011, Brenda Gallo. (gbrenda1987@gmail.com), Copyright (c) 2011, Rodrigo Fuenzalida (www.rfuenzalida.com|hello@rfuenzalida.com),   with Reserved Font Name Petit Formal Script.",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Allison",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "allison-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2020 The Allison Project Authors (https://github.com/googlefonts/allison)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Birthstone",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "birthstone-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2019 The Birthstone Project Authors (https://github.com/googlefonts/birthstone)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Ephesis",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "ephesis-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2004-2021 The Ephesis Project Authors (https://github.com/googlefonts/ephesis)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Imperial Script",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "imperial-script-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2008 The Imperial Script Project Authors (https://github.com/googlefonts/imperial-script)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Ms Madi",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "ms-madi-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2018 The Ms Madi Project Authors (https://github.com/googlefonts/ms-madi)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Corinthia",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "corinthia-400.woff2",
+    "weight": "400"
+   },
+   {
+    "file": "corinthia-700.woff2",
+    "weight": "700"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2010 The Corinthia Project Authors (https://github.com/googlefonts/corinthia)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Lavishly Yours",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "lavishly-yours-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2014-2021 The Lavishly Yours Project Authors (https://github.com/googlefonts/lavishly-yours)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Mea Culpa",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "mea-culpa-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2003-2021 The Mea Culpa Project Authors (https://github.com/googlefonts/mea-culpa)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Bad Script",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "bad-script-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2011 The Bad Script Project Authors (https://github.com/alexeiva/badscript)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Marck Script",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "marck-script-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2011, Denis Masharov <denis.masharov@gmail.com>, Marck Fogel, with Reserved Font Names \\",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Playball",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "playball-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2011 The Playball Project Authors (https://github.com/googlefonts/play-ball)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Yesteryear",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "yesteryear-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2011 by Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved Font Name \\",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Arizonia",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "arizonia-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2007-2021 The Arizonia Project Authors (https://github.com/googlefonts/arizonia)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Patrick Hand",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "patrick-hand-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2010-2012 Patrick Wagesreiter (mail@patrickwagesreiter.at)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Shadows Into Light Two",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "shadows-into-light-two-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2012, Kimberly Geswein (kimberlygeswein@gmail.com).",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "WindSong",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "windsong-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2013 The WindSong Project Authors (https://github.com/googlefonts/windsong)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Luxurious Script",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "luxurious-script-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2015-2021 The Luxurious Project Authors (https://github.com/googlefonts/luxurious)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Bonheur Royale",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "bonheur-royale-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2005-2021 The Bonheur Royale Project Authors (https://github.com/googlefonts/bonheur-royale)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Passions Conflict",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "passions-conflict-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2004 The Hurricane Project Authors (https://github.com/googlefonts/passions-conflict)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Sassy Frass",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "sassy-frass-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2008 The Sassy Frass Project Authors (https://github.com/googlefonts/sassy-frass)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Comforter",
+  "cat": "el",
+  "faces": [
+   {
+    "file": "comforter-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2015 The Comforter Project Authors (https://github.com/googlefonts/comforter)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Lato",
+  "cat": "sade",
+  "faces": [
+   {
+    "file": "lato-400.woff2",
+    "weight": "400"
+   },
+   {
+    "file": "lato-700.woff2",
+    "weight": "700"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2011-2015 by tyPoland Lukasz Dziedzic (http://www.typoland.com/) with Reserved Font Name \\",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Raleway",
+  "cat": "sade",
+  "faces": [
+   {
+    "file": "raleway-var.woff2",
+    "weight": "100 900"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2010 The Raleway Project Authors (impallari@gmail.com), with Reserved Font Name \\",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Mulish",
+  "cat": "sade",
+  "faces": [
+   {
+    "file": "mulish-var.woff2",
+    "weight": "200 1000"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2016 The Mulish Project Authors (https://github.com/googlefonts/mulish)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Urbanist",
+  "cat": "sade",
+  "faces": [
+   {
+    "file": "urbanist-var.woff2",
+    "weight": "100 900"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2021 The Urbanist Project Authors (https://github.com/coreyhu/Urbanist)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Lexend",
+  "cat": "sade",
+  "faces": [
+   {
+    "file": "lexend-var.woff2",
+    "weight": "100 900"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2019 The Lexend Project Authors (https://github.com/googlefonts/lexend)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Red Hat Display",
+  "cat": "sade",
+  "faces": [
+   {
+    "file": "red-hat-display-var.woff2",
+    "weight": "300 900"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2024 The Red Hat Project Authors (https://github.com/RedHatOfficial/RedHatFont)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Kanit",
+  "cat": "sade",
+  "faces": [
+   {
+    "file": "kanit-400.woff2",
+    "weight": "400"
+   },
+   {
+    "file": "kanit-700.woff2",
+    "weight": "700"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2020 The Kanit Project Authors (https://github.com/cadsondemak/kanit)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Albert Sans",
+  "cat": "sade",
+  "faces": [
+   {
+    "file": "albert-sans-var.woff2",
+    "weight": "100 900"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2021 The Albert Sans Project Authors (https://github.com/usted/Albert-Sans)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Onest",
+  "cat": "sade",
+  "faces": [
+   {
+    "file": "onest-var.woff2",
+    "weight": "100 900"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2021 The Onest Project Authors (https://github.com/simpals/onest)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Be Vietnam Pro",
+  "cat": "sade",
+  "faces": [
+   {
+    "file": "be-vietnam-pro-400.woff2",
+    "weight": "400"
+   },
+   {
+    "file": "be-vietnam-pro-700.woff2",
+    "weight": "700"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2021 The Be Vietnam Pro Project Authors (https://github.com/bettergui/BeVietnamPro)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Barlow",
+  "cat": "sade",
+  "faces": [
+   {
+    "file": "barlow-400.woff2",
+    "weight": "400"
+   },
+   {
+    "file": "barlow-700.woff2",
+    "weight": "700"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Public Sans",
+  "cat": "sade",
+  "faces": [
+   {
+    "file": "public-sans-var.woff2",
+    "weight": "100 900"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2015 The Public Sans Project Authors (https://github.com/uswds/public-sans)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Hanken Grotesk",
+  "cat": "sade",
+  "faces": [
+   {
+    "file": "hanken-grotesk-var.woff2",
+    "weight": "100 900"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2021 The Hanken Grotesk Project Authors (https://github.com/marcologous/hanken-grotesk)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Instrument Sans",
+  "cat": "sade",
+  "faces": [
+   {
+    "file": "instrument-sans-var.woff2",
+    "weight": "400 700"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2022 The Instrument Sans Project Authors (https://github.com/Instrument/instrument-sans)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Bricolage Grotesque",
+  "cat": "sade",
+  "faces": [
+   {
+    "file": "bricolage-grotesque-var.woff2",
+    "weight": "200 800"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Jost",
+  "cat": "sade",
+  "faces": [
+   {
+    "file": "jost-var.woff2",
+    "weight": "100 900"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2020 The Jost Project Authors (https://github.com/indestructible-type/Jost)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Josefin Sans",
+  "cat": "sade",
+  "faces": [
+   {
+    "file": "josefin-sans-var.woff2",
+    "weight": "100 700"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2010 The Josefin Sans Project Authors (https://github.com/ThomasJockin/JosefinSansFont-master), with Reserved Font Name \\",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Cormorant",
+  "cat": "tirnakli",
+  "faces": [
+   {
+    "file": "cormorant-var.woff2",
+    "weight": "300 700"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2015 The Cormorant Project Authors (github.com/CatharsisFonts/Cormorant)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Cinzel",
+  "cat": "tirnakli",
+  "faces": [
+   {
+    "file": "cinzel-var.woff2",
+    "weight": "400 900"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Marcellus",
+  "cat": "tirnakli",
+  "faces": [
+   {
+    "file": "marcellus-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2012 by Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved Font Name \\",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Gilda Display",
+  "cat": "tirnakli",
+  "faces": [
+   {
+    "file": "gilda-display-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2012 The Gilda Display Project Authors (https://github.com/etunni/gilda-display) with Reserved Font Name \\'Gilda\\'.",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "DM Serif Text",
+  "cat": "tirnakli",
+  "faces": [
+   {
+    "file": "dm-serif-text-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2014 - 2017 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name \\'Source\\'. Copyright 2019 Google LLC.",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Bowlby One SC",
+  "cat": "gosterisli",
+  "faces": [
+   {
+    "file": "bowlby-one-sc-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2011, vernon adams (vern@newtypography.co.uk), with Reserved Font Names \\",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Shrikhand",
+  "cat": "gosterisli",
+  "faces": [
+   {
+    "file": "shrikhand-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright (c) 2015 Jonny Pinhorn (jonpinhorn.typedesign@gmail.com)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Bungee Shade",
+  "cat": "gosterisli",
+  "faces": [
+   {
+    "file": "bungee-shade-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2023 The Bungee Project Authors (https://github.com/djrrb/Bungee)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Climate Crisis",
+  "cat": "gosterisli",
+  "faces": [
+   {
+    "file": "climate-crisis-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2020 The Climate Crisis Project Authors (https://github.com/dancoull/ClimateCrisis)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Bangers",
+  "cat": "kalin",
+  "faces": [
+   {
+    "file": "bangers-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2010 The Bangers Project Authors (https://github.com/googlefonts/bangers)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Luckiest Guy",
+  "cat": "kalin",
+  "faces": [
+   {
+    "file": "luckiest-guy-400.woff2",
+    "weight": "400"
+   }
+  ],
+  "license": "Apache License 2.0",
+  "copyright": "Copyright (c) 2010 by Brian J. Bonislawsky DBA Astigmatic (AOETI). All rights reserved. Available under the Apache 2.0 licence. http://www.apache.org/licenses/LICENSE-2.0.html",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Roboto",
+  "cat": "sade",
+  "faces": [
+   {
+    "file": "roboto-var.woff2",
+    "weight": "100 900"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
+ },
+ {
+  "family": "Open Sans",
+  "cat": "sade",
+  "faces": [
+   {
+    "file": "open-sans-var.woff2",
+    "weight": "300 800"
+   }
+  ],
+  "license": "SIL Open Font License 1.1",
+  "copyright": "Copyright 2020 The Open Sans Project Authors (https://github.com/googlefonts/opensans)",
+  "turkish": true,
+  "missing": "",
+  "added": "0.13.0"
  }
 ]

@@ -1,6 +1,22 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.12.0';
+export const VERSION = '0.12.1';
 export const CHANGES = [
+  {
+    v: '0.12.1', date: '2026-12-12', title: 'Gece stüdyosu ve otomatik ayar yenilendi',
+    items: [
+      'Otomatik ayar artık fotoğrafı bozmuyor: beyaz iç mekânları griye çevirmiyor, sarı cepheyi, sonbahar renklerini, gün batımı sıcaklığını olduğu gibi bırakıyor. Yalnız gerçekten renk kayması olan fotoğrafı (sarı ampul, mavi gölge) düzeltiyor',
+      'Otomatik ayar her sonucu kendi kontrol ediyor: ışığı patlatmıyor, gölgeleri kapkara yapmıyor, renkleri abartmıyor. Karanlık fotoğrafı daha çok, düzgün fotoğrafı daha az açıyor',
+      'Otomatik gücü kaydırıcısı: Otomatik\'e bastıktan sonra altta çıkar. %70 ile başlar, 0–150 arası istediğin kadar az ya da çok uygula. Seçtiğin güç sonraki fotoğraflarda ve toplu düzenlemede de kullanılır',
+      'Gece stüdyosu baştan yazıldı: güneşin bıraktığı sert gölgeler ve parlak cephe bastırılıyor, yerine gökten gelen yumuşak, soğuk "mavi saat" ışığı geliyor. Fotoğraf gerçekten akşam çekilmiş gibi duruyor',
+      'Gökyüzü tepede koyu lacivert, ufukta açık mavi; Akşam tonu ufka hafif mercan rengi katar. Bulut dokusu az da olsa kalıyor',
+      'Pencere ışığı gerçekçi: odanın içi tavandan yanıyor gibi, çerçeve ve kayıtlar karanlık kalıyor; her pencere birebir aynı renkte değil. Işık duvara ve pervaza aşağı doğru yayılarak vuruyor',
+      'Lamba ve sokak ışığı yüzeyin rengine göre aydınlatıyor: beyaz duvar sıcak parlıyor, koyu çimen az aydınlanıyor. Kaynağın etrafında hafif bir hale var',
+      'Çok pencereli cephede her oda yanmıyor: yaklaşık her dördüncü pencere kapalı başlıyor, dokunarak yakabilirsin. Ağaç ve çit artık pencere sanılmıyor',
+      'Büyük fotoğrafta gece dönüşümü daha hızlı ve daha az bellek harcıyor',
+      'Düzeltme: düzenlemede bir ayarı sıfıra geri çektiğinde eski değer bazen fotoğrafta kalıyordu, artık kalmıyor',
+      'Fontlara 70 yeni aile eklendi (dar başlık fontları, el yazıları, modern fontlar); hepsi Türkçe harfleri destekliyor',
+    ],
+  },
   {
     v: '0.12.0', date: '2026-12-12', title: 'Plaka kapatma, öne çıkan kapak seti, kat planı',
     items: [

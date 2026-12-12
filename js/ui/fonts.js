@@ -1,4 +1,4 @@
-// Font kütüphanesi: uygulamayla gelen 80 font + kendi yüklediğin fontlar. İnternetsiz çalışır.
+// Font kütüphanesi: uygulamayla gelen 150 civarı font + kendi yüklediğin fontlar. İnternetsiz çalışır.
 import { kv, store } from '../core/store.js';
 import { uid } from '../core/util.js';
 

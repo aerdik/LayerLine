@@ -2,7 +2,7 @@
 // otomatik düzeltme, önce/sonra, ayar kopyala/seçerek yapıştır, kayıtlı ön ayarlar, .cube içe alma.
 // Orijinal fotoğraf hiç değişmez; ayarlar katmanın "adjust" alanında saklanır (bozmadan düzenleme).
 import { h, btn, iconBtn, toast, sheet, slider, toggle, segmented, promptBox, confirmBox, pickFiles, icon } from './dom.js';
-import { ADJ_DEFAULTS, HSL_BANDS, normAdjust, isNeutral, analyze, autoAdjust, AUTO_PARTS, parseCube, autoGeo } from '../core/develop.js';
+import { ADJ_DEFAULTS, HSL_BANDS, normAdjust, isNeutral, analyze, autoAdjustImg, scaleAdjust, AUTO_PARTS, AUTO_STRENGTH_DEFAULT, parseCube, autoGeo } from '../core/develop.js';
 import { LUT_SETS, allPacks, registerCustomLut, customLuts } from '../core/luts.js';
 import { developImage, setDraft } from '../core/devcache.js';
 import { cache as assetCache } from './assets.js';
@@ -74,19 +74,22 @@ export async function importCube() {
 }
 
 // Otomatik düzeltmede hangi kısımların düzeltileceği (kullanıcı seçer, hatırlanır)
-export async function autoParts() { return { light: true, wb: true, contrast: true, color: true, detail: true, straight: false, ...((await kv.get('autoParts')) || {}) }; }
-export function statsOf(img, w, h) {
+export async function autoParts() { return { light: true, wb: true, contrast: true, color: true, detail: true, straight: false, ...((await kv.get('autoParts')) || {}), strength: await autoStrength() }; }
+export function smallData(img, w, h) {
   const c = developImage(img, w, h, {}, 480); // ayarsız küçük kopya
-  return analyze(c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height));
+  return c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height);
 }
-export function autoFor(img, w, h, parts, keep = {}) {
-  const a = autoAdjust(statsOf(img, w, h), parts);
-  if (parts.straight) a.noise = Math.max(a.noise || 0, 15);
+export function statsOf(img, w, h) { return analyze(smallData(img, w, h)); }
+export async function autoStrength() { const v = await kv.get('autoStrength').catch(() => null); return v == null ? AUTO_STRENGTH_DEFAULT : v; }
+// Otomatik: küçük kopyada dener, patlama / ezilme / aşırı doygunluk çıkarsa geri çeker. strength: 0..150 (%)
+export function autoFor(img, w, h, parts, keep = {}, { strength = parts && parts.strength != null ? parts.strength : AUTO_STRENGTH_DEFAULT } = {}) {
+  const a = autoAdjustImg(smallData(img, w, h), parts, { strength });
+  if (parts.straight) a.noise = Math.max(a.noise || 0, Math.round(15 * Math.min(1, strength / 100)));
   return { ...a, lut: keep.lut || null, hsl: keep.hsl || null, calib: keep.calib || null, vert: keep.vert || 0, horiz: keep.horiz || 0, rotate: keep.rotate || 0 };
 }
 
 function partsEditor(parts, onChange) {
-  return h('div', { class: 'col' }, AUTO_PARTS.map(p => toggle(p.label, parts[p.id], v => { parts[p.id] = v; kv.set('autoParts', parts); onChange && onChange(); })));
+  return h('div', { class: 'col' }, AUTO_PARTS.map(p => toggle(p.label, parts[p.id], v => { parts[p.id] = v; const { strength, ...keep } = parts; void strength; kv.set('autoParts', keep); onChange && onChange(); })));
 }
 
 // ——— Ana ekran ———
@@ -226,15 +229,31 @@ export async function openDevelop(ed, layerId) {
     schedule();
   }
 
+  // Otomatik gücü: otomatik değerler %100'de bir kez hesaplanır, kaydırıcı onları ölçekler (elle yaptığın diğer ayarlar kalır)
+  let autoBase = null;
+  const autoKeys = () => Object.keys(autoBase || {}).filter(k => typeof autoBase[k] === 'number' && !['vert', 'horiz', 'rotate'].includes(k));
+  function applyStrength(v) {
+    if (!autoBase) return;
+    const scaled = scaleAdjust(Object.fromEntries(autoKeys().map(k => [k, autoBase[k]])), v / 100);
+    adj = normAdjust({ ...compactAdjust(adj), ...scaled });
+  }
+  const autoRow = h('div', { class: 'dv-autorow', id: 'dv-autorow', style: 'display:none' });
+  function runAuto() {
+    autoBase = autoFor(a.img, a.w, a.h, parts, adj, { strength: 100 });
+    applyStrength(parts.strength);
+    autoRow.replaceChildren(slider({ label: 'Otomatik gücü', value: parts.strength, min: 0, max: 150, step: 5, unit: '%', onInput: v => { parts.strength = v; applyStrength(v); schedule(); }, onChange: v => { parts.strength = v; kv.set('autoStrength', v); applyStrength(v); rebuild(); commit('autoS'); } }));
+    autoRow.style.display = '';
+    rebuild(); commit('force');
+  }
   const top = h('div', { class: 'dv-top' },
-    btn('Otomatik', () => { adj = normAdjust(autoFor(a.img, a.w, a.h, parts, adj)); rebuild(); commit('force'); toast('Otomatik düzeltildi. İstersen kaydırıcılarla ince ayar yap.', { ms: 2200 }); }, { icon: 'wand', cls: 'primary sm', id: 'dv-auto' }),
+    btn('Otomatik', () => { runAuto(); toast('Otomatik düzeltildi. Gücünü aşağıdan ayarlayabilirsin.', { ms: 2200 }); }, { icon: 'wand', cls: 'primary sm', id: 'dv-auto' }),
     holdBtn,
     btn('Kopyala', () => { adjustClip.set(adj); toast('Ayarlar kopyalandı. Başka fotoğrafa yapıştırabilirsin.', { ms: 1800 }); }, { icon: 'copy', cls: 'sm', id: 'dv-copy' }),
     btn('Yapıştır', () => pasteInto(adjustClip.get(), p => { adj = normAdjust({ ...compactAdjust(adj), ...p }); rebuild(); commit('force'); }), { icon: 'clipboard', cls: 'sm', id: 'dv-paste' }),
     btn('Sıfırla', async () => { if (isNeutral(adj)) return; if (await confirmBox('Düzenlemeyi sıfırla', 'Bu fotoğraftaki bütün düzenlemeler kaldırılsın mı? Geri al ile dönebilirsin.', { ok: 'Sıfırla' })) { adj = normAdjust({}); rebuild(); commit('force'); } }, { icon: 'undo', cls: 'sm', id: 'dv-reset' }));
 
   const body = h('div', { class: 'dv' }, h('div', { class: 'dv-view' }, h('div', { class: 'dv-pv' }, pv, beforeTag)),
-    h('div', { class: 'dv-side' }, top, h('div', { class: 'dv-lbl' }, 'Ön ayarlarım'), presetRow, controls));
+    h('div', { class: 'dv-side' }, top, autoRow, h('div', { class: 'dv-lbl' }, 'Ön ayarlarım'), presetRow, controls));
   sheet({ title: 'Fotoğrafı düzenle', body, cls: 'dv-sheet', full: true, onClose: () => { if (pending) cancelAnimationFrame(pending); setDraft(false); commit(); ed.draw(); } });
   rebuild(); drawPresets(); paint();
 }

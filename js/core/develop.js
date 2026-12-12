@@ -440,10 +440,10 @@ export function analyze(img) {
   let mean = 0; for (let i = 0; i < 256; i++) mean += (i / 255) * hist[i]; mean /= cnt || 1;
   let vr = 0; for (let i = 0; i < 256; i++) vr += hist[i] * Math.pow(i / 255 - mean, 2); const std = Math.sqrt(vr / (cnt || 1));
   return {
-    p01: pct(0.005), p05: pct(0.05), p50: pct(0.5), p95: pct(0.95), p99: pct(0.995), mean, std,
-    clipHi: (hist[254] + hist[255]) / (cnt || 1), clipLo: (hist[0] + hist[1]) / (cnt || 1),
+    p01: pct(0.005), p05: pct(0.05), p50: pct(0.5), p92: pct(0.92), p95: pct(0.95), p99: pct(0.995), mean, std,
+    clipHi: (hist[254] + hist[255]) / (cnt || 1), nearHi: hist.slice(232, 252).reduce((x, y) => x + y, 0) / (cnt || 1), clipLo: (hist[0] + hist[1]) / (cnt || 1),
     sat: satSum / (cnt || 1),
-    neutral: nn > cnt * 0.04 ? [nr / nn, ng / nn, nb / nn] : null, world: [gr / (cnt || 1), gg / (cnt || 1), gb / (cnt || 1)],
+    neutral: nn > cnt * 0.04 ? [nr / nn, ng / nn, nb / nn] : null, neutralShare: nn / (cnt || 1), world: [gr / (cnt || 1), gg / (cnt || 1), gb / (cnt || 1)],
     greenCast: nn ? greenish / nn : 0, count: cnt,
   };
 }
@@ -457,42 +457,102 @@ export const AUTO_PARTS = [
   { id: 'straight', label: 'Hafif gürültü azaltma' },
 ];
 
-export function autoAdjust(st, parts = { light: true, wb: true, contrast: true, color: true, detail: true }) {
+// Otomatik düzeltme, 0.13: "önce zarar verme". Fotoğrafın kendi havasını (aydınlık iç mekan, sonbahar sıcaklığı)
+// korur, sadece belirgin sorunu düzeltir. Değerler %100 güçte bile ölçülü; güç kaydırıcısı bunları ölçekler.
+export const AUTO_STRENGTH_DEFAULT = 70;
+export function autoAdjust(st, parts = { light: true, wb: true, contrast: true, color: true, detail: true }, { strength = 100 } = {}) {
+  parts = parts || { light: true, wb: true, contrast: true, color: true, detail: true };
   const a = {};
   if (parts.light) {
-    // önce siyah/beyaz noktaları açılınca orta tonun nereye geleceğini hesapla, sonra pozlamaya karar ver
     const lo = clamp(st.p01, 0, 0.25), hi = clamp(st.p99, 0.6, 1);
-    const stretched = clamp((st.p50 - lo * 0.7) / Math.max(0.2, (Math.min(1, hi + (0.95 - hi) * 0.6) - lo * 0.7)), 0.02, 0.98);
-    const target = 0.46, med = Math.max(0.02, stretched);
+    const med = clamp(st.p50, 0.02, 0.98);
+    // hedef orta ton: fotoğrafın kendi aydınlığına yakın (beyaz iç mekan aydınlık kalır, akşam fotoğrafı gündüz olmaz)
+    const target = clamp(0.49 + (med - 0.49) * (med < 0.49 ? 0.25 : 0.55), 0.36, 0.64);
     let ev = Math.log2(toLin(target) / toLin(med)) * 0.85;
-    if (st.clipHi > 0.02 && ev > 0) ev *= 0.5;
-    if (ev < 0) ev = (st.clipHi > 0.01 || st.p50 > 0.75) ? Math.max(ev * 0.6, -1) : 0; // iyi pozlanmış aydınlık fotoğrafı karartma
-    a.exposure = +clamp(ev, -1, 2.5).toFixed(2);
-    a.highlights = Math.round(clamp(-(st.clipHi * 900 + Math.max(0, st.p99 - 0.94) * 500), -70, 0));
-    a.shadows = Math.round(clamp((0.12 - st.p05) * 260, 0, 60));
-    a.whites = Math.round(clamp((0.93 - st.p99) * 160, -20, 40));
-    a.blacks = Math.round(clamp(-(st.p01 - 0.02) * 220, -35, 15));
+    if (ev < 0) ev = med > 0.7 && (st.clipHi > 0.25 || st.p05 > 0.5) ? Math.max(ev, -0.8) : 0; // beyaz duvar aydınlık kalmalı; sadece gerçekten patlamış fotoğrafı karart // ancak gerçekten fazla pozlanmışsa karart; parlak alanı "Parlak alan" kurtarır
+    else {
+      // aydınlatırken parlak alanların patlamaması: üstteki %8'lik dilim ~0.95'i geçmesin (pencere hariç küçük alanlar)
+      const room = Math.log2(0.95 / Math.max(toLin(clamp(st.p92 ?? st.p95, 0.05, 1)), 0.01));
+      ev = Math.min(ev, Math.max(room, ev * 0.45), med < 0.25 ? 2.2 : 1.6);
+    }
+    a.exposure = +clamp(ev, -0.8, 2.2).toFixed(2);
+    a.highlights = Math.round(clamp(-(Math.min(st.clipHi, 0.1) * 150 + (st.nearHi ?? 0) * 70 + Math.max(0, a.exposure) * 18), a.exposure < 0 ? -55 : -32, 0)); // tamamen patlamış pencere geri gelmez; duvarı grileştirme
+    a.shadows = Math.round(clamp((0.14 - st.p05) * 200 + Math.max(0, a.exposure) * 6, 0, 40));
+    a.whites = Math.round(clamp((0.92 - hi) * 90, -12, 20));
+    a.blacks = Math.round(st.p01 > 0.07 ? clamp(-(st.p01 - 0.04) * 120, -18, 0) : clamp((0.012 - st.p01) * 400, 0, 6)); // basık siyahı biraz derinleştir, ezik siyahı aç
   }
   if (parts.wb) {
-    const ref = st.neutral || st.world;
-    const [r, g, b] = ref.map(v => Math.max(v, 1e-4));
     const k = WB_K, m = WB_M;
-    const strength = st.neutral ? 0.8 : 0.4; // nötr yüzey bulunamadıysa daha temkinli
-    const temp = (Math.log2(b / r) / (2 * k)) * strength;
-    let tint = (-Math.log2(Math.sqrt(r * b) / g) / m) * strength;
-    if (st.greenCast > 0.6) tint = Math.max(tint, 0) + 6; // çimden ve ağaçtan duvara vuran yeşili temizle
-    a.temp = Math.round(clamp(temp, -80, 80));
-    a.tint = Math.round(clamp(tint, -40, 40));
+    const est = ref => { const [r, g, b] = ref.map(v => Math.max(v, 1e-4)); return [Math.log2(b / r) / (2 * k), -Math.log2(Math.sqrt(r * b) / g) / m]; };
+    const [nT, nG] = est(st.neutral || st.world), [wT, wG] = est(st.world);
+    // güven: gri yüzeyler ve fotoğrafın geneli aynı yöne kaymışsa (tungsten ışık) gerçek kayma; yoksa renkli yüzeydir (sarı duvar, sonbahar)
+    // aynı yön ve benzer büyüklük: güçlü; aynı yön ama genel çok daha renkli (sonbahar yaprağı, gün batımı): zayıf; ters yön: çok zayıf
+    const conf = (x, y, hi) => { if (!st.neutral) return 0.15; if (Math.sign(x) !== Math.sign(y)) return 0.2; const r = Math.abs(y) / Math.max(Math.abs(x), 1e-3); return r >= 0.6 && r <= 1.6 ? hi : 0.35; };
+    const cT = conf(nT, wT, 0.85), cG = conf(nG, wG, 0.7);
+    let temp = nT * cT, tint = nG * cG;
+    // küçük kaymaları olduğu gibi bırak (fotoğrafın havası), büyükleri yumuşakça çek
+    const dz = (v, d) => Math.sign(v) * Math.max(0, Math.abs(v) - d);
+    temp = dz(temp, 3); tint = dz(tint, 3);
+    if (st.neutral && st.greenCast > 0.6) tint = Math.max(tint, 0) + 4; // çimden duvara vuran yeşil
+    const sure = cT >= 0.85 && (st.neutralShare ?? 0) > 0.3; // her yer aynı yöne kaymış: tungsten / gölge mavisi, cesur düzelt
+    a.temp = Math.round(clamp(temp, sure ? -60 : -35, sure ? 60 : 35));
+    a.tint = Math.round(clamp(tint, -14, 14));
   }
   if (parts.contrast) {
-    a.contrast = Math.round(clamp((0.24 - st.std) * 120, -15, 30));
-    a.clarity = Math.round(clamp(10 + (0.22 - st.std) * 40, 0, 25));
-    if (st.p01 > 0.18 && st.std < 0.16) { a.dehaze = Math.round(clamp((st.p01 - 0.14) * 100, 0, 20)); if (a.blacks) a.blacks = Math.round(a.blacks * 0.5); }
+    a.contrast = Math.round(clamp((0.22 - st.std) * 90, -6, 14));
+    a.clarity = Math.round(clamp((0.2 - st.std) * 60, 0, 10)); // büyük netlik kenarda hale yapar
+    if (st.p01 > 0.14 && st.p01 < 0.5 && st.p50 < 0.85 && st.std < 0.17) { a.dehaze = Math.round(clamp((st.p01 - 0.1) * 120, 0, 25)); if (a.blacks) a.blacks = Math.round(a.blacks * 0.6); } // puslu, soluk fotoğraf
   }
-  if (parts.color) a.vibrance = Math.round(clamp((0.32 - st.sat) * 90, 0, 35));
-  if (parts.detail) a.sharpen = 25;
+  if (parts.color) a.vibrance = Math.round(clamp((0.26 - st.sat) * 70, 0, 18));
+  if (parts.detail) a.sharpen = 15;
   if (parts.straight) a.noise = 15;
-  return a;
+  return scaleAdjust(a, strength / 100);
+}
+
+// Ayarları güce göre ölçekle (0 = hiç, 1 = tam)
+export function scaleAdjust(a, k) {
+  const o = {}; k = clamp(k, 0, 1.5);
+  for (const [key, v] of Object.entries(a)) {
+    if (typeof v !== 'number') { o[key] = v; continue; }
+    o[key] = key === 'exposure' ? +(v * k).toFixed(2) : Math.round(v * k);
+  }
+  return o;
+}
+
+// Sonucu ölç: patlayan, ezilen, aşırı doygun piksel oranı ve orta ton
+export function measure(img) {
+  const { width: w, height: h, data } = img; const n = w * h; const step = Math.max(1, Math.floor(n / 80000));
+  let c = 0, hiC = 0, loC = 0, ov = 0; const hist = new Uint32Array(256);
+  for (let i = 0; i < n; i += step) {
+    const p = i * 4; if (data[p + 3] < 128) continue;
+    const r = data[p], g = data[p + 1], b = data[p + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    c++; if (mx >= 250) hiC++; if (mx <= 4) loC++; if (mx > 40 && (mx - mn) / mx > 0.85) ov++;
+    hist[Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b)]++;
+  }
+  let acc = 0, med = 0; for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc >= c / 2) { med = i / 255; break; } }
+  c = c || 1; return { clipHi: hiC / c, clipLo: loC / c, oversat: ov / c, med };
+}
+
+// Küçük kopya üzerinde dene, ölç, sorun çıkaran ayarı geri çek. img: en fazla ~500 px'lik ImageData.
+export function autoAdjustImg(img, parts, { strength = AUTO_STRENGTH_DEFAULT, lutFor = null } = {}) {
+  const st = analyze(img), m0 = measure(img);
+  let a = autoAdjust(st, parts, { strength: 100 });
+  const tryIt = adj => measure(developData({ width: img.width, height: img.height, data: new Uint8ClampedArray(img.data) }, adj, { lutFor }));
+  for (let it = 0; it < 4; it++) {
+    const m = tryIt(a); let ok = true;
+    // yeni patlayan alan: en fazla +1 puan (zaten patlak pencere sayılmaz)
+    if (m.clipHi > m0.clipHi + 0.01) {
+      ok = false;
+      if (a.exposure > 0) a.exposure = +(a.exposure * 0.6).toFixed(2);
+      a.highlights = Math.max(-70, (a.highlights || 0) - 12); a.whites = Math.min(a.whites || 0, 0) - 4;
+    }
+    if (m.clipLo > m0.clipLo + 0.006) { ok = false; a.blacks = Math.round(Math.max(0, (a.blacks || 0) * 0.4) + 4); a.contrast = Math.round((a.contrast || 0) * 0.5); }
+    if (m.oversat > m0.oversat + 0.012) { ok = false; a.vibrance = Math.round((a.vibrance || 0) * 0.4); a.temp = Math.round((a.temp || 0) * 0.7); }
+    if ((a.exposure || 0) >= 0 && m.med < m0.med - 0.04 && (a.highlights || 0) < 0) { ok = false; a.highlights = Math.round(a.highlights * 0.5); a.whites = Math.max(a.whites || 0, 0); } // aydınlık fotoğraf grileşmesin
+    if ((m.med > 0.72 && m.med > m0.med + 0.1) || m.med < m0.med - 0.2) { ok = false; a.exposure = +((a.exposure || 0) * 0.7).toFixed(2); a.shadows = Math.round((a.shadows || 0) * 0.7); }
+    if (ok) break;
+  }
+  return scaleAdjust(a, strength / 100);
 }
 
 // Seri eşitleme: her fotoğrafın sonucu grubun ortasına yaklaştırılır (sıcaklık, renk kayması, parlaklık)

@@ -164,7 +164,8 @@ export function updateLayer(doc, id, patch) {
   const l = findLayer(doc, id);
   if (!l) return null;
   for (const [k, v] of Object.entries(patch)) {
-    if (v && typeof v === 'object' && !Array.isArray(v) && l[k] && typeof l[k] === 'object') l[k] = { ...l[k], ...v };
+    // adjust her zaman bütün olarak gelir (sıfırlanan ayar listeden düşer); birleştirirsek eski değer geri kalırdı
+    if (k !== 'adjust' && v && typeof v === 'object' && !Array.isArray(v) && l[k] && typeof l[k] === 'object') l[k] = { ...l[k], ...v };
     else l[k] = v;
   }
   touch(doc);
