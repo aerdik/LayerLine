@@ -1,6 +1,19 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 export const CHANGES = [
+  {
+    v: '0.5.0', date: '2026-12-12', title: 'Rötuş, HDR ve ekran değiştirme',
+    items: [
+      'Cilt rötuşu (İleri > Cilt rötuşu): sivilce ve küçük lekeleri siler, cildi dokusunu kaybetmeden yumuşatır, ten rengini eşitler; saç, göz ve arka plan değişmez',
+      'Parlama azaltma: alın, cam, tabak ve ürün üstündeki parlak yansımaları çevresinin rengiyle bastırır',
+      'Moire giderme: kumaşta ve ekranda çıkan dalgalı gökkuşağı desenini temizler',
+      'Cilt rötuşu ve parlama azaltmada "Ben boyayayım" seçeneği: sadece boyadığın yere uygulanır',
+      'HDR birleştirme: farklı pozlamayla çektiğin fotoğrafları birleştirir; pencere dışı da iç mekan da düzgün görünür. El titremesini kendisi hizalar',
+      'Odak birleştirme: farklı yerlere netlediğin çekimlerden her yeri net tek fotoğraf çıkarır (ürün ve yemek için)',
+      'Ekran değiştirme: telefon, bilgisayar ya da televizyon ekranına kendi görselini perspektifle yerleştirir; ekranı kendisi bulur, köşeleri sürükleyip düzeltebilirsin',
+      'Sıvılaştırma: parmağınla it, şişir, büz, kıvır ya da eski hâline getir',
+    ],
+  },
   {
     v: '0.4.0', date: '2026-12-12', title: 'Sanat modları ve gökyüzü',
     items: [

@@ -6,6 +6,8 @@ import { gaussBlur, lowBlur, rgb2hsl, hsl2rgb } from './develop.js';
 import { nightRender, nightGrade } from './night.js';
 import { ART_TOOLS, runArt } from './art.js';
 import { replaceSky, SKIES } from './sky.js';
+import { skinRetouch, glareReduce, moireRemove, warpField, placeScreen } from './retouch.js';
+import { hdrMerge, focusStack } from './stack.js';
 
 const mk = (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
 const copy = img => ({ width: img.width, height: img.height, data: new Uint8ClampedArray(img.data) });
@@ -395,6 +397,7 @@ export const ADVANCED_TOOLS = [
   { id: 'deband', label: 'JPEG bozulması ve renk bandı', hint: 'WhatsApp\'tan gelen sıkışmış fotoğraflar', group: 'Temizlik ve kalite', sliders: [['amount', 'Güç', 60]] },
   { id: 'fringe', label: 'Renk saçağı düzeltme', hint: 'Kenarlardaki mor ve yeşil çizgi', group: 'Temizlik ve kalite', sliders: [['amount', 'Güç', 80]] },
   { id: 'devignette', label: 'Köşe kararmasını düzelt', hint: 'Lensin köşeleri karartması', group: 'Temizlik ve kalite', sliders: [['amount', 'Güç', 50]] },
+  { id: 'moire', label: 'Moire giderme', hint: 'Ekran, kumaş ve çatı desenlerindeki dalgalanma', group: 'Temizlik ve kalite', sliders: [['chroma', 'Renk dalgası', 80], ['luma', 'Işık deseni', 30]] },
   { id: 'upscale', label: 'Büyütme (2 kat)', hint: 'Küçük fotoğrafı keskinleştirerek büyütür', group: 'Temizlik ve kalite' },
   { id: 'cutout', label: 'Arka planı kaldır', hint: 'Sade zeminli ürün, logo, portre; sonuç saydam PNG', group: 'Silme ve değiştirme', sliders: [['tolerance', 'Zemin toleransı', 50], ['feather', 'Kenar yumuşaklığı', 40]] },
   { id: 'recolor', label: 'Renk değiştirme', hint: 'Duvar, araba boyası, kıyafet', group: 'Silme ve değiştirme', colors: true, sliders: [['tolerance', 'Yakın renkleri de al', 50]] },
@@ -403,6 +406,15 @@ export const ADVANCED_TOOLS = [
   { id: 'sky', label: 'Gökyüzü değiştirme', hint: 'Soluk ya da bulutsuz göğü canlı bir gökle değiştirir', group: 'Emlak için özel',
     choices: ['style', [...Object.entries(SKIES).map(([k, v]) => [k, v.label]), ['photo', 'Kendi fotoğrafım']], 'clouds'],
     sliders: [['amount', 'Güç', 100], ['match', 'Ön planı göğe uydur', 50]] },
+  { id: 'screen', label: 'Ekran değiştirme', hint: 'TV, telefon, bilgisayar ekranına görsel yerleştirir', group: 'Silme ve değiştirme', screen: true,
+    choices: ['fit', [['cover', 'Ekranı doldur'], ['contain', 'Tamamı görünsün']], 'cover'], sliders: [['glass', 'Cam yansıması', 30], ['dim', 'Ekran ışığını kıs', 10]] },
+  { id: 'skin', label: 'Cilt rötuşu', hint: 'Dokuyu bozmadan leke ve ton düzeltme', group: 'Ürün, yemek ve kişi', maskable: true,
+    sliders: [['smooth', 'Ton yumuşatma', 50], ['blemish', 'Leke temizleme', 60], ['texture', 'Doku (gözenek) koruma', 70], ['tone', 'Ton eşitleme', 30], ['amount', 'Genel güç', 100]] },
+  { id: 'glare', label: 'Parlama azaltma', hint: 'Yemekte, cam ve metalde beyaz yansımalar', group: 'Ürün, yemek ve kişi', maskable: true, sliders: [['amount', 'Güç', 70], ['sens', 'Hassasiyet', 50]] },
+  { id: 'liquify', label: 'Sıvılaştırma', hint: 'Parmakla it, şişir, büz: şekil düzeltme', group: 'Ürün, yemek ve kişi', liquify: true,
+    choices: ['mode', [['push', 'İt'], ['bloat', 'Şişir'], ['pinch', 'Büz'], ['twirl', 'Döndür'], ['restore', 'Geri al']], 'push'], sliders: [['size', 'Fırça boyu', 30], ['strength', 'Güç', 50]] },
+  { id: 'hdr', label: 'HDR birleştirme', hint: 'Farklı pozlamalı çekimleri tek fotoğrafta birleştirir', group: 'Birden çok fotoğraf', multi: true, cap: 2400, sliders: [['contrast', 'Ayrıntı', 100], ['saturation', 'Renk canlılığı', 100]] },
+  { id: 'focus', label: 'Odak birleştirme', hint: 'Farklı netlikteki çekimleri tamamen net tek fotoğrafa çevirir', group: 'Birden çok fotoğraf', multi: true, cap: 2400, sliders: [['smooth', 'Geçiş yumuşaklığı', 50]] },
   ...ART_TOOLS,
 ];
 
@@ -424,9 +436,16 @@ export function runTool(id, img, o = {}) {
     case 'cutout': return cutout(img, p('tolerance'), p('feather'));
     case 'night': return nightRender(img, o);
     case 'nightgrade': return nightGrade(img, o);
+    case 'moire': return moireRemove(img, o);
+    case 'skin': return skinRetouch(img, { ...o, mask: o.mask || null });
+    case 'glare': return glareReduce(img, { ...o, mask: o.mask || null });
+    case 'liquify': return o.field ? warpField(img, o.field) : copy(img);
+    case 'screen': return placeScreen(img, o.screenImg || null, o.quad || null, o);
+    case 'hdr': return hdrMerge(img, o.others || [], o);
+    case 'focus': return focusStack(img, o.others || [], o);
     case 'sky': return replaceSky(img, { style: o.style === 'photo' ? 'clouds' : o.style, amount: o.amount ?? 100, match: o.match ?? 50, skyImg: o.style === 'photo' ? o.skyImg || null : null });
     default: return id.startsWith('art-') ? runArt(id, img, o) : copy(img);
   }
 }
 // Gerçeği değiştiren araçlar: dışa aktarmada "Temsili görseldir" hatırlatması için
-export const ALTERS_REALITY = new Set(['erase', 'recolor', 'grass', 'night', 'sky']);
+export const ALTERS_REALITY = new Set(['erase', 'recolor', 'grass', 'night', 'sky', 'screen', 'liquify']);

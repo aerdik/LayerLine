@@ -8,6 +8,7 @@ import { getAsset } from '../core/store.js';
 import { clamp } from '../core/util.js';
 import { fitArea } from '../core/memsafe.js';
 import { getClient } from '../core/clients.js';
+import { newField, liquifyDab, fieldIsEmpty, guessScreen, warpField } from '../core/retouch.js';
 import { aiReady, checkAI, objectMask, selectAt, personMask, detect, alphaFromMask, growMask } from '../core/ai.js';
 
 const PREVIEW = 900, FULL_CAP = 3200, ERASE_WORK = 720;
@@ -51,12 +52,16 @@ export async function openAdvanced(ed, layerId, startTool = null) {
   let tool = startTool || 'denoise', opts = {}, mask = new Uint8Array(PW * PH), result = null, before = false, busy = false, picking = false, timer = 0;
   // tanıma modeli: silmede dokun-seç ve nesne bulma, arka plan kaldırmada konu seçimi
   let ai = aiReady(), objs = null, subj = null, subjMask = null, skyPhoto = null;
+  // sıvılaştırma alanı, ekran değiştirme (görsel + köşeler), birden çok fotoğraf
+  let field = null, quad = null, screenImg = null, others = [];
   const artOnly = !!(startTool && startTool.startsWith('art-'));
   const visible = ADVANCED_TOOLS.filter(t => !!t.art === artOnly);
   if (!ai) checkAI().then(st => { if (st.status === 'ready') { ai = true; opts = { ...opts, ...modelDefaults(tool) }; drawControls(); if (tool === 'cutout') soon(0); } }).catch(() => {});
   const modelDefaults = t => t === 'erase' ? { pick: ai ? 'tap' : 'brush' } : t === 'cutout' ? { engine: ai ? 'model' : 'color' } : {};
-  const optsFor = t => { const T = ADVANCED_TOOLS.find(x => x.id === t) || {}, o = {}; for (const [k, , v] of (T.sliders || [])) o[k] = v; if (T.choices) o[T.choices[0]] = T.choices[2]; for (const [k, , v] of (T.colors2 || [])) o[k] = v; if (t === 'art-duotone') { const cl = brand(); if (cl?.primary) o.c1 = cl.primary; if (cl?.secondary || cl?.accent) o.c2 = cl.secondary || cl.accent; } if (t === 'sky' && skyPhoto) o.skyImg = skyPhoto; if (t === 'recolor') { o.from = o.from || null; o.to = '#2f5fd0'; } if (t === 'erase') o.brush = 28; return { ...o, ...modelDefaults(t) }; };
+  const optsFor = t => { const T = ADVANCED_TOOLS.find(x => x.id === t) || {}, o = {}; for (const [k, , v] of (T.sliders || [])) o[k] = v; if (T.choices) o[T.choices[0]] = T.choices[2]; for (const [k, , v] of (T.colors2 || [])) o[k] = v; if (t === 'art-duotone') { const cl = brand(); if (cl?.primary) o.c1 = cl.primary; if (cl?.secondary || cl?.accent) o.c2 = cl.secondary || cl.accent; } if (t === 'sky' && skyPhoto) o.skyImg = skyPhoto; if (t === 'recolor') { o.from = o.from || null; o.to = '#2f5fd0'; } if (t === 'erase') o.brush = 28; if (T.maskable) { o.region = 'auto'; o.brush = 40; } return { ...o, ...modelDefaults(t) }; };
   const brand = () => { try { return getClient(ed.doc.clientId)?.colors || null; } catch { return null; } };
+  const Tool = () => ADVANCED_TOOLS.find(x => x.id === tool) || {};
+  const painting = () => tool === 'erase' || (Tool().maskable && opts.region === 'paint');
   const useModelCut = () => tool === 'cutout' && opts.engine === 'model' && ai;
   opts = optsFor(tool);
 
@@ -70,18 +75,30 @@ export async function openAdvanced(ed, layerId, startTool = null) {
     if (before || !result) x.drawImage(baseC, 0, 0); else x.drawImage(toCanvas(result), 0, 0);
     tag.classList.toggle('hidden', !before);
     const o = ov.getContext('2d'); o.clearRect(0, 0, PW, PH);
-    if (tool === 'erase' && !before) {
+    if (painting() && !before) {
       const id = o.createImageData(PW, PH);
       for (let i = 0; i < mask.length; i++) if (mask[i]) { id.data[i * 4] = 255; id.data[i * 4 + 1] = 60; id.data[i * 4 + 2] = 90; id.data[i * 4 + 3] = 140; }
       o.putImageData(id, 0, 0);
     }
+    if (tool === 'screen' && quad && !before) drawQuad(o);
   };
+  function drawQuad(o) {
+    const pts = quad.map(([x, y]) => [x * PW, y * PH]), r = ov.getBoundingClientRect(), k = PW / (r.width || PW);
+    o.save(); o.lineWidth = 2 * k; o.strokeStyle = '#4da3ff'; o.setLineDash([6 * k, 4 * k]);
+    o.beginPath(); pts.forEach(([x, y], i) => i ? o.lineTo(x, y) : o.moveTo(x, y)); o.closePath(); o.stroke(); o.setLineDash([]);
+    for (const [x, y] of pts) { o.beginPath(); o.arc(x, y, 9 * k, 0, Math.PI * 2); o.fillStyle = 'rgba(77,163,255,.35)'; o.fill(); o.lineWidth = 2 * k; o.stroke(); }
+    o.restore();
+  }
   async function preview() {
     clearTimeout(timer);
     if (tool === 'upscale') { result = null; paint(); return; }
     if (tool === 'erase' && !mask.some(v => v)) { result = null; paint(); return; }
     if (tool === 'recolor' && !opts.from) { result = null; paint(); return; }
     if (tool === 'sky' && opts.style === 'photo' && !opts.skyImg) { result = null; paint(); return; }
+    if (tool === 'liquify') { result = field && !fieldIsEmpty(field) ? warpField(base, field) : null; paint(); return; }
+    if (tool === 'screen' && (!screenImg || !quad)) { result = null; paint(); return; }
+    if (Tool().multi && !others.length) { result = null; paint(); return; }
+    if (Tool().maskable && opts.region === 'paint' && !mask.some(v => v)) { result = null; paint(); return; }
     busy = true; busyTag.classList.remove('hidden');
     if (useModelCut()) {
       try {
@@ -90,11 +107,12 @@ export async function openAdvanced(ed, layerId, startTool = null) {
       } catch (e) { toast('Konu seçilemedi: ' + (e.message || e), { kind: 'bad' }); result = null; }
       busy = false; busyTag.classList.add('hidden'); busyTag.textContent = 'Hesaplanıyor…'; paint(); return;
     }
-    try { result = await runAsync(tool, base, { ...opts, mask: tool === 'erase' ? dilate(mask, PW, PH, 1) : null }); }
+    try { result = await runAsync(tool, base, { ...opts, ...extraOpts(), mask: tool === 'erase' ? dilate(mask, PW, PH, 1) : painting() ? mask : null }); }
     catch (e) { toast('Önizleme yapılamadı: ' + (e.message || e), { kind: 'bad' }); result = null; }
     busy = false; busyTag.classList.add('hidden'); paint();
-    if (tool === 'sky') drawControls();
+    if (['sky', 'skin', 'glare', 'hdr', 'focus'].includes(tool)) drawControls();
   }
+  const extraOpts = () => tool === 'screen' ? { screenImg, quad } : Tool().multi ? { others: others.map(o => o.img) } : {};
   const soon = (ms = 220) => { clearTimeout(timer); timer = setTimeout(preview, ms); };
 
   // ——— fırça ve renk seçme ———
@@ -105,13 +123,41 @@ export async function openAdvanced(ed, layerId, startTool = null) {
   ov.addEventListener('pointerdown', e => {
     if (tool === 'recolor' || picking) { const [x, y] = posOf(e).map(Math.floor); const p = (clamp(y, 0, PH - 1) * PW + clamp(x, 0, PW - 1)) * 4; opts.from = '#' + [base.data[p], base.data[p + 1], base.data[p + 2]].map(v => v.toString(16).padStart(2, '0')).join(''); picking = false; drawControls(); soon(0); return; }
     if (useModelCut()) { const [x, y] = posOf(e); subj = { type: 'tap', nx: x / PW, ny: y / PH }; subjMask = null; soon(0); return; }
-    if (tool !== 'erase') return;
+    if (tool === 'liquify') { liq = posOf(e); ov.setPointerCapture?.(e.pointerId); liqDab(liq, [0, 0]); return; }
+    if (tool === 'screen') { cornerAt(e); if (dragCorner >= 0) ov.setPointerCapture?.(e.pointerId); return; }
+    if (!painting()) return;
     if (opts.pick === 'tap' && ai) { const [x, y] = posOf(e); tapErase(x / PW, y / PH); return; }
     drawing = true; last = null; ov.setPointerCapture?.(e.pointerId); stroke(posOf(e)); paint();
   });
-  ov.addEventListener('pointermove', e => { if (!drawing) return; stroke(posOf(e)); paint(); });
-  const endStroke = () => { if (!drawing) return; drawing = false; last = null; paint(); };
+  ov.addEventListener('pointermove', e => {
+    if (tool === 'liquify' && liq) { const p = posOf(e), v = [p[0] - liq[0], p[1] - liq[1]], d = Math.hypot(v[0], v[1]); if (d < 1) return; const st = Math.max(1, Math.ceil(d / 4)); for (let i = 1; i <= st; i++) liqDab([liq[0] + v[0] * i / st, liq[1] + v[1] * i / st], [v[0] / st, v[1] / st]); liq = p; return; }
+    if (tool === 'screen' && dragCorner >= 0) { const [x, y] = posOf(e); quad[dragCorner] = [clamp(x / PW, 0, 1), clamp(y / PH, 0, 1)]; paint(); return; }
+    if (!drawing) return; stroke(posOf(e)); paint();
+  });
+  const endStroke = () => {
+    if (tool === 'liquify' && liq) { liq = null; return; }
+    if (tool === 'screen' && dragCorner >= 0) { dragCorner = -1; soon(0); return; }
+    if (!drawing) return; drawing = false; last = null; paint(); if (Tool().maskable) soon(0);
+  };
   ov.addEventListener('pointerup', endStroke); ov.addEventListener('pointercancel', endStroke);
+
+  // ——— sıvılaştırma: alan önizleme çözünürlüğünde, oransal tutulur ———
+  let liq = null, liqFrame = 0;
+  const liqRadius = () => Math.max(6, Math.min(PW, PH) * (0.03 + (opts.size ?? 30) / 100 * 0.3));
+  function liqDab(p, v) {
+    if (!field) field = newField(PW, PH);
+    liquifyDab(field, p[0], p[1], v[0], v[1], liqRadius(), opts.mode || 'push', opts.mode === 'push' ? 0.6 + (opts.strength ?? 50) / 100 * 0.4 : (opts.strength ?? 50) / 100);
+    if (!liqFrame) liqFrame = requestAnimationFrame(() => { liqFrame = 0; result = warpField(base, field); paint(); });
+  }
+  // ——— ekran değiştirme: köşe tutup sürükleme ———
+  let dragCorner = -1;
+  function cornerAt(e) {
+    if (!quad) return;
+    const [x, y] = posOf(e), r = ov.getBoundingClientRect(), k = PW / (r.width || PW), lim = 34 * k;
+    let best = -1, bd = Infinity; quad.forEach(([qx, qy], i) => { const d = Math.hypot(qx * PW - x, qy * PH - y); if (d < bd) { bd = d; best = i; } });
+    dragCorner = bd <= lim ? best : -1;
+  }
+  const defaultQuad = () => guessScreen(base) || [[0.3, 0.3], [0.7, 0.3], [0.7, 0.62], [0.3, 0.62]];
 
   // ——— araç seçimi ———
   const groups = [...new Set(visible.map(t => t.group))];
@@ -119,7 +165,7 @@ export async function openAdvanced(ed, layerId, startTool = null) {
   const drawChips = () => {
     chips.replaceChildren(...groups.map(g => h('div', { class: 'adv-group' }, h('div', { class: 'tiny' }, g),
       h('div', { class: 'chips' }, visible.filter(t => t.group === g).map(t => h('button', { type: 'button', class: 'chip' + (t.id === tool ? ' on' : ''), 'data-tool': t.id, id: 'adv-t-' + t.id, title: t.hint,
-        onclick: () => { tool = t.id; opts = optsFor(t.id); result = null; subj = null; subjMask = null; drawChips(); drawControls(); soon(0); } }, t.label))))));
+        onclick: () => { tool = t.id; opts = optsFor(t.id); result = null; subj = null; subjMask = null; mask.fill(0); if (tool === 'screen' && !quad) quad = defaultQuad(); drawChips(); drawControls(); soon(0); } }, t.label))))));
   };
   const controls = h('div', { class: 'col adv-controls', id: 'adv-controls' });
   function drawControls() {
@@ -161,6 +207,30 @@ export async function openAdvanced(ed, layerId, startTool = null) {
       controls.append(h('div', { class: 'tiny' }, 'Göğü kendim buluyorum. Ağaç dalları ve çatı kenarları yumuşak geçer; ön plan yeni göğün ışığına hafifçe uyar.'));
       if (result?.note === 'nosky') controls.append(h('div', { class: 'tiny warn', id: 'adv-sky-none' }, 'Bu fotoğrafta değiştirilecek bir gökyüzü bulamadım.'));
     }
+    if (t.maskable) {
+      controls.append(h('div', { class: 'chips', id: 'adv-region' },
+        h('button', { type: 'button', class: 'chip' + (opts.region !== 'paint' ? ' on' : ''), id: 'adv-region-auto', onclick: () => { opts.region = 'auto'; drawControls(); soon(0); } }, 'Kendisi bulsun'),
+        h('button', { type: 'button', class: 'chip' + (opts.region === 'paint' ? ' on' : ''), id: 'adv-region-paint', onclick: () => { opts.region = 'paint'; drawControls(); soon(0); } }, 'Ben boyayayım')));
+      if (opts.region === 'paint') controls.append(h('div', { class: 'tiny' }, 'Sadece boyadığın yere uygulanır.'),
+        slider({ label: 'Fırça', value: opts.brush, min: 6, max: 160, unit: 'px', onInput: v => { opts.brush = v; } }),
+        h('div', { class: 'btnrow' }, btn('Boyamayı temizle', () => { mask.fill(0); result = null; paint(); soon(0); }, { cls: 'sm', id: 'adv-mask-clear' })));
+      else controls.append(h('div', { class: 'tiny' }, tool === 'skin' ? 'Cildi kendim buluyorum; saç, göz ve arka plan değişmez.' : 'Parlayan yerleri kendim buluyorum.'));
+      if (result?.note === 'noskin') controls.append(h('div', { class: 'tiny warn', id: 'adv-noskin' }, 'Bu fotoğrafta cilt bulamadım. "Ben boyayayım" ile yeri gösterebilirsin.'));
+      if (result?.note === 'noglare') controls.append(h('div', { class: 'tiny warn', id: 'adv-noglare' }, 'Belirgin bir parlama bulamadım. "Ben boyayayım" ile yeri gösterebilirsin.'));
+    }
+    if (tool === 'liquify') controls.append(h('div', { class: 'tiny' }, 'Fotoğrafın üstünde parmağını sürükle. İt: sürüklediğin yöne kaydırır. Şişir ve büz: basılı tuttuğun yeri büyütür ya da küçültür. Geri al fırçası eski hâline getirir.'),
+      h('div', { class: 'btnrow' }, btn('Hepsini sıfırla', () => { field = null; result = null; paint(); }, { icon: 'restore', cls: 'sm', id: 'adv-liq-reset' })));
+    if (tool === 'screen') {
+      controls.append(h('div', { class: 'tiny' }, screenImg ? 'Mavi köşeleri tutup ekranın köşelerine sürükle.' : 'Ekrana koyacağın görseli seç (uygulama ekranı, web sitesi, ilan görseli). Ekranı kendim bulmaya çalışırım; köşeleri sen de düzeltebilirsin.'),
+        h('div', { class: 'btnrow' }, btn(screenImg ? 'Başka görsel' : 'Ekrana konacak görseli seç', () => pickScreenImage(), { icon: 'image', cls: 'sm', id: 'adv-screen-pick' }),
+          btn('Ekranı yeniden bul', () => { quad = defaultQuad(); paint(); soon(0); }, { cls: 'sm ghost', id: 'adv-screen-find' })));
+    }
+    if (t.multi) {
+      controls.append(h('div', { class: 'tiny' }, tool === 'hdr' ? 'Aynı yerden farklı pozlamayla çektiğin fotoğrafları ekle (karanlık, normal, aydınlık). Pencere dışı da iç mekan da düzgün görünür.' : 'Aynı yerden farklı noktalara netleyerek çektiğin fotoğrafları ekle. Her yerin net olduğu tek fotoğraf çıkar.'),
+        h('div', { class: 'btnrow' }, btn(others.length ? 'Başka çekim ekle' : 'Diğer çekimleri ekle', () => pickOthers(), { icon: 'image', cls: 'sm', id: 'adv-multi-pick' }),
+          others.length ? btn('Çekimleri temizle', () => { others = []; result = null; drawControls(); paint(); }, { cls: 'sm ghost', id: 'adv-multi-clear' }) : null),
+        h('div', { class: 'tiny', id: 'adv-multi-count' }, others.length ? `Bu fotoğrafla birlikte ${others.length + 1} çekim birleşiyor. Küçük el titremelerini kendim hizalıyorum.` : 'Henüz ek çekim yok.'));
+    }
     for (const [k, label] of (t.colors2 || [])) controls.append(colorField(label, opts[k], v => { opts[k] = v; soon(); }, v => { opts[k] = v; soon(0); }));
     if (tool === 'art-duotone' && brand()?.primary) controls.append(h('div', { class: 'tiny' }, 'Renkler müşterinin marka renklerinden geldi.'));
     for (const [k, label] of (t.sliders || [])) if (!(useModelCut() && k === 'tolerance')) controls.append(slider({ label, value: opts[k], min: 0, max: 100, unit: '%', onInput: v => { opts[k] = v; soon(); }, onChange: v => { opts[k] = v; soon(0); } }));
@@ -179,6 +249,46 @@ export async function openAdvanced(ed, layerId, startTool = null) {
       } catch (e) { toast('Fotoğraf açılamadı: ' + (e.message || e), { kind: 'bad' }); }
     });
     document.body.append(inp); inp.click();
+  }
+
+  function pickScreenImage() {
+    const inp = h('input', { type: 'file', accept: 'image/*', style: 'display:none' });
+    inp.addEventListener('change', async () => {
+      const f = inp.files?.[0]; inp.remove(); if (!f) return;
+      try {
+        const d = await decodeImage(f, { maxSide: 2000 });
+        const c = downscale(d.img, d.w, d.h, 2000); d.img.close?.(); if (d.url) URL.revokeObjectURL(d.url);
+        screenImg = getData(c); if (!quad) quad = defaultQuad(); drawControls(); soon(0);
+      } catch (e) { toast('Görsel açılamadı: ' + (e.message || e), { kind: 'bad' }); }
+    });
+    document.body.append(inp); inp.click();
+  }
+  // ek çekimler: önizleme boyutuna indirilir, dosyası tam çözünürlük için saklanır
+  async function decodeTo(f, W, H) {
+    const d = await decodeImage(f, { maxSide: Math.max(W, H) * 1.05 });
+    try {
+      if (Math.abs(d.w / d.h - W / H) > 0.02 * (W / H)) throw new Error('oran');
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      c.getContext('2d').drawImage(d.img, 0, 0, W, H); return getData(c);
+    } finally { d.img.close?.(); if (d.url) URL.revokeObjectURL(d.url); }
+  }
+  function pickOthers() {
+    const inp = h('input', { type: 'file', accept: 'image/*', multiple: true, style: 'display:none' });
+    inp.addEventListener('change', async () => {
+      const files = [...(inp.files || [])]; inp.remove(); let bad = 0;
+      for (const f of files.slice(0, 8 - others.length)) {
+        try { others.push({ file: f, img: await decodeTo(f, PW, PH) }); }
+        catch (e) { bad++; }
+      }
+      if (bad) toast(`${bad} fotoğraf eklenemedi: hepsi aynı boyutta ve aynı yönde çekilmiş olmalı`, { kind: 'bad', ms: 2600 });
+      drawControls(); soon(0);
+    });
+    document.body.append(inp); inp.click();
+  }
+  function scaleMask(m, W, H) {
+    const out = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) { const sy = Math.min(PH - 1, (y * PH / H) | 0); for (let x = 0; x < W; x++) out[y * W + x] = m[sy * PW + Math.min(PW - 1, (x * PW / W) | 0)]; }
+    return out;
   }
 
   // ——— tanıma modeli yardımcıları ———
@@ -228,6 +338,10 @@ export async function openAdvanced(ed, layerId, startTool = null) {
     if (tool === 'erase' && !mask.some(v => v)) return toast(opts.pick === 'tap' && ai ? 'Önce silinecek şeye dokun' : 'Önce silinecek yeri boya');
     if (tool === 'recolor' && !opts.from) return toast('Önce fotoğrafta değişecek renge dokun');
     if (tool === 'sky' && opts.style === 'photo' && !opts.skyImg) return toast('Önce bir gökyüzü fotoğrafı seç');
+    if (tool === 'screen' && !screenImg) return toast('Önce ekrana konacak görseli seç');
+    if (tool === 'liquify' && (!field || fieldIsEmpty(field))) return toast('Önce fotoğrafın üstünde parmağını sürükle');
+    if (Tool().multi && !others.length) return toast('Önce diğer çekimleri ekle');
+    if (Tool().maskable && opts.region === 'paint' && !mask.some(v => v)) return toast('Önce uygulanacak yeri boya');
     busy = true; applyBtn.disabled = true; busyTag.textContent = 'Tam çözünürlükte uygulanıyor…'; busyTag.classList.remove('hidden');
     try {
       const Lc = L(); const rec = await getAsset(Lc.assetId);
@@ -241,7 +355,10 @@ export async function openAdvanced(ed, layerId, startTool = null) {
       else if (tool === 'upscale') out = upscale2x(src);
       else {
         const full = getData(src);
-        const fo = { ...opts };
+        const fo = { ...opts, ...extraOpts() };
+        if (painting()) fo.mask = scaleMask(mask, full.width, full.height);
+        if (tool === 'liquify') fo.field = field;
+        if (Tool().multi) { busyTag.textContent = 'Çekimler hizalanıyor…'; fo.others = []; for (const o of others) fo.others.push(await decodeTo(o.file, full.width, full.height)); }
         const res = await runAsync(tool, full, fo);
         out = toCanvas(res);
       }
