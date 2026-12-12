@@ -11,6 +11,7 @@ export const TOOL_LIST = [
   { id: 'advanced', icon: 'brush', label: 'İleri', extra: true },
   { id: 'draw', icon: 'pen', label: 'Çizim', extra: true },
   { id: 'night', icon: 'moon', label: 'Gece', extra: true },
+  { id: 'logostudio', icon: 'sparkle', label: 'Logo stüdyosu', extra: true },
   { id: 'versions', icon: 'restore', label: 'Sürümler', extra: true },
   { id: 'calendar', icon: 'clock', label: 'Takvime ekle', extra: true },
   { id: 'fx', icon: 'fx', label: 'Efekt', extra: true },
@@ -32,6 +33,12 @@ export function toolOrder(settings = {}) {
   return ord.map(id => ({ ...TOOL_LIST.find(t => t.id === id), hidden: hidden.has(id) }));
 }
 export function visibleTools(settings) { return toolOrder(settings).filter(t => !t.hidden); }
+// Logo çalışmasında Logo stüdyosu her zaman görünsün (Çizim'den önce, yoksa sona)
+export function withLogoTool(list) {
+  if (list.some(t => t.id === 'logostudio')) return list;
+  const t = TOOL_LIST.find(x => x.id === 'logostudio'), i = list.findIndex(x => x.id === 'layers');
+  const out = [...list]; out.splice(i >= 0 ? i : out.length, 0, t); return out;
+}
 
 // Klavye kısayolları (iPad klavyesi / bilgisayar). Ayarlar › Kısayollar'dan değiştirilebilir.
 export const SHORTCUTS = [

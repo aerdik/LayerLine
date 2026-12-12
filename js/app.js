@@ -94,6 +94,7 @@ async function boot() {
   }, 6000);
   await fontsP;
   registerCommands('app', {
+    'logo-starter': () => import('./ui/logo.js').then(m => m.openLogoStarter(app)),
     settings: () => app.openSettings(), backup: () => app.openSettings('storage'), storage: () => app.openSettings('storage'),
     trash: () => app.openSettings('trash'), 'ai-model': () => app.openSettings('ai'), about: () => app.openSettings('about'), consent: () => app.showConsent(true),
     update: () => app.openSettings('about'), accent: () => app.openSettings('look'), new: () => app.openStart(),

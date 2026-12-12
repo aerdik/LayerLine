@@ -332,7 +332,7 @@ export function buildPanels(E, ed) {
 
   const thumbCache = new Map();
   function layerThumb(L) {
-    const key = JSON.stringify([L.type, L.assetId, L.text, L.font, L.weight, L.fill, L.stroke, L.kind, L.w, L.h, L.rot, L.flipX, L.flipY, L.crop, L.radius, L.points, L.size, L.lineHeight, L.upper, L.adjust]);
+    const key = JSON.stringify([L.type, L.assetId, L.text, L.font, L.weight, L.fill, L.stroke, L.kind, L.d && L.d.length, L.d && L.d.slice(0, 40), L.w, L.h, L.rot, L.flipX, L.flipY, L.crop, L.radius, L.points, L.size, L.lineHeight, L.upper, L.adjust]);
     const hit = thumbCache.get(L.id);
     if (hit && hit.key === key) return hit.url;
     const m = Math.max(Math.abs(L.w), Math.abs(L.h)) * 1.05 || 1;
@@ -446,6 +446,7 @@ export function buildPanels(E, ed) {
   // ---------- Şekil seçici ----------
   function openShapePicker() {
     const s = sheet({ title: 'Şekil ekle', cls: 'ed-sheet', body: h('div', { class: 'grid' }, [...SHAPES.map(sh => h('button', { class: 'tile', type: 'button', onclick: () => { s.close(); ed.addShape(sh.id); } }, icon(sh.icon || sh.id), h('b', {}, sh.label))),
+      h('button', { class: 'tile', type: 'button', id: 'shape-icon', onclick: () => { s.close(); import('./logo.js').then(m => m.openIconPicker(ed)); } }, icon('sparkle'), h('b', {}, 'İkon'), h('small', {}, 'Ev, anahtar, çatal, dişli…')),
       h('button', { class: 'tile', type: 'button', id: 'shape-hide', onclick: () => { s.close(); ed.addHide('blur'); } }, icon('blur'), h('b', {}, 'Gizle'), h('small', {}, 'Plaka, yüz, numara'))]) });
   }
 

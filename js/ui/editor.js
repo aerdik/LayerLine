@@ -17,7 +17,7 @@ import { maybeAutoVersion } from '../core/versions.js';
 import { clamp, clone, debounce, deg2rad } from '../core/util.js';
 import { importImage, loadAssets, cache as assetCache } from './assets.js';
 import { ensureDocFonts, ensureFont, fontState } from './fonts.js';
-import { visibleTools, shortcutMap, keyName } from './toolbar.js';
+import { visibleTools, withLogoTool, shortcutMap, keyName } from './toolbar.js';
 import { buildPanels } from './panels.js';
 import { registerCommands, unregisterCommands } from './commands.js';
 import { detachOnPatch, fillSlot, refit, emptySlots } from '../core/tplengine.js';
@@ -66,13 +66,14 @@ export async function openEditor(app, doc) {
     develop: () => { const L = selected(); const img = L && L.type === 'image' && L.assetId ? L : E.doc.layers.slice().reverse().find(l => l.type === 'image' && l.assetId); if (!img) return toast('Önce bir fotoğraf koy'); import('./develop.js').then(m => m.openDevelop(api(), img.id)); },
     advanced: (tool) => { const L = selected(); const img = L && L.type === 'image' && L.assetId ? L : E.doc.layers.slice().reverse().find(l => l.type === 'image' && l.assetId); if (!img) return toast('Önce bir fotoğraf koy'); import('./advanced.js').then(m => m.openAdvanced(api(), img.id, typeof tool === 'string' ? tool : null)); },
     night: () => { const L = selected(); const img = L && L.type === 'image' && L.assetId ? L : E.doc.layers.slice().reverse().find(l => l.type === 'image' && l.assetId); if (!img) return toast('Önce bir fotoğraf koy'); import('./night.js').then(m => m.openNight(api(), img.id)); },
+    logostudio: () => import('./logo.js').then(m => m.openLogoStudio(app, api())),
     draw: () => { const L = selected(); import('./draw.js').then(m => m.openDraw(api(), L && L.drawing ? L.id : null)); },
     versions: () => { flush(); import('./versions.js').then(m => m.openVersions(app, api(), makeThumb)); },
     calendar: () => { flush().then(() => app.openCalendar({ add: true, projectId: E.doc.id, clientId: E.doc.clientId || null, title: E.doc.name })); },
     fx: () => panels.focusLayerSetting('effects'), hide: () => addHide('blur'), undo: () => undo(), redo: () => redo(),
     export: () => openExport(), finder: () => app.openFinder(),
   };
-  const tools = h('nav', { class: 'tools', 'aria-label': 'Araçlar' }, visibleTools(app.settings).map(t => h('button', { class: 'tool', id: 'tool-' + t.id, type: 'button', onclick: toolFns[t.id] }, icon(t.icon), h('span', {}, t.label))));
+  const tools = h('nav', { class: 'tools', 'aria-label': 'Araçlar' }, (E.doc.workspace === 'logo' ? withLogoTool(visibleTools(app.settings)) : visibleTools(app.settings)).map(t => h('button', { class: 'tool', id: 'tool-' + t.id, type: 'button', onclick: toolFns[t.id] }, icon(t.icon), h('span', {}, t.label))));
   // Tuval aracı gizlenmiş olsa da komutlar ve testler çalışsın diye görünmez bir yedek düğme
   if (!tools.querySelector('#tool-canvas')) tools.append(h('button', { class: 'tool hidden', id: 'tool-canvas', type: 'button', tabindex: -1, 'aria-hidden': 'true', onclick: toolFns.canvas }));
   const panels = buildPanels(E, api());
@@ -528,6 +529,7 @@ export async function openEditor(app, doc) {
     'draw': () => toolFns.draw(), 'night': () => toolFns.night(), 'versions': () => toolFns.versions(), 'calendar': () => toolFns.calendar(),
     'heal': () => toolFns.advanced('erase'), 'remove-bg': () => toolFns.advanced('cutout'), 'denoise': () => toolFns.advanced('denoise'), 'dehaze': () => toolFns.advanced('dehaze'),
     'window-balance': () => toolFns.advanced('window'), 'grass': () => toolFns.advanced('grass'), 'recolor': () => toolFns.advanced('recolor'), 'upscale': () => toolFns.advanced('upscale'), 'spots': () => toolFns.advanced('spots'), 'art': () => toolFns.advanced('art-sketch'), 'sky': () => toolFns.advanced('sky'), 'skin': () => toolFns.advanced('skin'), 'glare': () => toolFns.advanced('glare'), 'moire': () => toolFns.advanced('moire'), 'hdr': () => toolFns.advanced('hdr'), 'focus': () => toolFns.advanced('focus'), 'screen': () => toolFns.advanced('screen'), 'liquify': () => toolFns.advanced('liquify'),
+    'add-icon': () => import('./logo.js').then(m => m.openIconPicker(api())), 'vectorize': () => import('./logo.js').then(m => m.openVectorize(api())), 'logo-kit': () => import('./logo.js').then(m => m.openLogoKit(api())), 'logo-studio': () => toolFns.logostudio(), 'logo-starter': () => import('./logo.js').then(m => m.openLogoStarter(app, { clientId: E.doc.clientId })),
     'hide-area': () => addHide('blur'), 'effects': () => panels.focusLayerSetting('effects'),
     'front': () => arrange('front'), 'back': () => arrange('back'), 'gradient-text': () => panels.focusLayerSetting('fill'),
   });

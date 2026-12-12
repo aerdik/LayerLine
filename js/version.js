@@ -1,6 +1,18 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.5.0';
+export const VERSION = '0.6.0';
 export const CHANGES = [
+  {
+    v: '0.6.0', date: '2026-12-12', title: 'Logo stüdyosu',
+    items: [
+      'Logo başlatıcı (Yeni çalışma > Logo tasarımı): firma adını, sloganı, sektörü ve renkleri gir, 24 farklı logo taslağı çıkar; beğenmezsen "Daha fazla taslak". Müşteri kartından tek dokunuşla doldurulur',
+      'Taslağı seçince her parçası (yazı, ikon, rozet, şerit) ayrı katman olur; yazıyı, fontu ve renkleri değiştirebilirsin',
+      'Vektör şekiller: ikonlar ve çevrilen logolar her boyutta net, büyütünce bozulmaz',
+      'İkon kütüphanesi (Şekil > İkon): emlak, yemek, sanayi, giyim, oto galeri ve genel için 45 ikon; hepsi bu uygulama için çizildi',
+      'Logoyu vektöre çevir: bulanık, pikselli ya da fotoğrafı çekilmiş eski logoyu renklerini sadeleştirip pürüzsüz eğrilerle yeniden çizer; renk sayısı, yumuşaklık ve ayrıntı ayarlanır',
+      'Logo kiti: renkli, beyaz, siyah saydam PNG, Instagram profil fotoğrafı (1080), filigran ve sadece ikon; tek dokunuşla müşteri kartına kaydedilir',
+      'Logo çalışmasında alttaki araçlarda "Logo stüdyosu" kendiliğinden görünür',
+    ],
+  },
   {
     v: '0.5.0', date: '2026-12-12', title: 'Rötuş, HDR ve ekran değiştirme',
     items: [

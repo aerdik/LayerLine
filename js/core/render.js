@@ -5,6 +5,7 @@ import { deg2rad } from './util.js';
 import { aabb } from './geometry.js';
 import { developedSource } from './devcache.js';
 import { hasFx, drawWithEffects, fxPad } from './effects.js';
+import { emitPath } from './vector.js';
 
 const scratch = { c: null };
 function scratchCanvas(w, h) {
@@ -58,6 +59,7 @@ function shapePath(ctx, L) {
       }
       ctx.closePath(); break;
     }
+    case 'path': emitPath(ctx, L.d, w, h, L.vb); break;
     case 'arrow': {
       const hw = Math.min(w * 0.45, h * 1.2), t = h * 0.36;
       ctx.moveTo(x, -t / 2); ctx.lineTo(x + w - hw, -t / 2); ctx.lineTo(x + w - hw, y); ctx.lineTo(x + w, 0);

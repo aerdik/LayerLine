@@ -136,6 +136,7 @@ export async function renderStart(app) {
       if (w.id === 'carousel') return openSplitSetup(app, 'swipe');
       if (w.id === 'grid') return openSplitSetup(app, 'grid');
       if (w.id === 'batch') return app.openBatch();
+      if (w.id === 'logo') return import('./logo.js').then(m => m.openLogoStarter(app));
       newFromPreset(app, w.size, w.id);
     } }, icon(WS_ICON[w.id] || 'image'), h('b', {}, w.label), h('small', {}, w.desc), w.ready ? null : h('span', { class: 'badge' }, 'Yakında'))));
   secs.ws = h('section', { 'data-sec': 'ws' }, h('h2', {}, 'Yeni çalışma'), wsGrid);
@@ -169,7 +170,7 @@ export async function renderStart(app) {
   if (!order.length) body.append(h('div', { class: 'empty' }, 'Ana ekrandaki bütün bölümleri gizledin. Ayarlar › Ana ekran’dan geri açabilirsin.'));
   body.append(h('p', { class: 'tiny', style: { textAlign: 'center' } }, 'Layerline · kişisel kullanım içindir · çalışmaların yalnızca bu cihazda saklanır'));
 
-  registerCommands('start', {});
+  registerCommands('start', { 'logo-starter': () => import('./logo.js').then(m => m.openLogoStarter(app)) });
   app.mount(h('div', { class: 'view' }, top, body));
 }
 
