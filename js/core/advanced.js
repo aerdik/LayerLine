@@ -9,6 +9,7 @@ import { replaceSky, SKIES } from './sky.js';
 import { applyWeather } from './weather.js';
 import { smartSharpen, upscale } from './detail.js';
 import { denoiseImage } from './denoise.js';
+import { perspectiveImage } from './perspective.js';
 import { skinRetouch, glareReduce, moireRemove, warpField, placeScreen } from './retouch.js';
 import { hdrMerge, focusStack } from './stack.js';
 import { colorMatch, wallClean } from './colormatch.js';
@@ -384,6 +385,9 @@ export const ADVANCED_TOOLS = [
     sliders: [['sharpen', 'Netlik', 35], ['smooth', 'Tırtık giderme', 60], ['texture', 'Doku', 10]] },
   { id: 'cutout', label: 'Arka planı kaldır', hint: 'Sade zeminli ürün, logo, portre; sonuç saydam PNG', group: 'Silme ve değiştirme', sliders: [['tolerance', 'Zemin toleransı', 50], ['feather', 'Kenar yumuşaklığı', 40]] },
   { id: 'recolor', label: 'Renk değiştirme', hint: 'Duvar, araba boyası, kıyafet', group: 'Silme ve değiştirme', colors: true, sliders: [['tolerance', 'Yakın renkleri de al', 50]] },
+  { id: 'perspective', label: 'Perspektif düzeltme', hint: 'Eğik çekilmiş bina ve odalarda duvar, kolon ve pencereleri dik, yatayları düz yapar', group: 'Emlak için özel', persp: true,
+    choices: ['mode', [['auto', 'Otomatik'], ['vertical', 'Dikeyler'], ['level', 'Sadece düzle'], ['full', 'Dikey ve yatay'], ['guided', 'Kılavuzla']], 'auto'],
+    sliders: [['pitch', 'Dikey eğim', 0, -15, 15, '°', 0.5], ['yaw', 'Yatay eğim', 0, -15, 15, '°', 0.5], ['roll', 'Döndür', 0, -10, 10, '°', 0.1], ['aspect', 'En/boy oranı', 0, -50, 50, '', 1]] },
   { id: 'window', label: 'Pencere dengeleme', hint: 'İçerisi aydınlık, pencere dışı yanmamış', group: 'Emlak için özel', sliders: [['amount', 'Güç', 70]] },
   { id: 'grass', label: 'Çim yeşillendirme', hint: 'Kuru çimi canlı yeşile çevirir', group: 'Emlak için özel', sliders: [['amount', 'Güç', 70]] },
   { id: 'wallclean', label: 'Duvar renk temizliği', hint: 'Çimden duvara vuran yeşili ve beyaz duvardaki renk kaymasını temizler', group: 'Emlak için özel',
@@ -409,6 +413,7 @@ export const ADVANCED_TOOLS = [
 export function runTool(id, img, o = {}) {
   const p = k => (o[k] ?? 50) / 100;
   switch (id) {
+    case 'perspective': return perspectiveImage(img, { mode: o.mode || 'auto', guides: o.guides || [], solved: o.solved || null, pitch: o.pitch || 0, yaw: o.yaw || 0, roll: o.roll || 0, aspect: o.aspect || 0, edges: o.edges || 'crop' });
     case 'denoise': return denoiseImage(img, { luma: p('luma'), chroma: p('chroma'), detail: (o.detail ?? 50) / 100, grain: (o.grain ?? 10) / 100 });
     case 'dehaze': return dehaze(img, p('amount'));
     case 'deband': return deband(img, p('amount'));

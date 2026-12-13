@@ -89,7 +89,7 @@ export const COMMANDS = [
   { id: 'lut', title: 'Atmosfer paketleri (LUT)', icon: 'sparkle', where: 'Fotoğrafı seç › Düzenle › Atmosfer paketleri',  keywords: 'lut filtre atmosfer preset renk paketi' },
   { id: 'bulk-posts', title: 'Listeden toplu gönderi (ilan metninden)', icon: 'copy', where: 'Başlangıç ekranı › Müşteri işleri › Listeden gönderi', keywords: 'liste toplu gönderi ilan metni whatsapp yapıştır çok ilan her ilana gönderi fiyat oda m2 araç galeri haftanın ilanları' },
   { id: 'batch', title: 'Toplu akıllı düzenleme', icon: 'wand', where: 'Başlangıç ekranı › Fotoğraf işleri',  keywords: 'toplu 20 fotoğraf tek tuş otomatik düzenle seri' },
-  { id: 'perspective', title: 'Perspektif ve eğiklik düzeltme', icon: 'frame', where: 'Fotoğrafı seç › Düzenle › Perspektif (Otomatik dikey düğmesi)', keywords: 'perspektif eğik egik düzelt düzle yamuk kolon duvar dikey otomatik dikey çizgi düzeltme upright' },
+  { id: 'perspective', title: 'Perspektif ve eğiklik düzeltme', icon: 'frame', where: 'Fotoğrafı seç › İleri › Perspektif düzeltme (Düzenle panelinde Otomatik dikey de var)', keywords: 'perspektif eğik egik düzelt düzle yamuk kolon duvar dikey yatay otomatik dikey çizgi düzeltme upright kılavuz kilavuz bina cephe oda' },
   { id: 'sd', title: 'SD karttan aktar', icon: 'sd', where: 'Başlangıç ekranı › Fotoğraf işleri › Karttan aktar',  keywords: 'sd kart makine aktar raw' },
   { id: 'auto-fix', title: 'Otomatik ışık ve renk düzeltme', icon: 'wand', where: 'Fotoğrafı seç › Düzenle › Otomatik', keywords: 'otomatik oto düzelt ışık renk beyaz dengesi tek tuş' },
   { id: 'hsl', title: 'Tek rengi değiştir (HSL)', icon: 'palette', where: 'Fotoğrafı seç › Düzenle › Renk kanalları', keywords: 'hsl renk kanalı yeşil mavi gökyüzü çim ton doygunluk' },

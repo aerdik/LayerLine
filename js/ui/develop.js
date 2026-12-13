@@ -223,7 +223,7 @@ export async function openDevelop(ed, layerId) {
       section('Ayrıntı', g('detail').map(sl), false, 'dv-detail'),
       section('Atmosfer paketleri', [lutWrap], false, 'dv-lut'),
       section('Renk kanalları (HSL)', [hslBlock()], false, 'dv-hsl'),
-      section('Perspektif ve düzleme', [h('div', { class: 'hint' }, 'Eğik duvar ve kolonları düzelt. Kenarlar otomatik doldurulur.'), h('div', { class: 'btnrow' }, btn('Otomatik dikey', () => autoVertical(), { icon: 'wand', cls: 'sm', id: 'dv-autogeo' })), ...g('geo').map(sl)], false, 'dv-geo'),
+      section('Perspektif ve düzleme', [h('div', { class: 'hint' }, 'Eğik duvar ve kolonları düzelt. Boşalan kenarlar kırpılır. Kılavuz çizme ve kenar doldurma için: İleri › Perspektif düzeltme.'), h('div', { class: 'btnrow' }, btn('Otomatik dikey', () => autoVertical(), { icon: 'wand', cls: 'sm', id: 'dv-autogeo' })), ...g('geo').map(sl)], false, 'dv-geo'),
       section('Kalibrasyon', [calibBlock()], false, 'dv-calib'),
       section('Otomatik neleri düzeltsin', [partsEditor(parts)], false, 'dv-parts'));
     drawLuts();

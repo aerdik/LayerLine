@@ -6,6 +6,8 @@ export class History {
   push(state, key = null, now = Date.now()) {
     const s = JSON.stringify(state);
     if (s === this.stack[this.index]) return false;
+    // yalnız "son değişiklik" zamanı farklıysa yeni adım sayma (aynı işlem iki kez kaydedilince tek geri al yetsin)
+    if (this.index >= 0 && sameState(s, this.stack[this.index])) { this.stack[this.index] = s; return false; }
     if (key && key === this.lastKey && now - this.lastTime < 1200 && this.index > 0) {
       this.stack[this.index] = s;
     } else {
@@ -22,3 +24,5 @@ export class History {
   undo() { if (!this.canUndo) return null; this.index--; this.lastKey = null; return JSON.parse(this.stack[this.index]); }
   redo() { if (!this.canRedo) return null; this.index++; this.lastKey = null; return JSON.parse(this.stack[this.index]); }
 }
+const bare = t => t.replace(/"updatedAt":\d+/g, '"updatedAt":0');
+function sameState(a, b) { return typeof b === 'string' && a.length === b.length && bare(a) === bare(b); }

@@ -331,17 +331,24 @@ export function suggestLights(img, o = {}) {
   const lit = o.lit ?? 80, temp = o.temp ?? 3000;
   const W = img.width, H = img.height;
   const wins = detectWindows(img, { max: o.max ?? 40 });
-  return wins.map((r, i) => {
+  const ls = wins.map(r => {
     const box = { x0: Math.round((r.x - r.w / 2) * W), y0: Math.round((r.y - r.h / 2) * H), x1: Math.round((r.x + r.w / 2) * W) - 1, y1: Math.round((r.y + r.h / 2) * H) - 1 };
     const m = maskToB64(glassMask(img, box));
-    const L = makeLight('window', r.x, r.y, { w: r.w, h: r.h, auto: true, m, temp, color: kelvinHex(temp), glass: r.glass });
-    L.on = (wins.length < 4 && lit >= 50) || seeded(L.id + 'on')() * 100 < lit || (i === 0 && lit > 0);
-    return L;
+    return makeLight('window', r.x, r.y, { w: r.w, h: r.h, auto: true, m, temp, color: kelvinHex(temp), glass: r.glass });
   });
+  if (ls.length < 4 && lit >= 50) { for (const L of ls) L.on = true; return ls; }
+  applyLit(ls, lit);
+  return ls;
 }
 // "Yanan pencere oranı" kaydırıcısı: otomatik bulunan pencerelerden hangilerinin yanacağı (her pencerenin kendi sabit zarı)
+// Oran tam tutturulur (12 pencerede %80 → 10 yanık): her pencere kendi zarına göre sıralanır, en yüksekler yanar.
+// Oran artınca yanan pencere sönmez, yalnız yenileri yanar. Oran 0'dan büyükse en az biri yanar.
 export function applyLit(lights, lit) {
-  for (const L of lights) if (L.kind === 'window' && L.auto) L.on = seeded(L.id + 'on')() * 100 < lit;
+  const auto = lights.filter(L => L.kind === 'window' && L.auto);
+  if (!auto.length) return lights;
+  const k = lit > 0 ? Math.max(1, Math.round(auto.length * lit / 100)) : 0;
+  const rank = auto.map(L => [seeded(L.id + 'on')(), L]).sort((a, b) => b[0] - a[0]);
+  rank.forEach(([, L], i) => { L.on = i < k; });
   return lights;
 }
 // pencere ışığının sıcaklığı (Kelvin): renk de buna göre ayarlanır

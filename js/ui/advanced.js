@@ -5,6 +5,7 @@ import { h, btn, toast, sheet, slider, colorField, segmented } from './dom.js';
 import { ADVANCED_TOOLS, ALTERS_REALITY, runTool, dilate } from '../core/advanced.js';
 import { upscaleSize } from '../core/detail.js';
 import { measureNoise } from '../core/denoise.js';
+import { solvePerspective, buildWarp, mapPoint } from '../core/perspective.js';
 import { cache as assetCache, assetCanvas, importCanvasAsset, downscale, decode as decodeImage } from './assets.js';
 import { getAsset } from '../core/store.js';
 import { clamp } from '../core/util.js';
@@ -59,6 +60,8 @@ export async function openAdvanced(ed, layerId, startTool = null) {
   let field = null, quad = null, screenImg = null, others = [];
   // yakından bakış (1:1): netlik ve büyütmede fotoğrafın aslından bir parça işlenir, sürükleyerek gezilir
   let zoomOn = !!ADVANCED_TOOLS.find(x => x.id === (startTool || 'denoise'))?.zoomDefault, noiseInfo = null, zsrc = null, zc = null, zimg = null, zcx = 0.5, zcy = 0.5, zinfo = null, zloading = null;
+  // perspektif: çözüm önbelleği, kılavuz çizgileri (önizleme piksellerinde), bulunan çizgileri göster
+  let psol = null, pkey = '', guides = [], pshow = true, pdrag = null;
   let dims = { w: a.w, h: a.h }; getAsset(L0.assetId).then(r => { if (r?.w && r?.h) dims = { w: r.w, h: r.h }; }).catch(() => {});
   const capOf = t => t === 'upscale' ? 3000 : (ADVANCED_TOOLS.find(x => x.id === t)?.cap || FULL_CAP);
   const fullSideOf = t => Math.min(capOf(t), Math.max(dims.w, dims.h));
@@ -94,6 +97,7 @@ export async function openAdvanced(ed, layerId, startTool = null) {
       o.putImageData(id, 0, 0);
     }
     if (tool === 'screen' && quad && !before) drawQuad(o);
+    if (tool === 'perspective' && !before) drawPersp(o);
   };
   function drawQuad(o) {
     const pts = quad.map(([x, y]) => [x * PW, y * PH]), r = ov.getBoundingClientRect(), k = PW / (r.width || PW);
@@ -101,6 +105,41 @@ export async function openAdvanced(ed, layerId, startTool = null) {
     o.beginPath(); pts.forEach(([x, y], i) => i ? o.lineTo(x, y) : o.moveTo(x, y)); o.closePath(); o.stroke(); o.setLineDash([]);
     for (const [x, y] of pts) { o.beginPath(); o.arc(x, y, 9 * k, 0, Math.PI * 2); o.fillStyle = 'rgba(77,163,255,.35)'; o.fill(); o.lineWidth = 2 * k; o.stroke(); }
     o.restore();
+  }
+  // ——— perspektif: çözüm, çerçeve, çizgiler ———
+  function perspSolve() {
+    const key = opts.mode + '|' + (opts.mode === 'guided' ? JSON.stringify(guides) : '');
+    if (key !== pkey || !psol) { psol = solvePerspective(base, { mode: opts.mode, guides }); pkey = key; }
+    return psol;
+  }
+  const perspWarp = () => { const sol = perspSolve(); return buildWarp(PW, PH, sol.R, { F: sol.F, pitch: opts.pitch || 0, yaw: opts.yaw || 0, roll: opts.roll || 0, aspect: opts.aspect || 0, edges: opts.edges || 'crop' }); };
+  function drawPersp(o) {
+    if (!psol) return;
+    const warp = result ? perspWarp() : null, mp = (x, y) => warp ? mapPoint(warp.Hf, x, y) : [x, y];
+    const r = ov.getBoundingClientRect(), k = PW / (r.width || PW);
+    o.save(); o.lineCap = 'round';
+    const line = (s, col, wd) => { const [x1, y1] = mp(s.x1, s.y1), [x2, y2] = mp(s.x2, s.y2); o.strokeStyle = col; o.lineWidth = wd * k; o.beginPath(); o.moveTo(x1, y1); o.lineTo(x2, y2); o.stroke(); };
+    if (pshow && opts.mode !== 'guided') { for (const s of psol.geo.lines.v || []) line(s, 'rgba(80,230,120,.85)', 2); for (const s of psol.geo.lines.h || []) line(s, 'rgba(255,120,220,.7)', 1.5); }
+    if (opts.mode === 'guided') for (const g of guides) {
+      line(g, '#ffd23f', 2.5);
+      for (const [x, y] of [mp(g.x1, g.y1), mp(g.x2, g.y2)]) { o.beginPath(); o.arc(x, y, 8 * k, 0, Math.PI * 2); o.fillStyle = 'rgba(255,210,63,.35)'; o.fill(); o.lineWidth = 2 * k; o.strokeStyle = '#ffd23f'; o.stroke(); }
+    }
+    o.restore();
+  }
+  function perspText() {
+    if (!psol) return 'Çizgileri arıyorum…';
+    const i = psol.info, d = v => Math.abs(v * 180 / Math.PI).toFixed(1).replace('.', ',');
+    const nv = psol.geo.lines.v?.length || 0;
+    if (opts.mode === 'guided' && !guides.length) return 'Fotoğrafta dik olması gereken bir çizginin (duvar köşesi, kolon, pencere kenarı) üstünden parmağını sürükle. İki dikey kılavuz eğimi, bir yatay kılavuz düzlemeyi düzeltir. En çok 4 kılavuz.';
+    if (i.applied === 'none') return opts.mode === 'guided' ? 'Bu kılavuzlarla düzeltme yapamadım. Dik çizgilere iki kılavuz çiz.' : 'Bu fotoğrafta düzeltilecek belirgin dik ya da yatay çizgi bulamadım. "Kılavuzla" ile çizgileri sen gösterebilirsin.';
+    const parts = [];
+    if (i.pitch) parts.push(`dikey eğim ${d(i.pitch)}°`);
+    if (i.yaw) parts.push(`yatay eğim ${d(i.yaw)}°`);
+    if (i.roll && Math.abs(i.roll) > 0.0017) parts.push(`yamukluk ${d(i.roll)}°`);
+    const head = opts.mode === 'guided' ? `${guides.length} kılavuza göre` : `${nv} dik çizgi buldum,`;
+    let t = `${head} ${parts.length ? parts.join(', ') + ' düzeltildi.' : 'çizgiler zaten düz.'}`;
+    if (opts.mode === 'full' && !i.yaw) t += ' Karşıdan bakılan bir cephe bulamadığım için yataylara dokunmadım.';
+    return t;
   }
   async function preview() {
     clearTimeout(timer);
@@ -133,8 +172,9 @@ export async function openAdvanced(ed, layerId, startTool = null) {
     catch (e) { toast('Önizleme yapılamadı: ' + (e.message || e), { kind: 'bad' }); result = null; }
     busy = false; busyTag.classList.add('hidden'); paint();
     if (['sky', 'skin', 'glare', 'hdr', 'focus'].includes(tool)) drawControls();
+    if (tool === 'perspective') { const el = controls.querySelector('#adv-persp-info'); if (el) el.textContent = perspText(); }
   }
-  const extraOpts = () => tool === 'screen' ? { screenImg, quad } : Tool().multi ? { others: others.map(o => o.img) }
+  const extraOpts = () => tool === 'perspective' ? (() => { const sol = perspSolve(); return { solved: { R: sol.R, F: sol.F, info: sol.info } }; })() : tool === 'screen' ? { screenImg, quad } : Tool().multi ? { others: others.map(o => o.img) }
     : Tool().zoom ? { fullSide: fullSideOf(tool), pxScale: zoomActive() ? 1 : Math.max(PW, PH) / fullSideOf(tool) } : {};
   // fotoğrafın aslından ekrandaki boya uygun bir parça kes (büyütmede parça kat kadar küçük alınır)
   async function zoomCrop() {
@@ -169,18 +209,21 @@ export async function openAdvanced(ed, layerId, startTool = null) {
     if (zoomActive()) { pan = { p: posOf(e), cx: zcx, cy: zcy }; ov.setPointerCapture?.(e.pointerId); return; }
     if (tool === 'liquify') { liq = posOf(e); ov.setPointerCapture?.(e.pointerId); liqDab(liq, [0, 0]); return; }
     if (tool === 'screen') { cornerAt(e); if (dragCorner >= 0) ov.setPointerCapture?.(e.pointerId); return; }
+    if (tool === 'perspective' && opts.mode === 'guided') { guideDown(e); return; }
     if (!painting()) return;
     if (opts.pick === 'tap' && ai) { const [x, y] = posOf(e); tapErase(x / PW, y / PH); return; }
     drawing = true; last = null; ov.setPointerCapture?.(e.pointerId); stroke(posOf(e)); paint();
   });
   ov.addEventListener('pointermove', e => {
     if (tool === 'liquify' && liq) { const p = posOf(e), v = [p[0] - liq[0], p[1] - liq[1]], d = Math.hypot(v[0], v[1]); if (d < 1) return; const st = Math.max(1, Math.ceil(d / 4)); for (let i = 1; i <= st; i++) liqDab([liq[0] + v[0] * i / st, liq[1] + v[1] * i / st], [v[0] / st, v[1] / st]); liq = p; return; }
+    if (tool === 'perspective' && pdrag) { guideMove(e); return; }
     if (tool === 'screen' && dragCorner >= 0) { const [x, y] = posOf(e); quad[dragCorner] = [clamp(x / PW, 0, 1), clamp(y / PH, 0, 1)]; paint(); return; }
     if (pan && zinfo) { const [x, y] = posOf(e); zcx = clamp(pan.cx - (x - pan.p[0]) / PW * zinfo.cw / zinfo.SW, 0, 1); zcy = clamp(pan.cy - (y - pan.p[1]) / PH * zinfo.ch / zinfo.SH, 0, 1); zoomCrop().then(() => { result = null; paint(); }); return; }
     if (!drawing) return; stroke(posOf(e)); paint();
   });
   const endStroke = () => {
     if (tool === 'liquify' && liq) { liq = null; return; }
+    if (tool === 'perspective' && pdrag) { const g = pdrag.g; pdrag = null; if (Math.hypot(g.x2 - g.x1, g.y2 - g.y1) < 12) guides = guides.filter(x => x !== g); drawControls(); soon(0); return; }
     if (tool === 'screen' && dragCorner >= 0) { dragCorner = -1; soon(0); return; }
     if (pan) { pan = null; soon(0); return; }
     if (!drawing) return; drawing = false; last = null; paint(); if (Tool().maskable) soon(0);
@@ -195,6 +238,20 @@ export async function openAdvanced(ed, layerId, startTool = null) {
     liquifyDab(field, p[0], p[1], v[0], v[1], liqRadius(), opts.mode || 'push', opts.mode === 'push' ? 0.6 + (opts.strength ?? 50) / 100 * 0.4 : (opts.strength ?? 50) / 100);
     if (!liqFrame) liqFrame = requestAnimationFrame(() => { liqFrame = 0; result = warpField(base, field); paint(); });
   }
+  // ——— perspektif kılavuzları: ekrandaki (düzeltilmiş) noktayı fotoğrafın aslına geri çevirir ———
+  const toSrc = p => { const w = result && psol ? perspWarp() : null; return w ? mapPoint(w.Hb, p[0], p[1]) : p; };
+  function guideDown(e) {
+    const p = posOf(e), r = ov.getBoundingClientRect(), k = PW / (r.width || PW), w = result && psol ? perspWarp() : null, mp = (x, y) => w ? mapPoint(w.Hf, x, y) : [x, y];
+    let hit = null, bd = 30 * k;
+    for (const g of guides) for (const end of [1, 2]) { const [x, y] = mp(g['x' + end], g['y' + end]), d = Math.hypot(x - p[0], y - p[1]); if (d < bd) { bd = d; hit = { g, end }; } }
+    if (!hit) {
+      const s = toSrc(p), g = { x1: s[0], y1: s[1], x2: s[0], y2: s[1] };
+      if (guides.length >= 4) guides.shift();
+      guides.push(g); hit = { g, end: 2 };
+    }
+    pdrag = hit; ov.setPointerCapture?.(e.pointerId); paint();
+  }
+  function guideMove(e) { const s = toSrc(posOf(e)); pdrag.g['x' + pdrag.end] = clamp(s[0], 0, PW); pdrag.g['y' + pdrag.end] = clamp(s[1], 0, PH); paint(); }
   // ——— ekran değiştirme: köşe tutup sürükleme ———
   let dragCorner = -1;
   function cornerAt(e) {
@@ -248,6 +305,16 @@ export async function openAdvanced(ed, layerId, startTool = null) {
       controls.append(h('div', { class: 'chips', id: 'adv-choice' }, list.map(([v, lbl]) => h('button', { type: 'button', class: 'chip' + (opts[ck] === v ? ' on' : ''), id: 'adv-ch-' + v,
         onclick: () => { opts[ck] = v; drawControls(); if (tool === 'sky' && v === 'photo' && !opts.skyImg) pickSkyPhoto(); else soon(0); } }, lbl))));
     }
+    if (tool === 'perspective') {
+      controls.append(h('div', { class: 'tiny', id: 'adv-persp-info' }, perspText()),
+        h('div', { class: 'chips', id: 'adv-persp-edges' },
+          h('button', { type: 'button', class: 'chip' + (opts.edges !== 'fill' ? ' on' : ''), id: 'adv-edges-crop', onclick: () => { opts.edges = 'crop'; drawControls(); soon(0); } }, 'Kenarları kırp'),
+          h('button', { type: 'button', class: 'chip' + (opts.edges === 'fill' ? ' on' : ''), id: 'adv-edges-fill', onclick: () => { opts.edges = 'fill'; drawControls(); soon(0); } }, 'Kenarları doldur')),
+        h('div', { class: 'tiny' }, opts.edges === 'fill' ? 'Fotoğrafın daha çoğu kalır; düzeltmeden boşalan köşeleri çevredeki renklerle doldururum.' : 'Düzeltmeden boşalan köşeler kırpılır, fotoğrafın oranı aynı kalır.'),
+        opts.mode === 'guided' ? h('div', { class: 'btnrow' }, btn('Kılavuzları sil', () => { guides = []; result = null; drawControls(); soon(0); }, { icon: 'restore', cls: 'sm', id: 'adv-guides-clear' }))
+          : h('div', { class: 'chips' }, h('button', { type: 'button', class: 'chip' + (pshow ? ' on' : ''), id: 'adv-persp-lines', onclick: () => { pshow = !pshow; drawControls(); paint(); } }, 'Bulduğum çizgileri göster')),
+        h('div', { class: 'tiny' }, 'Kaydırıcılarla elle ince ayar yapabilirsin. Bina basık ya da uzun görünürse En/boy oranını değiştir.'));
+    }
     if (tool === 'sky') {
       if (opts.style === 'photo') controls.append(h('div', { class: 'btnrow' }, btn(opts.skyImg ? 'Başka gökyüzü fotoğrafı' : 'Gökyüzü fotoğrafı seç', () => pickSkyPhoto(), { icon: 'image', cls: 'sm', id: 'adv-sky-photo' })));
       controls.append(h('div', { class: 'tiny' }, 'Göğü kendim buluyorum. Ağaç dalları ve çatı kenarları yumuşak geçer; ön plan yeni göğün ışığına hafifçe uyar.'));
@@ -284,7 +351,7 @@ export async function openAdvanced(ed, layerId, startTool = null) {
     }
     for (const [k, label] of (t.colors2 || [])) controls.append(colorField(label, opts[k], v => { opts[k] = v; soon(); }, v => { opts[k] = v; soon(0); }));
     if (tool === 'art-duotone' && brand()?.primary) controls.append(h('div', { class: 'tiny' }, 'Renkler müşterinin marka renklerinden geldi.'));
-    for (const [k, label] of (t.sliders || [])) if (!(useModelCut() && k === 'tolerance')) controls.append(slider({ label, value: opts[k], min: 0, max: 100, unit: '%', onInput: v => { opts[k] = v; soon(); }, onChange: v => { opts[k] = v; soon(0); } }));
+    for (const [k, label, , mn = 0, mx = 100, un = '%', st = 1] of (t.sliders || [])) if (!(useModelCut() && k === 'tolerance')) controls.append(slider({ label, value: opts[k], min: mn, max: mx, step: st, unit: un, onInput: v => { opts[k] = v; soon(); }, onChange: v => { opts[k] = v; soon(0); } }));
     if (tool === 'denoise') controls.append(h('div', { class: 'tiny', id: 'adv-noise-level' }, noiseText()),
       h('div', { class: 'tiny' }, 'Işık kumlanması gri karıncalanmayı, renk kumlanması kırmızı-yeşil benekleri siler. Ayrıntıyı koru ince dokuyu (tuğla, yaprak, kumaş) yerinde bırakır; Doğal doku fotoğrafın plastik görünmesini engeller. Tek tek parlayan sıcak pikselleri de kendim temizlerim.'));
     if (tool === 'sharpen' || tool === 'denoise') {

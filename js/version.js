@@ -1,6 +1,19 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.29.0';
+export const VERSION = '0.30.0';
 export const CHANGES = [
+  {
+    v: '0.30.0', date: '2026-12-13', title: 'Yeni: Perspektif düzeltme',
+    items: [
+      'İleri › Perspektif düzeltme: fotoğraftaki duvar, kolon ve pencere çizgilerini bulur, kameranın eğimini hesaplar; binalar ve odalar dimdik olur',
+      'Beş seçenek: Otomatik, Dikeyler, Sadece düzle, Dikey ve yatay, Kılavuzla',
+      'Kılavuzla: dik olması gereken iki çizginin üstünden parmağını sürükle, düzeltmeyi ona göre yaparım',
+      'Kenarları kırp ya da Kenarları doldur: düzeltmeden boşalan köşeler kırpılır ya da çevredeki renklerle doldurulur',
+      'Elle ince ayar: dikey eğim, yatay eğim, döndür ve en/boy oranı kaydırıcıları',
+      'Düzenle panelindeki Otomatik dikey düğmesi de yeni motorla çalışıyor',
+      'Düzeltme: bazı araçlarda Uygula\'dan sonra iki kez Geri al gerekiyordu, artık bir kez yeter',
+      'Gece stüdyosu: Yanan pencere oranı artık tam tutuyor (12 pencerede %80 seçersen 10 pencere yanar)',
+    ],
+  },
   {
     v: '0.29.0', date: '2026-12-13', title: 'Yeni: Kumlanma silme baştan yazıldı',
     items: [

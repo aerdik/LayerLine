@@ -3,6 +3,7 @@
 // tek bir 3B LUT'a pişirilir ve her piksele tetrahedral aradeğerleme ile uygulanır: büyük fotoğrafta da hızlı.
 // Uzamsal işlemler (perspektif, netlik/clarity, pus giderme, vinyet, keskinlik, gürültü azaltma) ayrı geçişlerdir.
 import { clamp } from './util.js';
+import { sliderWarp, autoSliders } from './perspective.js';
 import { localTone, lightRange } from './localtone.js';
 
 export const ADJ_DEFAULTS = {
@@ -280,35 +281,8 @@ export function lowBlur(Y, w, h, radius) {
   return out;
 }
 
-// Perspektif + döndürme: hedeften kaynağa ters eşleme, kenarlar boş kalmasın diye büyütülür
-export function geoWarp(img, o) {
-  const { width: w, height: h, data } = img;
-  const v = o.vert / 100, hz = o.horiz / 100, rot = (o.rotate * Math.PI) / 180;
-  const out = new Uint8ClampedArray(data.length);
-  const cx = w / 2, cy = h / 2;
-  // dikey düzeltme: üst kenar genişler/daralır (anahtar taşı), yatay: sol/sağ kenar
-  const kv = v * 0.35, kh = hz * 0.35;
-  // kenarlar boşa düşmesin: büyütme katsayısı
-  const cosr = Math.abs(Math.cos(rot)), sinr = Math.abs(Math.sin(rot));
-  const rotScale = Math.max((w * cosr + h * sinr) / w, (w * sinr + h * cosr) / h);
-  const scale = rotScale * (1 + Math.abs(kv) * 0.5 + Math.abs(kh) * 0.5);
-  const cs = Math.cos(rot), sn = Math.sin(rot);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let u = (x - cx) / scale, q = (y - cy) / scale;
-    const ur = u * cs + q * sn, qr = -u * sn + q * cs; u = ur; q = qr;
-    const ny = q / h + 0.5, nx = u / w + 0.5; // 0..1
-    const sx = 1 + kv * (0.5 - ny) * 2; // üstte genişlik katsayısı
-    const sy = 1 + kh * (0.5 - nx) * 2;
-    u /= sx; q /= sy;
-    const fx = u + cx, fy = q + cy;
-    const di = (y * w + x) * 4;
-    if (fx < 0 || fy < 0 || fx > w - 1 || fy > h - 1) { const ex = clamp(Math.round(fx), 0, w - 1), ey = clamp(Math.round(fy), 0, h - 1), si = (ey * w + ex) * 4; out[di] = data[si]; out[di + 1] = data[si + 1]; out[di + 2] = data[si + 2]; out[di + 3] = data[si + 3]; continue; }
-    const x0 = fx | 0, y0 = fy | 0, tx = fx - x0, ty = fy - y0, x1 = Math.min(w - 1, x0 + 1), y1 = Math.min(h - 1, y0 + 1);
-    const i00 = (y0 * w + x0) * 4, i10 = (y0 * w + x1) * 4, i01 = (y1 * w + x0) * 4, i11 = (y1 * w + x1) * 4;
-    for (let c = 0; c < 4; c++) out[di + c] = (data[i00 + c] * (1 - tx) + data[i10 + c] * tx) * (1 - ty) + (data[i01 + c] * (1 - tx) + data[i11 + c] * tx) * ty;
-  }
-  img.data.set(out);
-}
+// Perspektif + döndürme: gerçek kamera dönüşü (js/core/perspective.js), kenarlar kırpılır, boyut aynı kalır
+export function geoWarp(img, o) { sliderWarp(img, { vert: o.vert || 0, horiz: o.horiz || 0, rotate: o.rotate || 0 }); }
 
 // Otomatik dikey düzeltme: duvar, kolon ve pencere kenarlarını dik yapan perspektif ve düzleme değeri.
 // Dik kenarlar sütunlarda toplanır; en derli toplu olduğu ayar aranır. img küçük bir kopya olmalı (~240 px).
@@ -325,21 +299,12 @@ export function verticalScore(img) {
   let s1 = 0, s2 = 0; for (let x = 0; x < w; x++) { s1 += col[x]; s2 += col[x] * col[x]; }
   return { score: s1 > 0 ? (s2 / (s1 * s1)) * w : 0, energy: s1 / (w * h) };
 }
-export function autoGeo(img, { rotate = true, maxVert = 50 } = {}) {
-  const evalAt = (vert, rot) => { const c = { width: img.width, height: img.height, data: new Uint8ClampedArray(img.data) }; if (vert || rot) geoWarp(c, { vert, horiz: 0, rotate: rot }); return verticalScore(c).score; };
-  const base = verticalScore(img);
-  if (base.energy < 0.6) return { vert: 0, rotate: 0, gain: 0, reason: 'flat' }; // dik çizgi yok
-  let bv = 0, br = 0, best = evalAt(0, 0); const s0 = best;
-  const tryV = list => { for (const v of list) { const sc = evalAt(v, br); if (sc > best * 1.002) { best = sc; bv = v; } } };
-  const tryR = list => { for (const r of list) { const sc = evalAt(bv, r); if (sc > best * 1.002) { best = sc; br = r; } } };
-  const range = (a, b, st) => { const o = []; for (let v = a; v <= b + 1e-9; v += st) o.push(Math.round(v * 10) / 10); return o; };
-  tryV(range(-maxVert, maxVert, 5));
-  if (rotate) tryR(range(-5, 5, 0.5));
-  tryV(range(Math.max(-maxVert, bv - 4), Math.min(maxVert, bv + 4), 1));
-  if (rotate) tryR(range(br - 0.4, br + 0.4, 0.1));
-  const gain = s0 > 0 ? best / s0 - 1 : 0;
-  if (gain < 0.03) return { vert: 0, rotate: 0, gain, reason: 'straight' }; // zaten düz
-  return { vert: bv, rotate: Math.round(br * 10) / 10, gain };
+// Otomatik dikey: çizgileri bulur, dikey kaybolma noktasını hesaplar (perspective.js)
+export function autoGeo(img) {
+  const r = autoSliders(img, 'vertical');
+  if (!r.geo.vertical && r.geo.roll == null) return { vert: 0, rotate: 0, gain: 0, reason: 'flat' };
+  if (Math.abs(r.vert) < 2 && Math.abs(r.rotate) < 0.2) return { vert: 0, rotate: 0, gain: 0, reason: 'straight' };
+  return { vert: Math.max(-100, Math.min(100, r.vert)), rotate: Math.max(-45, Math.min(45, r.rotate)), gain: 1 };
 }
 
 // Uzamsal ton işlemleri: netlik (clarity), pus giderme, vinyet, keskinlik, gürültü azaltma
