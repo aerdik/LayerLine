@@ -1,6 +1,16 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.18.0';
+export const VERSION = '0.19.0';
 export const CHANGES = [
+  {
+    v: '0.19.0', date: '2026-12-13', title: 'Müşteri onay linki, aylık rapor, çekim yardımcısı ve özel gün paketleri',
+    items: [
+      'Müşteri onay linki: tasarımları seç, linki WhatsApp’tan gönder. Müşteri hesap açmadan her tasarım için “Onaylıyorum” ya da “Düzeltme istiyorum” der, notunu yazar; yanıt gelince uygulama açılışta haber verir. Başlangıç, dışa aktarma ve müşteri kartında. İlk kullanımda Firestore kurallarını bir kez yeniden yapıştırman gerekiyor (uygulama adımları gösterir)',
+      'Aylık rapor PDF: müşteriye o ay yaptığın tasarımlar, takvimdeki paylaşımlar ve dışa aktarılan dosyalar, kapaklı tek PDF',
+      'Çekim yardımcısı: mesleğe göre çekim listesi (işaretlemeler kaydedilir, kendi maddeni ekleyebilirsin), şehrine göre altın saat, mavi saat, gün doğumu ve batımı, cephe yönüne göre güneşin cepheye vurduğu saatler; listeyi kopyala ya da çekim gününü takvime koy',
+      'Özel gün paketleri: bayramlar, kandiller, millî günler, anneler günü, öğretmenler günü, Efsane Cuma ve daha fazlası (29 gün). Mesleğe uyanlar gelir; “Hazırla” logolu, müşteri renginde tasarımı yazıları dolu açar; açıklama ve etiketler hazır; tek tek ya da hepsi takvime eklenir. Başlangıçta yaklaşan gün hatırlatılır',
+      '8 yeni özel gün şablonu: fotoğraflı kutlama, kırmızı-beyaz millî gün (ay yıldızlı), sade anma, gece mavisi kandil, iri tarih, çerçeveli fotoğraf, özel gün indirimi, sade logo',
+    ],
+  },
   {
     v: '0.18.0', date: '2026-12-13', title: 'Meslek dalı paneli, önce/sonra, ilan bilgi kartı, Drive müşteri klasörü ve daha fazlası',
     items: [

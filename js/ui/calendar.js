@@ -105,6 +105,7 @@ export async function openCalendar(app, opts = {}) {
   const top = h('header', { class: 'top' },
     iconBtn('home', 'Başlangıç ekranı', () => app.openStart()),
     h('h1', { class: 'title' }, 'İçerik takvimi'),
+    iconBtn('report', 'Aylık rapor', () => import('./report.js').then(m => m.openReport(app, { clientId })), 'cal-report'),
     iconBtn('search', 'Nerede bulurum?', () => app.openFinder(), 'finder-btn'),
     iconBtn('gear', 'Ayarlar', () => app.openSettings()));
   const nav = h('div', { class: 'row cal-nav' },

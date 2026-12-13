@@ -9,6 +9,7 @@ import { registerCommands } from './commands.js';
 import { listClients } from '../core/clients.js';
 import { tradeLabel } from '../core/trades.js';
 import { showHint } from './hints.js';
+import { dueSoon } from '../core/specialdays.js';
 
 const WS_ICON = { post: 'image', photo: 'photos', carousel: 'carousel', grid: 'grid', story: 'story', logo: 'logo', batch: 'wand', draw: 'brush', night: 'moon' };
 const SOON_STEP = {};
@@ -126,6 +127,10 @@ export async function renderStart(app) {
     h('button', { class: 'tile' + (cal.today || cal.late ? ' accent' : ''), type: 'button', id: 'ws-calendar', onclick: () => app.openCalendar() }, icon('clock'), h('b', {}, 'İçerik takvimi'),
       h('small', {}, cal.today ? `Bugün ${cal.today} gönderi paylaşılacak` : cal.late ? `${cal.late} gönderinin tarihi geçti` : cal.upcoming ? `${cal.upcoming} planlı gönderi` : 'Kime, ne zaman, ne paylaşılacak')),
     h('button', { class: 'tile', type: 'button', id: 'ws-floorplan', onclick: () => newFromPreset(app, 'post45').then(async () => { const { openFloorPlan } = await import('./floorplan.js'); if (app.editor) openFloorPlan(app.editor.api); }) }, icon('grid'), h('b', {}, 'Kat planı'), h('small', {}, 'Oda adı ve ölçüsünü yaz, m²’li plan gönderisi hazır')),
+    h('button', { class: 'tile', type: 'button', id: 'ws-approval', onclick: () => import('./approval.js').then(m => m.openApproval(app)) }, icon('share'), h('b', {}, 'Onay linki'), h('small', {}, 'Müşteri hesap açmadan onaylar ya da düzeltme ister')),
+    h('button', { class: 'tile', type: 'button', id: 'ws-special', onclick: () => import('./specialdays.js').then(m => m.openSpecialDays(app)) }, icon('gift'), h('b', {}, 'Özel günler'), h('small', {}, 'Bayram, kandil, anneler günü… yaklaşanları hazırla, takvime koy')),
+    h('button', { class: 'tile', type: 'button', id: 'ws-shots', onclick: () => import('./shotlist.js').then(m => m.openShotList(app)) }, icon('camera'), h('b', {}, 'Çekim yardımcısı'), h('small', {}, 'Mesleğe göre çekim listesi, altın saat ve cephe saati')),
+    h('button', { class: 'tile', type: 'button', id: 'ws-report', onclick: () => import('./report.js').then(m => m.openReport(app)) }, icon('report'), h('b', {}, 'Aylık rapor'), h('small', {}, 'Müşteriye o ay yaptığın işler ve paylaşımlar, tek PDF')),
     h('button', { class: 'tile', type: 'button', id: 'ws-highlights', onclick: () => app.openHighlights() }, icon('story'), h('b', {}, 'Öne çıkan kapakları'), h('small', {}, 'Profil için kapak seti, müşterinin renkleriyle tek seferde')));
   const chips = clients.length ? h('div', { class: 'chips' }, clients.slice(0, 12).map(c => h('button', { class: 'chip', type: 'button', title: tradeLabel(c), onclick: () => app.openTemplates({ clientId: c.id }) }, h('i', { style: { background: c.colors.primary } }), c.name))) : null;
   // Hızlı gönderi: fotoğrafları seç → şablona dokun → dışa aktar (en sık iş, en az dokunuş)
@@ -133,7 +138,10 @@ export async function renderStart(app) {
     h('span', { class: 'qp-ic' }, icon('sparkle')),
     h('span', { class: 'grow' }, h('b', {}, 'Hızlı gönderi'), h('small', {}, last.clientName ? `Fotoğrafları seç, ${last.clientName} şablonlarında hazır gör` : 'Fotoğrafları seç, şablonlarda hazır gör, dokun ve paylaş')),
     icon('right'));
-  secs.clients = h('section', { 'data-sec': 'clients' }, h('h2', {}, 'Müşteri işleri'), quick, brandGrid,
+  const soon = dueSoon().slice(0, 2);
+  const soonBar = soon.length ? h('button', { class: 'quickpost sd-soon', type: 'button', id: 'ws-special-soon', onclick: () => import('./specialdays.js').then(m => m.openSpecialDays(app)) }, icon('gift'),
+    h('span', { class: 'grow' }, h('b', {}, soon.map(d => d.name).join(', ')), h('small', {}, soon[0].inDays === 0 ? 'Bugün. Tasarımı hazırla, takvime koy' : `${soon[0].inDays} gün kaldı. Tasarımı şimdiden hazırla`)), icon('right')) : null;
+  secs.clients = h('section', { 'data-sec': 'clients' }, h('h2', {}, 'Müşteri işleri'), quick, soonBar, brandGrid,
     chips ? h('div', { class: 'tiny', style: { margin: '12px 0 6px' } }, 'Müşteriye dokun, onun şablonları açılsın') : null, chips);
 
   // Fotoğraf işleri: toplu akıllı düzenleme, karttan aktarma

@@ -5,7 +5,7 @@
 export const SYNC_STORES = ['assets', 'clients', 'presets', 'posts', 'projects'];
 // Cihaza özel olanlar (oturum, Drive izni, son açılanlar, kurtarma kaydı) eşitlenmez
 export const SYNC_KV = ['settings', 'userTemplates', 'userParts', 'customFonts', 'customLuts', 'pinnedAssets', 'fontFav', 'fontRecent',
-  'exportPresets', 'devFavs', 'captionWriter', 'socialPrefs', 'qrPrefs', 'autoStrength', 'tplUsed', 'hintsSeen', 'phraseBank'];
+  'exportPresets', 'devFavs', 'captionWriter', 'socialPrefs', 'qrPrefs', 'autoStrength', 'tplUsed', 'hintsSeen', 'phraseBank', 'approvals', 'approvalPrefs'];
 // Uygulama sırası: önce fotoğraflar, en son projeler (proje açıldığında fotoğrafı hazır olsun)
 export const APPLY_ORDER = { assets: 0, kv: 1, clients: 2, presets: 3, posts: 4, projects: 5 };
 

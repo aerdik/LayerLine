@@ -125,7 +125,11 @@ export async function openClientEditor(app, id, { fresh = false } = {}) {
     iconBtn('back', 'Müşterilere dön', async () => { await flush(); openClients(app); }),
     titleEl,
     iconBtn('search', 'Nerede bulurum?', () => app.openFinder(), 'finder-btn'));
-  const goTpl = btn('Bu müşteri için şablon seç', async () => { await flush(); app.openTemplates({ clientId: c.id }); }, { icon: 'stack', cls: 'primary block', id: 'cl-templates' });
+  const goTpl = h('div', { class: 'col' }, btn('Bu müşteri için şablon seç', async () => { await flush(); app.openTemplates({ clientId: c.id }); }, { icon: 'stack', cls: 'primary block', id: 'cl-templates' }),
+    btn('Aylık rapor (PDF)', async () => { await flush(); (await import('./report.js')).openReport(app, { clientId: c.id }); }, { icon: 'report', cls: 'block', id: 'cl-report' }),
+    btn('Çekim listesi', async () => { await flush(); (await import('./shotlist.js')).openShotList(app, { clientId: c.id }); }, { icon: 'camera', cls: 'block', id: 'cl-shots' }),
+    btn('Özel günler', async () => { await flush(); (await import('./specialdays.js')).openSpecialDays(app, { clientId: c.id }); }, { icon: 'gift', cls: 'block', id: 'cl-special' }),
+    btn('Onay linki', async () => { await flush(); (await import('./approval.js')).openApproval(app, { clientId: c.id }); }, { icon: 'share', cls: 'block', id: 'cl-approval' }));
 
   const sec = (title, idAttr, ...kids) => h('section', { class: 'cl-sec', id: idAttr }, h('h2', {}, title), ...kids);
 

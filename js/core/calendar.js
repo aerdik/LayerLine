@@ -31,6 +31,7 @@ export function normalizePost(p) {
     id: p.id || uid('post'), date: p.date || ymd(new Date()), time: /^\d{2}:\d{2}$/.test(p.time || '') ? p.time : '19:00',
     clientId: p.clientId || null, projectId: p.projectId || null, title: (p.title || '').slice(0, 120), caption: p.caption || '',
     status: STATUSES.some(s => s.id === p.status) ? p.status : 'plan', createdAt: p.createdAt || Date.now(),
+    ...(p.specialDay ? { specialDay: String(p.specialDay).slice(0, 40) } : {}),
   };
 }
 export async function listPosts({ clientId = null, from = null, to = null } = {}) {

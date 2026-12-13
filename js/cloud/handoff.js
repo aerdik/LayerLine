@@ -96,6 +96,24 @@ service cloud.firestore {
         && request.resource.data.e is int;
       allow list, update: if false;
     }
+    match /approvals/{id} {
+      allow get: if id.size() == 32;
+      allow list: if false;
+      allow create: if request.auth != null && id.size() == 32
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.keys().hasOnly(['owner', 'title', 'from', 'note', 'imgs', 'created', 'exp', 'answers', 'answeredAt'])
+        && request.resource.data.imgs is list && request.resource.data.imgs.size() <= 6
+        && request.resource.data.answers is list && request.resource.data.answers.size() == 0
+        && request.resource.data.exp is int;
+      allow update: if (request.auth != null && resource.data.owner == request.auth.uid
+          && request.resource.data.owner == resource.data.owner)
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers', 'answeredAt'])
+          && request.resource.data.answers is list && request.resource.data.answers.size() <= 40
+          && request.resource.data.answers.size() >= resource.data.answers.size()
+          && request.resource.data.answeredAt is int
+          && request.time.toMillis() < resource.data.exp);
+      allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
+    }
     match /users/{uid}/{rest=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }

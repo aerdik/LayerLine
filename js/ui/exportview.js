@@ -163,6 +163,7 @@ export async function openExport(app, docIn, hooks = null) {
     opts.append(h('div', { class: 'actions' },
       btn(parts > 1 && opt.split ? `Fotoğraflar’a kaydet (${parts} parça)` : 'Fotoğraflar’a kaydet / paylaş', () => doExport(), { icon: 'download', cls: 'primary', id: 'ex-save' }),
       btn('Onay için gönder', () => doExport({ proof: true }), { icon: 'share', title: 'Müşteriye düşük çözünürlüklü, filigranlı kopya' }),
+      btn('Onay linki', async () => { await saveProject(docIn).catch(() => {}); (await import('./approval.js')).openApproval(app, { projectIds: [docIn.id], clientId: docIn.clientId || null }); }, { icon: 'share', id: 'ex-approval', title: 'Müşteri hesap açmadan onaylasın ya da düzeltme istesin' }),
       btn('Ayarları kaydet', () => savePreset(), { icon: 'check' })));
     opts.scrollTop = sc;
   }
@@ -310,6 +311,7 @@ export async function openExport(app, docIn, hooks = null) {
       if (opt.caption && !proof) { await copyText(opt.caption); }
       const r = await shareOrDownload(files, { title: doc.name, text: opt.caption && !proof ? 'Açıklama panoya kopyalandı.' : '' });
       if (r === 'shared') toast(opt.caption && !proof ? 'Kaydedildi. Açıklama panoda, Instagram’da yapıştırabilirsin.' : 'Tamam', { kind: 'ok', ms: 3500 });
+      if (!proof) { try { const { logExport } = await import('../core/report.js'); await kv.set('exportLog', logExport(await kv.get('exportLog').catch(() => []), { docId: doc.id, clientId: docIn.clientId || null, n: files.length, name: doc.name })); } catch (e) { console.warn(e); } }
       if (opt.toDrive && !proof) await sendToDrive(files);
       await kv.set('lastExport', { id: doc.id, at: Date.now() }).catch(() => {});
     } catch (err) { console.error(err); toast('Dışa aktarılamadı: ' + (err.message || err), { kind: 'bad' }); }

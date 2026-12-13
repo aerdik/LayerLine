@@ -95,6 +95,9 @@ window.addEventListener('unhandledrejection', e => logError('promise: ' + (e.rea
 
 async function boot() {
   app.root = $('#app');
+  // Müşteri onay sayfası: hesap, açılış onayı ve eşitleme olmadan yalnız onay ekranı
+  const onay = new URLSearchParams(location.search).get('onay');
+  if (onay) { const { renderApprovalPage } = await import('./ui/approvalpage.js'); return renderApprovalPage(app.root, onay); }
   try { app.settings = { ...DEFAULT_SETTINGS, ...((await kv.get('settings')) || {}) }; } catch {}
   // 0.15: açılış bir kere çalışma masasına alınır (Ahmet istedi). Sonra Ayarlar › Açılış'tan değiştirilebilir.
   if (!app.settings.deskMoved) { if (app.settings.startup === 'start') app.settings.startup = 'desk'; app.settings.deskMoved = true; kv.set('settings', app.settings).catch(() => {}); }
@@ -126,9 +129,14 @@ async function boot() {
     update: () => app.openSettings('about'), accent: () => app.openSettings('look'), new: () => app.openStart(), desk: () => app.openDesk(),
     batch: () => app.openBatch(), panorama: () => app.openPanorama(), highlights: () => app.openHighlights(), 'bulk-posts': () => app.openBulkPosts(), sd: () => app.openImport(), calendar: () => app.openCalendar(),
     metaclean: () => import('./ui/metaclean.js').then(m => m.openMetaClean(app)),
+    'approval-link': () => import('./ui/approval.js').then(m => m.openApproval(app, { projectIds: app.editor?.doc?.id && !app.editor.doc.desk ? [app.editor.doc.id] : [] })),
+    'special-days': () => import('./ui/specialdays.js').then(m => m.openSpecialDays(app)),
+    'shot-list': () => import('./ui/shotlist.js').then(m => m.openShotList(app)),
+    'monthly-report': () => import('./ui/report.js').then(m => m.openReport(app)),
     clients: () => app.openClients(), templates: () => app.openTemplates({}), 'my-templates': () => app.openTemplates({ group: 'mine' }), 'client-new': () => app.openClients().then(() => document.getElementById('cl-new')?.click()), 'client-trade': () => { app.openClients(); toast('Müşteriye dokun, Genel bölümünde Meslek dalı’nı seç', { ms: 3500 }); },
   });
   try { syncMod?.startSync(); } catch (e) { logError('eşitleme: ' + (e && e.message)); }
+  setTimeout(() => import('./ui/approval.js').then(m => m.checkApprovalsQuietly()).catch(() => {}), 4000);
   // "?p=id" ile doğrudan açılış (kestirme / ana ekran kısayolu için)
   const params = new URLSearchParams(location.search);
   if (params.get('new')) { const { quickNew } = await import('./ui/start.js'); return quickNew(app, params.get('new')); }

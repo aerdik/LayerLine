@@ -803,3 +803,69 @@ details.setup summary { cursor: pointer; font-weight: 600; }
 .keys-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px 22px;margin-bottom:10px}
 .keys-row{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;padding:4px 0;border-bottom:1px solid var(--line)}
 .keys-row kbd{font-family:inherit;font-weight:600;font-size:13px;line-height:1;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px 7px;white-space:nowrap}
+/* Aylık rapor önizlemesi */
+.rep-prev { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 8px; }
+.rep-prev img { width: 100%; aspect-ratio: 1240 / 1754; object-fit: contain; background: #fff; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+/* Çekim yardımcısı */
+.shot-sun{display:grid;gap:4px;background:var(--panel2,#1b1e24);border-radius:12px;padding:10px 12px}
+.shot-sun .ss-row{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.shot-sun .ss-row.gold b{color:#f0b54a}.shot-sun .ss-row.blue b{color:#6aa8ff}
+.shot-head{display:flex;align-items:center;gap:10px}.shot-head .bar{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
+.shot-head .bar i{display:block;height:100%;background:var(--accent,#4f8cff);transition:width .2s}
+.shot-list{display:grid;gap:6px}
+.shot-item{display:flex;gap:10px;align-items:flex-start;padding:10px;border-radius:10px;background:var(--panel2,#1b1e24);cursor:pointer}
+.shot-item input{width:22px;height:22px;margin-top:2px;flex:none}
+.shot-item b{display:block;font-size:14px}.shot-item small{display:block;opacity:.7;font-size:12px;margin-top:2px}
+.shot-item.done b{text-decoration:line-through;opacity:.55}
+.shot-tags{display:flex;gap:6px;margin-top:4px}.shot-tags em{font-style:normal;font-size:11px;padding:1px 6px;border-radius:6px;background:rgba(255,255,255,.08)}
+.shot-tags em.l-golden{color:#f0b54a}.shot-tags em.l-blue{color:#6aa8ff}
+.shot-tips{margin:0;padding-left:18px;font-size:13px;opacity:.85;display:grid;gap:4px}
+
+/* Özel günler */
+.sd-list{display:grid;gap:8px}
+.sd-item{display:flex;gap:12px;align-items:flex-start;background:var(--panel2,#1b1e24);border-radius:12px;padding:10px 12px;border-left:4px solid #6aa8ff}
+.sd-item.tone-anma{border-left-color:#9aa3ad}.sd-item.tone-dini{border-left-color:#3fbf8f}.sd-item.tone-kampanya{border-left-color:#f0b54a}.sd-item.tone-kutlama{border-left-color:#e85d75}
+.sd-item .sd-date{display:grid;justify-items:center;min-width:44px}.sd-item .sd-date b{font-size:22px;line-height:1}.sd-item .sd-date small{font-size:11px;opacity:.7}
+.sd-item .grow b{display:block}.sd-item .grow small{display:block;opacity:.75;margin:2px 0 6px}
+.sd-item .btnrow{display:flex;flex-wrap:wrap;gap:6px}
+
+/* Onay linki (sahip) */
+.ap-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;max-height:46vh;overflow:auto}
+.ap-tile{position:relative;display:grid;gap:4px;background:var(--panel2,#1b1e24);border:2px solid transparent;border-radius:10px;padding:6px;color:inherit;text-align:left}
+.ap-tile.on{border-color:var(--accent,#4f8cff)}
+.ap-tile img,.ap-tile .ph{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:6px;background:#2a2e36}
+.ap-tile small{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ap-tile .ap-check{position:absolute;top:8px;right:8px;background:var(--accent,#4f8cff);border-radius:50%;width:22px;height:22px;display:grid;place-items:center}
+.ap-tile .ap-check svg{width:14px;height:14px}
+.ap-link{display:grid;gap:8px;background:var(--panel2,#1b1e24);border-radius:12px;padding:12px}
+.ap-link .btnrow,.ap-sent .btnrow{display:flex;flex-wrap:wrap;gap:6px}
+.ap-sent{display:grid;gap:6px;background:var(--panel2,#1b1e24);border-radius:12px;padding:10px 12px;border-left:4px solid #9aa3ad}
+.ap-sent.st-onaylandi{border-left-color:#3fbf8f}.ap-sent.st-duzeltme{border-left-color:#f0b54a}.ap-sent.st-kismen{border-left-color:#6aa8ff}
+.ap-sent .row{display:flex;gap:8px;align-items:center}.ap-sent .badge{font-size:12px;opacity:.85}
+.ap-dec{display:grid;gap:6px}.ap-dec-row{display:flex;gap:8px;align-items:center}
+.ap-dec-row img{width:40px;height:40px;object-fit:cover;border-radius:6px}
+.ap-dec-row b{display:block;font-size:13px}.ap-dec-row small{display:block;font-size:12px;opacity:.8}
+.ap-dec-row small.ok{color:#3fbf8f;opacity:1}.ap-dec-row small.fix{color:#f0b54a;opacity:1}
+
+/* Müşterinin gördüğü onay sayfası */
+html.ap-mode,html.ap-mode body{background:#f4f2ee;color:#1d1d1f;overflow:auto;height:auto}
+html.ap-mode #app{position:static;height:auto;overflow:visible}
+.ap-page{max-width:640px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:18px;font-family:inherit}
+.ap-loading,.ap-msg{padding:60px 8px;text-align:center}
+.ap-msg h1,.ap-head h1{font-size:26px;margin:4px 0 6px;line-height:1.2}
+.ap-msg ul{text-align:left;display:inline-grid;gap:4px;padding-left:18px}
+.ap-head small{font-size:14px;color:#6b6b70}
+.ap-note{background:#fff;border-radius:12px;padding:12px 14px;white-space:pre-wrap;margin:10px 0 0}
+.ap-help{color:#6b6b70;font-size:14px}.ap-warn{color:#b3261e;font-weight:600}
+.ap-card{background:#fff;border-radius:16px;padding:12px;display:grid;gap:10px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.ap-card img{width:100%;height:auto;border-radius:10px;display:block;background:#eee}
+.ap-num{display:flex;gap:10px;align-items:baseline;font-size:13px;color:#6b6b70}.ap-num b{color:#1d1d1f;font-size:15px}
+.ap-prev{font-size:13px;color:#6b6b70;margin:0}
+.ap-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ap-btn{font:inherit;font-size:16px;font-weight:600;padding:14px 10px;border-radius:12px;border:2px solid #d8d6d0;background:#fff;color:#1d1d1f}
+.ap-btn.ok.on{background:#1f8f5f;border-color:#1f8f5f;color:#fff}.ap-btn.fix.on{background:#c77700;border-color:#c77700;color:#fff}
+.ap-in{font:inherit;font-size:16px;width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid #d8d6d0;background:#fff;color:#1d1d1f}
+.ap-foot{display:grid;gap:10px;position:sticky;bottom:0;background:#f4f2ee;padding:10px 0 calc(10px + env(safe-area-inset-bottom))}
+.ap-send{font:inherit;font-size:17px;font-weight:700;padding:16px;border:0;border-radius:14px;background:#1d1d1f;color:#fff}
+.ap-send:disabled{opacity:.5}.ap-status{margin:0;font-size:14px;color:#b3261e;min-height:1em}
+.ap-brand{text-align:center;font-size:12px;color:#9a9a9f}

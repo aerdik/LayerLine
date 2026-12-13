@@ -193,7 +193,7 @@ export async function accountSection(app, rerender) {
 }
 
 // ——— Otomatik yedek ve eşitleme ———
-const copyRules = async () => { try { await navigator.clipboard.writeText(RELAY_RULES); toast('Firestore kuralları kopyalandı', { kind: 'ok' }); } catch { promptBox('Firestore kuralları', RELAY_RULES, { ok: 'Tamam' }); } };
+export const copyRules = async () => { try { await navigator.clipboard.writeText(RELAY_RULES); toast('Firestore kuralları kopyalandı', { kind: 'ok' }); } catch { promptBox('Firestore kuralları', RELAY_RULES, { ok: 'Tamam' }); } };
 async function syncBlock(app) {
   const sr = await import('../cloud/syncrun.js');
   const line = h('p', { class: 'tiny', id: 'sync-state' }, '');

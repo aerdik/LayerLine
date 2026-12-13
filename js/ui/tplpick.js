@@ -87,7 +87,7 @@ export function userFits(rec, sizeId) {
   return rec.preset === sizeId;
 }
 
-export async function openTemplates(app, { clientId = null, size = null, group = null, photos: quick = [], open = null } = {}) {
+export async function openTemplates(app, { clientId = null, size = null, group = null, photos: quick = [], open = null, fields: prefill = null } = {}) {
   const clients = await listClients();
   const last = (await kv.get('tplLast').catch(() => null)) || {};
   let client = clientId ? await getClient(clientId) : last.clientId ? await getClient(last.clientId) : null;
@@ -176,9 +176,11 @@ export async function openTemplates(app, { clientId = null, size = null, group =
     return doc;
   }
 
-  function openDetail(it) {
+  function openDetail(it, pre = null) {
     if (!it.key) it = builtin(it);
     const fields = it.initFields();
+    // Özel günler gibi ekranlardan gelen hazır yazılar (yalnız şablonun bildiği alanlar)
+    if (pre) for (const d of it.defs) if (pre[d.key] != null && pre[d.key] !== '') fields[d.key] = pre[d.key];
     const photos = quick.slice(0, it.photos || 0);
     const cv = h('canvas', { class: 'tpl-big' });
     const redraw = debounce(() => { try { drawThumb(it, cv, 720, { fields: { ...fields }, photos }); } catch (e) { console.warn(e); } }, 160);
@@ -256,7 +258,7 @@ export async function openTemplates(app, { clientId = null, size = null, group =
   showHint(app, 'templates', { parent: body, before: body.firstChild, title: 'Şablon nasıl kullanılır?', text: 'Üstten müşteriyi seç: logo, renk, telefon ve adres kendiliğinden gelir. Boyutu seç, şablona dokun, yazıları doldur. Boş bıraktığın satır tasarımdan çıkar.' });
   app.mount(h('div', { class: 'view' }, top, body));
   drawGrid();
-  const openById = id => { const t = tplById(id); if (t) return openDetail(builtin(t)); const r = mine.find(x => x.id === id); if (r) openDetail(user(r)); };
+  const openById = id => { const t = tplById(id); if (t) return openDetail(builtin(t), prefill); const r = mine.find(x => x.id === id); if (r) openDetail(user(r)); };
   if (open) setTimeout(() => openById(open), 60); // çalışma masasındaki "Son şablon": doğrudan ayrıntı ekranı
   return {
     openDetail: openById,
