@@ -96,8 +96,8 @@ export function slider({ label, value, min, max, step = 1, unit = '', onInput, o
 }
 function round(v, step) { const d = String(step).includes('.') ? String(step).split('.')[1].length : 0; return Number(v).toFixed(d); }
 
-export function toggle(label, checked, onChange) {
-  const i = h('input', { type: 'checkbox', checked: !!checked, role: 'switch' });
+export function toggle(label, checked, onChange, { id } = {}) {
+  const i = h('input', { type: 'checkbox', checked: !!checked, role: 'switch', id });
   i.addEventListener('change', () => onChange(i.checked));
   return h('label', { class: 'toggle' }, h('span', {}, label), i, h('span', { class: 'sw' }));
 }

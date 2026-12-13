@@ -13,7 +13,8 @@ import {
 } from '../core/geometry.js';
 import { snapTargets, snapBox, alignToCanvas } from '../core/snap.js';
 import { overlaysFor, zoneWarnings, ZONE_NOTE } from '../core/deadzones.js';
-import { saveProject, kv } from '../core/store.js';
+import { saveProject, saveProjectDoc, saveProjectThumb, kv } from '../core/store.js';
+import { createSaver, histSnapshot, histRestore } from '../core/autosave.js';
 import { maybeAutoVersion } from '../core/versions.js';
 import { clamp, clone, debounce, deg2rad } from '../core/util.js';
 import { importImage, loadAssets, cache as assetCache } from './assets.js';
@@ -43,6 +44,7 @@ export async function openEditor(app, doc) {
   if (missing.length && fontState.list.length) setTimeout(() => toast(`Bu cihazda olmayan font: ${missing.slice(0, 3).join(', ')}. Benzer bir fontla gösteriliyor; yazı tipi listesinden kendi font dosyanı yükleyebilirsin.`, { kind: 'bad', ms: 6000 }), 600);
   for (const L of doc.layers) if (L.type === 'text') syncTextBox(L);
   E.hist.reset(doc);
+  if (!doc.desk) { try { if (histRestore(E.hist, await kv.get('histLast'), doc)) E.histRestored = true; } catch {} }
 
   // ---------- DOM ----------
   const undoB = iconBtn('undo', 'Geri al (⌘Z)', () => undo());
@@ -255,15 +257,32 @@ export async function openEditor(app, doc) {
     if (E.sel === id) return;
     E.sel = id; panels.refresh(); draw();
   }
-  const persist = debounce(async () => {
-    if (E.destroyed && !E.dirty) return;
-    if (E.doc.desk && !E.doc.layers.length) return; // boş masa kaydedilmez, Son çalışmalar dolmasın
-    try {
-      const thumb = await makeThumb();
-      await saveProject(E.doc, thumb); E.dirty = false;
-      maybeAutoVersion(E.doc, thumb).catch(() => {}); // 10 dakikada bir eski hali sakla
-    } catch (e) { console.error(e); toast('Kaydedilemedi: ' + (e.message || e), { kind: 'bad' }); }
-  }, 700);
+  // Otomatik kayıt: her işlemden hemen sonra cihaza yazılır; küçük resim ve geri al geçmişi biraz sonra
+  const emptyDesk = () => E.doc.desk && !E.doc.layers.length; // boş masa kaydedilmez, Son çalışmalar dolmasın
+  let saveErrShown = false;
+  const saver = createSaver({
+    save: async () => { if (emptyDesk()) return; await saveProjectDoc(E.doc); E.dirty = false; },
+    thumb: async () => {
+      if (emptyDesk()) return;
+      const t = await makeThumb(); await saveProjectThumb(E.doc.id, t);
+      maybeAutoVersion(E.doc, t).catch(() => {}); // 10 dakikada bir eski hali sakla
+    },
+    onState: st => {
+      showSaveState(st);
+      if (st === 'error' && !saveErrShown) { saveErrShown = true; toast('Kaydedilemedi. Cihazda yer azalmış olabilir; Ayarlar › Depolama’dan yer açabilirsin.', { kind: 'bad', ms: 5000 }); }
+      if (st === 'saved') saveErrShown = false;
+    },
+  });
+  const saveHist = debounce(() => { if (!emptyDesk()) kv.set('histLast', histSnapshot(E.hist, E.doc.id, E.doc.updatedAt)).catch(() => {}); }, 1500);
+  const persist = () => { if (E.destroyed && !E.dirty) return; saver.bump(); saveHist(); };
+  persist.flush = () => { saveHist.flush(); return saver.flush(); };
+  const saveEl = h('span', { class: 'save-st', id: 'save-state', 'aria-live': 'polite' });
+  function showSaveState(st) {
+    saveEl.className = 'save-st ' + st;
+    const label = st === 'error' ? 'Kaydedilemedi' : st === 'saving' ? 'Kaydediliyor' : emptyDesk() ? '' : 'Kaydedildi';
+    saveEl.title = label; saveEl.setAttribute('aria-label', label);
+    saveEl.replaceChildren(...(label ? [icon(st === 'error' ? 'info' : 'check'), h('span', { class: 'save-tx' }, label)] : []));
+  }
   async function makeThumb() {
     const s = 220 / Math.max(E.doc.w, E.doc.h);
     const c = renderToCanvas(E.doc, E.assets, Math.max(1, Math.round(E.doc.w * s)), Math.max(1, Math.round(E.doc.h * s)));
@@ -278,7 +297,7 @@ export async function openEditor(app, doc) {
     if (refresh) panels.refresh(); else panels.refreshLayers();
     draw();
   }
-  function updateUndo() { undoB.disabled = !E.hist.canUndo; redoB.disabled = !E.hist.canRedo; nameEl.replaceChildren(E.doc.name, h('small', {}, `${E.doc.w} × ${E.doc.h}`)); }
+  function updateUndo() { undoB.disabled = !E.hist.canUndo; redoB.disabled = !E.hist.canRedo; nameEl.replaceChildren(E.doc.name, h('small', {}, `${E.doc.w} × ${E.doc.h}`, saveEl)); }
   function applyState(d) {
     if (!d) return;
     E.doc = d; for (const L of d.layers) if (L.type === 'text') syncTextBox(L);
@@ -481,7 +500,7 @@ export async function openEditor(app, doc) {
   async function rename() { const n = await promptBox('Çalışmanın adı', E.doc.name); if (n) { E.doc.name = n.slice(0, 80); commit(); } }
   async function openExport() { await flush(); app.openExport(E.doc); }
   async function openBrand() { const { openBrandSheet } = await import('./brandsheet.js'); return openBrandSheet(app, E.api); }
-  async function flush() { persist.flush?.(); if (E.doc.desk && !E.doc.layers.length) return; try { await saveProject(E.doc, await makeThumb()); E.dirty = false; } catch {} }
+  async function flush() { if (emptyDesk()) return; try { await persist.flush(); await saveProject(E.doc, await makeThumb()); E.dirty = false; showSaveState('saved'); } catch {} }
   async function close() { await flush(); destroy(); app.openStart(); }
 
   // ---------- Dokunma ve fare ----------
@@ -687,7 +706,7 @@ export async function openEditor(app, doc) {
   document.addEventListener('keydown', onKey);
 
   // Uygulama arka plana atılırsa veya kapanırsa hemen kaydet
-  const onHide = () => { if (document.visibilityState === 'hidden' && E.dirty) flush(); };
+  const onHide = e => { if (e?.type === 'pagehide' || document.visibilityState === 'hidden') persist.flush(); };
   document.addEventListener('visibilitychange', onHide);
   window.addEventListener('pagehide', onHide);
   const ro = new ResizeObserver(() => resize()); ro.observe(stage);
@@ -697,6 +716,7 @@ export async function openEditor(app, doc) {
   function destroy() {
     if (E.destroyed) return;
     if (app._cleanup) app._cleanup = null;
+    persist.flush(); saver.close();
     E.destroyed = true; ro.disconnect(); setEyedropper(null);
     document.querySelectorAll('.sheet-wrap.ed-sheet, #eyedrop-ov').forEach(w => w.remove()); document.body.classList.remove('eyedropping'); // açık panel eski çalışmaya bağlı kalmasın
     document.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', onHide);

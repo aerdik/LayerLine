@@ -56,11 +56,24 @@ async function useIdb() {
 const keyOf = (storeName, value, key) => key !== undefined ? key : value.id;
 const cp = v => (v && typeof v === 'object' && !(v instanceof Blob) ? structuredClone(v) : v);
 
+// Değişiklik dinleyicisi (otomatik yedek/eşitleme için): yazma bittikten sonra çağrılır
+let changeHook = null;
+export function onStoreChange(fn) { changeHook = fn; }
+const changed = (storeName, key, removed) => { try { changeHook?.(storeName, key, removed); } catch (e) { console.warn(e); } };
+
 export const store = {
   async get(storeName, key) { if (!(await useIdb())) return cp(mem[storeName].get(key)); const db = await open(); return reqP(db.transaction(storeName).objectStore(storeName).get(key)); },
   async all(storeName) { if (!(await useIdb())) return [...mem[storeName].values()].map(cp); const db = await open(); return reqP(db.transaction(storeName).objectStore(storeName).getAll()); },
-  async put(storeName, value, key) { if (!(await useIdb())) { mem[storeName].set(keyOf(storeName, value, key), cp(value)); return; } return tx(storeName, 'readwrite', s => (key === undefined ? s.put(value) : s.put(value, key))); },
-  async del(storeName, key) { if (!(await useIdb())) { mem[storeName].delete(key); return; } return tx(storeName, 'readwrite', s => s.delete(key)); },
+  async put(storeName, value, key) {
+    if (!(await useIdb())) mem[storeName].set(keyOf(storeName, value, key), cp(value));
+    else await tx(storeName, 'readwrite', s => (key === undefined ? s.put(value) : s.put(value, key)));
+    changed(storeName, keyOf(storeName, value, key), false);
+  },
+  async del(storeName, key) {
+    if (!(await useIdb())) mem[storeName].delete(key);
+    else await tx(storeName, 'readwrite', s => s.delete(key));
+    changed(storeName, key, true);
+  },
   async clear(storeName) { if (!(await useIdb())) { mem[storeName].clear(); return; } return tx(storeName, 'readwrite', s => s.clear()); },
   async keys(storeName) { if (!(await useIdb())) return [...mem[storeName].keys()]; const db = await open(); return reqP(db.transaction(storeName).objectStore(storeName).getAllKeys()); },
 };
@@ -81,6 +94,9 @@ export async function saveProject(doc, thumb) {
   const prev = await store.get('projects', doc.id);
   await store.put('projects', { id: doc.id, name: doc.name, doc, thumb: thumb || prev?.thumb || null, createdAt: doc.createdAt, updatedAt: Date.now(), trashedAt: prev?.trashedAt || null });
 }
+// Otomatik kayıt: yalnız çalışmayı yaz (küçük resim eskisi kalır) / yalnız küçük resmi güncelle
+export async function saveProjectDoc(doc) { await saveProject(doc, null); }
+export async function saveProjectThumb(id, thumb) { const p = await store.get('projects', id); if (p && thumb) { p.thumb = thumb; await store.put('projects', p); } }
 export async function loadProject(id) { const p = await store.get('projects', id); return p ? p.doc : null; }
 // Silme önce "Silinenler"e taşır; kalıcı silme ayrı ve onaylı.
 export async function trashProject(id) { const p = await store.get('projects', id); if (p) { p.trashedAt = Date.now(); await store.put('projects', p); } }

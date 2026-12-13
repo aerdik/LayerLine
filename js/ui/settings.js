@@ -37,6 +37,8 @@ export async function openSettings(app, section) {
   gen.append(h('div', { class: 'lbl' }, 'Uygulama açılınca'),
     segmented(STARTUP, app.settings.startup || 'desk', v => app.setSetting('startup', v), { cls: 'scroll' }),
     h('div', { class: 'tiny' }, 'Her açılışta doğrudan seçtiğin yerden başlar. Çalışma masası: boş tuval hazır, fotoğrafı seç ya da sürükle. Ana ekrana her zaman sol üstteki ev düğmesiyle dönebilirsin.'),
+    toggle('Uygulama yarıda kapanırsa açılışta kaldığım çalışmaya dön', app.settings.resume !== false, v => app.setSetting('resume', v), { id: 'set-resume' }),
+    h('div', { class: 'tiny' }, 'Her işlem anında cihaza kaydedilir: pil biterse ya da uygulamayı kapatırsan son hali kaybolmaz, geri al geçmişi de kalır. Kaydet düğmesine basman gerekmez.'),
     toggle('Fotoğraf açılınca otomatik düzelt (Otomatik gücüyle, ör. %70)', app.settings.autoOnOpen !== false, v => app.setSetting('autoOnOpen', v)));
 
   // Görünüm

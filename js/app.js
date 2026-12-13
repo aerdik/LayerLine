@@ -15,6 +15,8 @@ const app = {
   editor: null,
   mount(el) { const c = this._cleanup; this._cleanup = null; if (c) try { c(); } catch {} this.root.replaceChildren(el); },
   async setSetting(k, v) { this.settings[k] = v; applyTheme(); await kv.set('settings', this.settings).catch(() => {}); },
+  // Diğer cihazdan ayar gelince
+  async reloadSettings() { try { this.settings = { ...DEFAULT_SETTINGS, ...((await kv.get('settings')) || {}) }; applyTheme(); } catch {} },
   async openStart() {
     this.editor = null;
     const { renderStart } = await import('./ui/start.js');
@@ -97,6 +99,9 @@ async function boot() {
   // 0.15: açılış bir kere çalışma masasına alınır (Ahmet istedi). Sonra Ayarlar › Açılış'tan değiştirilebilir.
   if (!app.settings.deskMoved) { if (app.settings.startup === 'start') app.settings.startup = 'desk'; app.settings.deskMoved = true; kv.set('settings', app.settings).catch(() => {}); }
   applyTheme();
+  // Otomatik yedek ve eşitleme: değişiklikler bu andan itibaren bekleyen listeye yazılır
+  let syncMod = null;
+  try { syncMod = await import('./cloud/syncrun.js'); syncMod.initSync(app); } catch (e) { logError('eşitleme: ' + (e && e.message)); }
   const fontsP = initFonts('fonts/');
   initUpdates(app);
   const consent = await kv.get('consent').catch(() => null);
@@ -122,13 +127,32 @@ async function boot() {
     batch: () => app.openBatch(), panorama: () => app.openPanorama(), highlights: () => app.openHighlights(), 'bulk-posts': () => app.openBulkPosts(), sd: () => app.openImport(), calendar: () => app.openCalendar(),
     clients: () => app.openClients(), templates: () => app.openTemplates({}), 'my-templates': () => app.openTemplates({ group: 'mine' }), 'client-new': () => app.openClients().then(() => document.getElementById('cl-new')?.click()),
   });
+  try { syncMod?.startSync(); } catch (e) { logError('eşitleme: ' + (e && e.message)); }
   // "?p=id" ile doğrudan açılış (kestirme / ana ekran kısayolu için)
   const params = new URLSearchParams(location.search);
   if (params.get('new')) { const { quickNew } = await import('./ui/start.js'); return quickNew(app, params.get('new')); }
   if (params.get('home')) return app.openStart(); // "?home=1": doğrudan ana ekran (kısayol ve testler için)
   const su = app.settings.startup || 'desk';
-  const session = su === 'last' ? await kv.get('session').catch(() => null) : null;
-  if (su === 'last' && session && session.projectId) await app.openEditor(session.projectId);
+  const session = await kv.get('session').catch(() => null);
+  // Kaldığın yerden devam: uygulama çalışırken kapandıysa (pil bitti, kaydırılıp kapatıldı) aynı çalışma açılır
+  let resumed = false;
+  if (app.settings.resume !== false && session?.clean === false && session.projectId) {
+    const { shouldResume } = await import('./core/autosave.js');
+    const guard = await kv.get('resumeGuard').catch(() => null);
+    const p = await store.get('projects', session.projectId).catch(() => null);
+    if (shouldResume(session, guard, { exists: !!(p && !p.trashedAt) })) {
+      const n = guard?.id === session.projectId && Date.now() - (guard.at || 0) < 10 * 60 * 1000 ? (guard.n || 0) + 1 : 1;
+      await kv.set('resumeGuard', { id: session.projectId, at: Date.now(), n }).catch(() => {});
+      await app.openEditor(session.projectId);
+      resumed = !!app.editor;
+      if (resumed) {
+        toast(`Kaldığın yerden devam: “${p.name}”. Her işlem kendiliğinden kaydedildi.`, { kind: 'ok', ms: 3200 });
+        setTimeout(() => kv.set('resumeGuard', { id: session.projectId, at: Date.now(), n: 0 }).catch(() => {}), 8000);
+      }
+    }
+  }
+  if (resumed) { /* açıldı */ }
+  else if (su === 'last' && session && session.projectId) await app.openEditor(session.projectId);
   else if (su === 'batch') await app.openBatch();
   else if (su === 'sd') await app.openImport();
   else if (su === 'clients') await app.openClients();

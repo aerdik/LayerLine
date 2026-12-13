@@ -1,6 +1,7 @@
 // Müşteri kartları: logo (renkli/beyaz/siyah otomatik), renkler logodan, fontlar, çalışanlar,
 // ofis bilgileri, hazır yazılar, etiketler, yasal bilgi ve geçmiş işler. Her şey otomatik kaydedilir.
 import { h, icon, btn, iconBtn, toast, confirmBox, sheet, toggle, colorField, field, pickFiles } from './dom.js';
+import { onHideFlush } from '../core/autosave.js';
 import { SECTORS, sectorOf, createClient, listClients, getClient, saveClient, archiveClient, clientAssetIds, searchClients, normalizeHashtags, igHandle } from '../core/clients.js';
 import { removeFlatBackground, recolor, hasTransparency, averageOpaque, extractColors, paletteRoles, alphaBounds, logoSolid } from '../core/brand.js';
 import { listProjects } from '../core/store.js';
@@ -105,6 +106,7 @@ async function newClient(app) {
 }
 
 // ——— Müşteri kartı düzenleme ———
+let offHide = null;
 export async function openClientEditor(app, id, { fresh = false } = {}) {
   const c = await getClient(id);
   if (!c) { toast('Müşteri bulunamadı', { kind: 'bad' }); return openClients(app); }
@@ -113,6 +115,7 @@ export async function openClientEditor(app, id, { fresh = false } = {}) {
   const persist = debounce(() => { saving = saveClient(c).catch(e => toast('Kaydedilemedi: ' + (e.message || e), { kind: 'bad' })); }, 400);
   const save = () => { persist(); };
   const flush = async () => { persist.flush?.(); await saving; await saveClient(c); };
+  offHide?.(); offHide = onHideFlush(() => persist.flush?.()); // arka plana geçerken yazmayı bekletme
 
   const body = h('main', { class: 'start-b cl-edit' });
   const titleEl = h('h1', { class: 'title' }, c.name);

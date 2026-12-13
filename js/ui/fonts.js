@@ -32,9 +32,11 @@ export async function initFonts(base = 'fonts/') {
   fontState.ready = true;
 }
 
-async function loadCustomFonts() {
+// Diğer cihazdan eşitlenen fontlar da buradan eklenir (zaten yüklüler atlanır)
+export async function loadCustomFonts() {
   const custom = (await kv.get('customFonts').catch(() => null)) || [];
   for (const c of custom) {
+    if (fontState.byFamily.has(c.family)) continue;
     try {
       const rec = await store.get('assets', c.assetId);
       if (!rec) continue;

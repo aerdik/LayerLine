@@ -1,6 +1,20 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.16.1';
+export const VERSION = '0.17.0';
 export const CHANGES = [
+  {
+    v: '0.17.0', date: '2026-12-13', title: 'Otomatik kayıt, otomatik yedek ve cihazlar arası eşitleme',
+    items: [
+      'Her işlem anında cihaza kaydedilir: Kaydet’e basmana gerek yok, pil biterse ya da uygulama kapanırsa hiçbir şey kaybolmaz',
+      'Uygulama yarıda kapandıysa açılışta kaldığın çalışma aynı haliyle açılır; geri al geçmişi de korunur (Ayarlar › Açılış’tan kapatılabilir)',
+      'Çalışmanın adının yanında kayıt işareti: kaydedildi / kaydediliyor / kaydedilemedi',
+      'Müşteri kartına yazarken uygulama kapanırsa yazdıkların kaybolmaz',
+      'Otomatik yedek: projeler, fotoğraflar, müşteri kartları, şablonların, Parçalarım, kendi fontların ve ayarların hesabına kendiliğinden yedeklenir (ücretsiz)',
+      'Aynı hesapla başka cihazda (iPhone, iPad, bilgisayar) girince her şey oraya kendiliğinden gelir; bir cihazda yaptığın değişiklik diğerine de gider',
+      'İnternet yokken de çalışırsın; değişiklikler bekler, internet gelince kendiliğinden gider',
+      'Ayarlar › Hesap’ta yedek durumu, bulutta kullanılan alan ve Şimdi eşitle düğmesi',
+      'Bir kerelik: Firestore kurallarını yenile (Ayarlar › Hesap’taki “Kuralları kopyala”, Firebase’de Rules › yapıştır › Publish)',
+    ],
+  },
   {
     v: '0.16.1', date: '2026-12-13', title: 'Google girişi ve filigran düzeltmesi',
     items: [

@@ -1,5 +1,5 @@
 // Hesap ekranları: giriş / kayıt kapısı, e-posta onayı, Ayarlar › Hesap bölümü ve Google Drive.
-import { h, btn, toast, confirmBox, sheet, field, promptBox } from './dom.js';
+import { h, btn, toast, confirmBox, sheet, field, promptBox, toggle } from './dom.js';
 import { authConfigured, driveConfigured, getSession, signIn, signUp, signOut, sendVerify, sendReset, refreshVerified, revalidate, gateState, deleteAccount, changePassword, cloudConfig, parseFirebaseConfig, parseClientId, loadCloudConfig, validEmail, googleLoginReady, startGoogleLogin, handleLoginRedirect, googleProviderOn, pendingGoogleLogin, clearPendingGoogleLogin, pollGoogleHandoff, googleRelayState } from '../cloud/auth.js';
 import { RELAY_RULES } from '../cloud/handoff.js';
 import { SETUP_STEPS, DRIVE_BLOCKED_HELP, MAIL_TIPS } from '../cloud/setup.js';
@@ -152,6 +152,7 @@ export async function accountSection(app, rerender) {
           if (!(await confirmBox('Hesabın silinsin mi?', 'Hesabın kalıcı olarak silinir. Bu cihazdaki çalışmaların silinmez; Drive’daki dosyaların da senin Drive’ında kalır.', { ok: 'Hesabı sil', danger: true }))) return;
           try { await deleteAccount(); toast('Hesabın silindi'); location.reload(); } catch (e) { toast(e.code === 'CREDENTIAL_TOO_OLD_LOGIN_AGAIN' ? 'Güvenlik için çıkış yapıp tekrar gir, sonra yeniden dene.' : e.message, { kind: 'bad', ms: 4000 }); }
         }, { cls: 'sm danger', id: 'acct-del' })));
+    box.append(await syncBlock(app));
   } else if (!authConfigured()) {
     box.append(h('p', { class: 'tiny' }, 'Hesap sistemi henüz kurulmadı: uygulama şu an hesapsız açılıyor. Kurulum bir kez, uygulama sahibi tarafından yapılır. Kurulunca herkes iPhone, iPad ya da bilgisayarda aynı hesapla, isterse Google ile tek dokunuşla girer.'));
   }
@@ -173,7 +174,7 @@ export async function accountSection(app, rerender) {
     h('h4', {}, 'Onay e-postası spama düşüyorsa'), h('ul', { class: 'setup-steps', id: 'acct-mail-tips' }, MAIL_TIPS.map(t => h('li', {}, h('span', {}, t)))),
     h('p', { class: 'tiny' }, `Durum: giriş ${cfg.firebase.apiKey ? 'kurulu (' + cfg.firebase.projectId + ')' : 'kurulmadı'}, Google ile giriş ve Drive ${cfg.google.clientId ? 'kimliği girildi (Google ile giriş için adım 8 de yapılmış olmalı)' : 'kurulmadı'}.`),
     relayLine,
-    btn('Kuralları kopyala', async () => { try { await navigator.clipboard.writeText(RELAY_RULES); toast('Firestore kuralları kopyalandı', { kind: 'ok' }); } catch { promptBox('Firestore kuralları', RELAY_RULES, { ok: 'Tamam' }); } }, { cls: 'sm', id: 'acct-rules' }),
+    btn('Kuralları kopyala', copyRules, { cls: 'sm', id: 'acct-rules' }),
     btn('Kurulum değerlerini yapıştır', async () => {
       const t = await promptBox('Firebase yapılandırması', '', { ok: 'Kaydet', placeholder: 'firebaseConfig metninin tamamı (boş bırakırsan atlanır)' });
       const t2 = await promptBox('Google istemci kimliği', '', { ok: 'Kaydet', placeholder: '…apps.googleusercontent.com (boş bırakırsan atlanır)' });
@@ -189,6 +190,37 @@ export async function accountSection(app, rerender) {
     btn('Yapıştırılan değerleri temizle', async () => { await kv.del('cloudConfig').catch(() => {}); toast('Temizlendi'); rerender?.(); }, { cls: 'sm ghost' }));
   box.append(relayNote, det);
   return box;
+}
+
+// ——— Otomatik yedek ve eşitleme ———
+const copyRules = async () => { try { await navigator.clipboard.writeText(RELAY_RULES); toast('Firestore kuralları kopyalandı', { kind: 'ok' }); } catch { promptBox('Firestore kuralları', RELAY_RULES, { ok: 'Tamam' }); } };
+async function syncBlock(app) {
+  const sr = await import('../cloud/syncrun.js');
+  const line = h('p', { class: 'tiny', id: 'sync-state' }, '');
+  const usage = h('p', { class: 'tiny muted', id: 'sync-usage' }, '');
+  const warn = h('div', { class: 'warn-box', id: 'sync-warn', hidden: true },
+    h('p', {}, 'Eşitleme için Firestore kurallarının yenisi gerekiyor (bir kez):'),
+    h('ol', { class: 'setup-steps' },
+      h('li', {}, h('span', {}, 'Aşağıdaki “Kuralları kopyala”ya dokun.')),
+      h('li', {}, h('span', {}, 'console.firebase.google.com › layerline › Build (Oluştur) › Firestore Database › Rules (Kurallar).')),
+      h('li', {}, h('span', {}, 'Oradaki yazının tamamını silip yapıştır, Publish (Yayınla) de.'))),
+    btn('Kuralları kopyala', copyRules, { cls: 'sm primary', id: 'sync-rules' }));
+  const draw = st => {
+    if (!line.isConnected && line.dataset.on) return off();
+    line.dataset.on = '1';
+    line.textContent = sr.syncLabel(st);
+    line.classList.toggle('bad', ['no-db', 'no-rules', 'quota'].includes(st.status));
+    warn.hidden = st.status !== 'no-rules';
+    usage.textContent = st.usage ? `Bulutta kullanılan: ${formatBytes(st.usage)} / 1 GB (ücretsiz)` : '';
+  };
+  const off = sr.onSyncState(draw);
+  return h('div', { class: 'col', id: 'sync-sec' },
+    h('h4', {}, 'Otomatik yedek ve eşitleme'),
+    h('p', { class: 'tiny' }, 'Her değişiklik hesabına yedeklenir. Aynı hesapla başka bir cihazda (iPhone, iPad, bilgisayar) girince projelerin, müşteri kartların, şablonların, Parçalarım ve ayarların oraya kendiliğinden gelir.'),
+    toggle('Otomatik yedekle ve cihazlarım arasında eşitle', app.settings.sync !== false, async v => { await app.setSetting('sync', v); sr.syncNow(); }, { id: 'set-sync' }),
+    line, usage, warn,
+    btn('Şimdi eşitle', async () => { const st = await sr.syncNow(); if (st.status === 'ok') toast('Eşitlendi', { kind: 'ok' }); }, { cls: 'sm', id: 'sync-now', icon: 'restore' }),
+    h('p', { class: 'tiny muted' }, 'Büyük fotoğrafların bulutta 2048 piksellik kopyası durur, bu cihazdaki özgün dosyaya dokunulmaz. Başka cihazda dışa aktarırken bu kopya kullanılır; Instagram için yeterlidir. Tek bir çalışmayı özgün çözünürlükle taşımak için Google Drive’a kaydet.'));
 }
 
 // ——— Google Drive ekranı ———

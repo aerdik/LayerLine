@@ -52,6 +52,7 @@ export const adjustClip = { get: () => clip, set: a => { clip = a ? compactAdjus
 export async function listPresets() { return (await store.all('presets').catch(() => [])).filter(p => p.kind === 'develop').sort((a, b) => b.createdAt - a.createdAt); }
 export async function savePreset(name, adjust) { const p = { id: uid('pr'), kind: 'develop', name, adjust: compactAdjust(adjust), createdAt: Date.now() }; await store.put('presets', p); return p; }
 let lutsLoaded = null;
+export function reloadCustomLuts() { lutsLoaded = null; return loadCustomLuts(); }
 export function loadCustomLuts() {
   if (!lutsLoaded) lutsLoaded = kv.get('customLuts').then(list => { for (const l of list || []) registerCustomLut(l.id, l.label, { N: l.N, t: Float32Array.from(l.t) }); }).catch(() => {});
   return lutsLoaded;

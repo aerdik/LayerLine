@@ -84,7 +84,7 @@ export async function takeBox(cfg, id) {
   return c;
 }
 
-// Firestore kuralları (Ahmet'in Firebase'de bir kez yapıştıracağı metin)
+// Firestore kuralları (Firebase'de bir kez yapıştırılır): giriş kutusu + her hesabın yalnız kendi eşitleme verisi
 export const RELAY_RULES = `rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -95,6 +95,9 @@ service cloud.firestore {
         && request.resource.data.c is string && request.resource.data.c.size() < 8000
         && request.resource.data.e is int;
       allow list, update: if false;
+    }
+    match /users/{uid}/{rest=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
     }
   }
 }`;
