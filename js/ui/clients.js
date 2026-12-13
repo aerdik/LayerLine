@@ -12,6 +12,7 @@ import { uid, debounce, formatDateTR } from '../core/util.js';
 import { registerCommands } from './commands.js';
 import { tradeLabel, tradeOf, tradeProfile, applyTrade } from '../core/trades.js';
 import { openTradePicker } from './tradepick.js';
+import { ensureCutout } from './personcut.js';
 
 const COLOR_LABELS = { primary: 'Ana renk', secondary: 'İkinci renk', accent: 'Vurgu', dark: 'Koyu', light: 'Açık', paper: 'Zemin' };
 const LOGO_LABELS = { color: 'Renkli', white: 'Beyaz', black: 'Siyah' };
@@ -247,8 +248,13 @@ export async function openClientEditor(app, id, { fresh = false } = {}) {
     const av = h('div', { class: 'row' }, personAvatar(cur, 64));
     const photoB = btn(cur.photo ? 'Fotoğrafı değiştir' : 'Fotoğraf ekle', async () => {
       const [f] = await pickFiles({ accept: 'image/*' }); if (!f) return;
-      const a = await importImage(f, { kind: 'photo' }); cur.photo = { assetId: a.id, w: a.w, h: a.h };
+      const a = await importImage(f, { kind: 'photo' }); cur.photo = { assetId: a.id, w: a.w, h: a.h }; cur.cutout = null;
       av.replaceChildren(personAvatar(cur, 64)); photoB.lastChild.textContent = 'Fotoğrafı değiştir';
+      // emlak şablonlarında danışman zeminin önünde durur: arka planı şimdiden ayrılır (arkada çalışır)
+      if (c.sector === 'emlak') ensureCutout(cur).then(r => {
+        const real = c.people.find(x => x.id === cur.id);
+        if (r && real && real.photo?.assetId === r.of) { real.cutout = r; save(); }
+      });
     }, { icon: 'image', cls: 'sm' });
     const s = sheet({ title: isNew ? 'Yeni kişi' : cur.name || 'Kişi', body: h('div', { class: 'col' }, h('div', { class: 'row' }, av, photoB), field('Ad soyad', nm), field('Ünvan', tt), field('Telefon', ph),
       h('div', { class: 'btnrow' },

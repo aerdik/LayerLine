@@ -26,7 +26,7 @@ import { visibleTools, withLogoTool, shortcutMap, keyName, DEFAULT_HIDDEN, short
 import { pinnedCommands, openAllTools, deskEmpty, deskSize, deskSizeId, autoOnOpen, imageFiles } from './desk.js';
 import { buildPanels } from './panels.js';
 import { registerCommands, unregisterCommands, runCommand } from './commands.js';
-import { detachOnPatch, fillSlot, refit, emptySlots } from '../core/tplengine.js';
+import { detachOnPatch, fillSlot, refit, emptySlots, flowBoxes } from '../core/tplengine.js';
 import { linkedOf, followTransform, relink, unlink } from '../core/stickers.js';
 import { expandIds, selectionBox, alignUnits, distributeUnits, matchSize, groupIds, ungroupIds, idsInRect } from '../core/arrange.js';
 
@@ -336,8 +336,10 @@ export async function openEditor(app, doc) {
   }
   function undo() { if (!E.hist.canUndo) return; applyState(E.hist.undo()); toast('Geri alındı', { ms: 900 }); }
   function redo() { if (!E.hist.canRedo) return; applyState(E.hist.redo()); toast('Yinelendi', { ms: 900 }); }
-  function patch(id, p, key) { detachOnPatch(findLayer(E.doc, id), p); updateLayer(E.doc, id, p); const L = findLayer(E.doc, id); if (L && L.type === 'text') syncTextBox(L); if (L && L.fit && ('w' in p || 'h' in p || 'fit' in p)) refit(L); commit(key, { refresh: false }); }
-  function livePatch(id, p) { detachOnPatch(findLayer(E.doc, id), p); updateLayer(E.doc, id, p); const L = findLayer(E.doc, id); if (L && L.type === 'text') syncTextBox(L); if (L && L.fit && ('w' in p || 'h' in p || 'fit' in p)) refit(L); draw(); }
+  function patch(id, p, key) { detachOnPatch(findLayer(E.doc, id), p); updateLayer(E.doc, id, p); const L = findLayer(E.doc, id); if (L && L.type === 'text') { syncTextBox(L); reflow(); } if (L && L.fit && ('w' in p || 'h' in p || 'fit' in p)) refit(L); commit(key, { refresh: false }); }
+  function livePatch(id, p) { detachOnPatch(findLayer(E.doc, id), p); updateLayer(E.doc, id, p); const L = findLayer(E.doc, id); if (L && L.type === 'text') { syncTextBox(L); reflow(); } if (L && L.fit && ('w' in p || 'h' in p || 'fit' in p)) refit(L); draw(); }
+  // Şablondaki saran kutular ve alt alta dizilen yazılar: yazı değişince düzen kendini toplar
+  function reflow() { if (E.doc.layers.some(L => L.hug || L.stack)) flowBoxes(E.doc, textLayout); }
   // Tuvalde elle taşıma/boyutlandırma sonrası: şablon bağlantısını kullanıcının yaptığına uydur
   function afterManual(L, kind, a) {
     if (!L) return;
@@ -346,6 +348,12 @@ export async function openEditor(app, doc) {
       else if (kind !== 'move' && kind !== 'rotate') L.tf = null;
     }
     if (L.brandLogo) detachOnPatch(L, { x: L.x, y: L.y, w: L.w, h: L.h });
+    if (L.stack && kind !== 'rotate') L.stack = null;
+    if (L.hug && kind !== 'rotate') L.hug = null;
+    if (L.cbox) {
+      if (kind === 'move' && a) L.cbox = [L.cbox[0] + L.x - a.x0, L.cbox[1] + L.y - a.y0, L.cbox[2], L.cbox[3]];
+      else if (kind !== 'rotate') L.cbox = [L.x - L.w / 2, L.y - L.h / 2, L.w, L.h];
+    }
     if (L.fit && L.assetId) refit(L);
   }
   function syncTextBox(L) {

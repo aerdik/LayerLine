@@ -156,7 +156,7 @@ export function referencedAssets({ projects = [], versions = [], clients = [], u
   for (const v of versions) useDoc(v.doc);
   for (const c of clients) {
     for (const k of ['original', 'color', 'white', 'black']) if (c.logos?.[k]?.assetId) used.add(c.logos[k].assetId);
-    for (const pp of c.people || []) if (pp.photo?.assetId) used.add(pp.photo.assetId);
+    for (const pp of c.people || []) { if (pp.photo?.assetId) used.add(pp.photo.assetId); if (pp.cutout?.assetId) used.add(pp.cutout.assetId); }
   }
   for (const t of userTemplates) useDoc(t);
   for (const t of userParts) useDoc(t);

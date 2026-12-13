@@ -64,9 +64,12 @@ export async function archiveClient(id, on = true) { const c = await getClient(i
 export function clientAssetIds(c) {
   const ids = [];
   for (const k of ['original', 'color', 'white', 'black']) if (c.logos?.[k]?.assetId) ids.push(c.logos[k].assetId);
-  for (const p of c.people || []) if (p.photo?.assetId) ids.push(p.photo.assetId);
+  for (const p of c.people || []) { if (p.photo?.assetId) ids.push(p.photo.assetId); if (p.cutout?.assetId) ids.push(p.cutout.assetId); }
   return ids;
 }
+
+// Kişinin arka planı ayrılmış fotoğrafı (yalnız şu anki fotoğraftan yapılmışsa geçerli)
+export const cutoutOf = p => (p?.cutout?.assetId && p.photo?.assetId && p.cutout.of === p.photo.assetId ? p.cutout : null);
 
 export function personOf(c, id) { if (id === '-') return null; return (c?.people || []).find(p => p.id === id) || (c?.people || [])[0] || null; }
 

@@ -6,7 +6,8 @@ import { rememberTemplate } from './desk.js';
 import { showHint } from './hints.js';
 import { instantiate, applyBinding } from '../core/tplengine.js';
 import { listUserTemplates, instantiateUser, assetIdsOf, deleteUserTemplate, renameUserTemplate } from '../core/usertpl.js';
-import { listClients, getClient, clientAssetIds, sectorOf } from '../core/clients.js';
+import { listClients, getClient, clientAssetIds, sectorOf, personOf, cutoutOf, saveClient } from '../core/clients.js';
+import { ensureCutout } from './personcut.js';
 import { templateSectors, tradeById } from '../core/trades.js';
 import { renderToCanvas } from '../core/render.js';
 import { saveProject, kv } from '../core/store.js';
@@ -196,6 +197,19 @@ export async function openTemplates(app, { clientId = null, size = null, group =
     let look = null;
     const cv = h('canvas', { class: 'tpl-big' });
     const redraw = debounce(() => { try { drawThumb(it, cv, it.tpl?.series ? 1080 : 720, { fields: { ...fields }, photos, look }, { strip: true }); } catch (e) { console.warn(e); } }, 160);
+    // Danışmanı zeminin önüne koyan şablonlar: kişinin arka planı ayrılmış kopyası yoksa şimdi yapılır
+    const cutNote = h('div', { class: 'tiny hidden', id: 'tpl-cut-note' });
+    let cutP = null;
+    const maybeCut = () => {
+      if (!it.tpl?.cutout || !client) return;
+      const p = personOf(client, fields.kisi); if (!p?.photo?.assetId || cutoutOf(p)) return;
+      cutNote.textContent = 'Danışman fotoğrafının arka planı ayrılıyor…'; cutNote.classList.remove('hidden');
+      cutP = ensureCutout(p).then(r => {
+        if (r) { cutNote.classList.add('hidden'); saveClient(client).catch(() => {}); redraw(); }
+        else cutNote.textContent = 'Danışman fotoğrafının arka planı ayrılamadı; fotoğraf olduğu gibi kullanılıyor.';
+      }).finally(() => { cutP = null; });
+    };
+    const waitCut = async () => { if (cutP) { toast('Danışman fotoğrafı hazırlanıyor…', { ms: 1500 }); await cutP; } };
     const photoInfo = h('span', { class: 'tiny grow' });
     const updInfo = () => {
       photoInfo.textContent = !it.photos ? 'Bu şablonda fotoğraf alanı yok'
@@ -210,7 +224,7 @@ export async function openTemplates(app, { clientId = null, size = null, group =
       if (files.length > it.photos) toast(`Bu şablonda ${it.photos} fotoğraf alanı var; ilk ${it.photos} tanesi kullanıldı.`);
       updInfo(); redraw();
     }, { icon: 'image', cls: 'sm', id: 'tpl-photos' })) : h('div', { class: 'tiny' }, 'Bu şablonda fotoğraf alanı yok.');
-    const form = it.defs.length ? fieldsForm({ fields: it.defs }, client, fields, () => redraw())
+    const form = it.defs.length ? fieldsForm({ fields: it.defs }, client, fields, () => { maybeCut(); redraw(); })
       : h('div', { class: 'tiny' }, 'Yazılar müşteri kartından gelir; editörde istediğin yazıya dokunup değiştirebilirsin.');
     // Tarz: aynı şablonun farklı görünümleri (yalnız yerleşik şablonlarda; kendi şablonun kaydettiğin gibi kalır)
     const styleSec = it.rec ? null : h('div', { class: 'col tpl-style', id: 'tpl-style' }, h('h4', {}, 'Tarz'),
@@ -230,9 +244,10 @@ export async function openTemplates(app, { clientId = null, size = null, group =
       h('div', { class: 'tpl-prev' + (it.tpl?.series ? ' series' : '') }, cv, h('div', { class: 'tiny' }, it.tpl?.series ? `${it.preset().label} · kaydırmalı seri: sayfalar Instagram’da yan yana kayar, dışa aktarırken ayrı parçalara bölünür` : `${it.preset().label} · ${it.preset().w}×${it.preset().h}`)),
       h('div', { class: 'col' },
         client ? null : h('div', { class: 'banner' }, icon('info'), h('span', { class: 'grow small' }, 'Müşteri seçmedin: genel renkler kullanılır. Müşteri seçersen logo, renk ve bilgiler kendiliğinden dolar.')),
-        photoRow, form, styleSec,
+        photoRow, cutNote, form, styleSec,
         it.defs.length ? h('div', { class: 'tiny' }, 'Boş bıraktığın satırlar tasarımdan kendiliğinden çıkar. Satırların yanındaki kutudan ikonu seçebilirsin. Oluşturduktan sonra her şey tek tek düzenlenebilir.') : null,
         btn('Oluştur', async () => {
+          await waitCut();
           const doc = it.build({ fields: { ...fields }, photos, look, name: [it.label, client?.name].filter(Boolean).join(' · ') });
           await saveProject(doc);
           rememberTemplate({ key: it.key, label: it.label, clientId: client?.id || null, size: sizeId });
@@ -240,6 +255,7 @@ export async function openTemplates(app, { clientId = null, size = null, group =
           app.openEditor(doc);
         }, { icon: 'check', cls: 'primary block', id: 'tpl-create' }),
         btn('Oluştur ve hemen dışa aktar', async () => {
+          await waitCut();
           const doc = it.build({ fields: { ...fields }, photos, look, name: [it.label, client?.name].filter(Boolean).join(' · ') });
           await saveProject(doc);
           rememberTemplate({ key: it.key, label: it.label, clientId: client?.id || null, size: sizeId });
@@ -249,6 +265,7 @@ export async function openTemplates(app, { clientId = null, size = null, group =
         }, { icon: 'share', cls: 'block', id: 'tpl-create-export' }),
         manage)) });
     redraw.flush?.(); redraw(); redraw.flush?.();
+    maybeCut();
   }
 
   // Üst kısım

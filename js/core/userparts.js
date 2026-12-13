@@ -13,7 +13,7 @@ export function makePart(doc, ids, { label, thumb = null } = {}) {
   const layers = doc.layers.filter(L => all.includes(L.id)); // belge sırası korunur
   if (!layers.length) return null;
   const box = unionBox(layers.map(aabb));
-  const rel = clone(layers).map(L => { const n = { ...L, x: L.x - box.cx, y: L.y - box.cy }; delete n.slot; delete n.tf; delete n.tk; delete n.row; delete n.iconBind; delete n.brandLogo; delete n.parcel; return n; });
+  const rel = clone(layers).map(L => { const n = { ...L, x: L.x - box.cx, y: L.y - box.cy }; delete n.slot; delete n.tf; delete n.tk; delete n.row; delete n.iconBind; delete n.brandLogo; delete n.parcel; delete n.stack; delete n.hug; delete n.cbox; delete n.cutout; delete n.needCut; return n; });
   return {
     id: uid('part'),
     label: String(label || layers.find(L => L.type === 'text')?.text || layers[0].name || 'Parçam').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Parçam',

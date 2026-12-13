@@ -3,7 +3,7 @@
 // müşteri değişince ya da alanlar güncellenince her şey yeniden dolar. DOM gerektirmez.
 import { uid, clamp, clone } from './util.js';
 import { hexToRgb, withAlpha, textOn, contrast, pickLogoVariant } from './brand.js';
-import { DEFAULT_COLORS, igHandle, webShort, personOf, sectorOf } from './clients.js';
+import { DEFAULT_COLORS, igHandle, webShort, personOf, sectorOf, cutoutOf } from './clients.js';
 import { iconById } from './vector.js';
 import { lookColors, lookFonts, normalizeLook, mirrorLayers, cornerLayers, guardContrast } from './tpllook.js';
 
@@ -133,7 +133,8 @@ function resolveOne(tpl, vals) {
 }
 // bind: "metin {alan}" ya da ["{oda}", "{m2} m²"] (boş parçalar atlanır, sep ile birleşir)
 export function resolveBind(bind, vals, sep = ' · ') {
-  if (Array.isArray(bind)) return bind.map(b => resolveOne(b, vals)).filter(r => !r.empty && r.s.trim()).map(r => r.s.trim()).join(sep);
+  // iç içe dizi aynı satırda birleşir: ['No: {no}', ['Ada: {ada}', 'Parsel: {parsel}']] → boş olan parça kendi etiketiyle düşer
+  if (Array.isArray(bind)) return bind.map(b => Array.isArray(b) ? { s: resolveBind(b, vals, '    '), empty: false } : resolveOne(b, vals)).filter(r => !r.empty && r.s.trim()).map(r => r.s.trim()).join(sep);
   const r = resolveOne(bind, vals);
   return r.empty ? '' : r.s;
 }
@@ -149,9 +150,20 @@ export function coverCrop(natW, natH, w, h, fit = {}) {
   return { x: (1 - cw) * px, y: (1 - ch) * py, w: cw, h: ch };
 }
 export function refit(L) { if (L.fit && L.assetId && L.natW) L.crop = coverCrop(L.natW, L.natH, L.w, L.h, L.fit); return L; }
-export function fillSlot(L, asset) {
+export function fillSlot(L, asset, { cut = false } = {}) {
   L.assetId = asset.id; L.natW = asset.w; L.natH = asset.h;
   L.fit = { zoom: 1, px: 0.5, py: 0.5, ...(L.fit || {}) };
+  if (L.cbox) {
+    const [bx, by, bw, bh] = L.cbox;
+    if (cut) {
+      // arka planı ayrılmış kişi: kutuya sığar, ayakları (fotoğrafın alt kenarı) kutunun altına oturur, kırpılmaz
+      const k = Math.min(bw / asset.w, bh / asset.h);
+      L.w = asset.w * k; L.h = asset.h * k; L.x = bx + bw / 2; L.y = by + bh - L.h / 2;
+      L.crop = { x: 0, y: 0, w: 1, h: 1 }; L.cutShown = true;
+      return L;
+    }
+    L.x = bx + bw / 2; L.y = by + bh / 2; L.w = bw; L.h = bh; L.cutShown = false;
+  }
   refit(L);
   return L;
 }
@@ -166,6 +178,9 @@ function extra(L, o) {
   if (o.fillBy) L.fillBy = { key: o.fillBy.key, map: { ...o.fillBy.map } }; // alan değerine göre renk (durum rozeti gibi) // "yazıyı konunun arkasına al" bu yazının arkasına koyar
   if (o.row) L.row = { g: o.row.g, i: o.row.i, step: o.row.step, key: o.row.key, base: null };
   if (o.rowBox) L.rowBox = { g: o.rowBox.g, step: o.rowBox.step, n: o.rowBox.n, top: null, h0: null };
+  // stack: yazılar alt alta dizilir; boş olan düşer, uzun olan alttakileri iter. hug: kutu yazıyı sarar (yazı uzayınca uzar)
+  if (o.stack) L.stack = { g: o.stack.g, i: o.stack.i, gap: o.stack.gap || 0, top: null };
+  if (o.hug) L.hug = { tk: o.hug, px: o.pad?.[0] ?? 0, py: o.pad?.[1] ?? 0, minW: o.minW || 0 };
   return L;
 }
 
@@ -188,7 +203,9 @@ export function makeKit(ctx) {
       return { ...BASE(), type: 'shape', kind: 'line', name: o.name || 'Çizgi', x: x + w / 2, y, w, h: Math.max(8, sw), fill: { on: false, type: 'solid', color: '#000000', color2: '#000000', angle: 90 }, stroke: { on: true, color: col(o.color || 'light'), width: sw }, radius: 0, points: 5, roles: { stroke: o.color || 'light' }, strikeOf: o.strikeOf || null };
     },
     photo(slot, b, o = {}) {
-      return extra({ ...BASE(), type: 'image', name: o.name || 'Fotoğraf alanı', slot, assetId: null, natW: 0, natH: 0, ...C(b), crop: { x: 0, y: 0, w: 1, h: 1 }, adjust: {}, fit: { zoom: 1, px: 0.5, py: 0.5 }, radius: o.radius || 0, mask: o.mask || null, autoFill: slot === 'kisi' }, o);
+      const L = extra({ ...BASE(), type: 'image', name: o.name || 'Fotoğraf alanı', slot, assetId: null, natW: 0, natH: 0, ...C(b), crop: { x: 0, y: 0, w: 1, h: 1 }, adjust: {}, fit: { zoom: 1, px: 0.5, py: 0.5 }, radius: o.radius || 0, mask: o.mask || null, autoFill: slot === 'kisi' }, o);
+      if (o.cutout) { L.cutout = true; L.cbox = [...b]; } // kişinin arka planı ayrılmış fotoğrafı (yoksa normal fotoğrafı)
+      return L;
     },
     text(bind, b, o = {}) {
       const font = o.font || 'body';
@@ -241,6 +258,7 @@ export function shiftLayers(layers, dx) {
     L.x += dx;
     if (L.tf) L.tf.left += dx;
     if (L.logoBox) L.logoBox = { ...L.logoBox, b: [L.logoBox.b[0] + dx, L.logoBox.b[1], L.logoBox.b[2], L.logoBox.b[3]] };
+    if (L.cbox) L.cbox = [L.cbox[0] + dx, L.cbox[1], L.cbox[2], L.cbox[3]];
   }
   return layers;
 }
@@ -297,6 +315,7 @@ export function buildTemplate(tpl, { W, H, client, fields = {}, preset = null })
       if (full && b0 >= Hb - eps) nb = H;
       L.y = (nt + nb) / 2; L.h = nb - nt;
       if (L.tf) L.tf.top += top;
+      if (L.cbox) L.cbox = [L.cbox[0], L.cbox[1] + top, L.cbox[2], L.cbox[3]];
       if (L.logoBox) L.logoBox = { ...L.logoBox, b: [L.logoBox.b[0], L.logoBox.b[1] + top, L.logoBox.b[2], L.logoBox.b[3]] };
     }
   }
@@ -369,7 +388,9 @@ export function applyBinding(doc, { client, defs = [], hooks = {} }) {
     }
     // kişi fotoğrafı
     if (L.type === 'image' && L.slot === 'kisi' && L.autoFill !== false) {
-      if (person?.photo?.assetId) fillSlot(L, { id: person.photo.assetId, w: person.photo.w, h: person.photo.h });
+      const cut = L.cutout && cutoutOf(person);
+      if (cut) { fillSlot(L, { id: cut.assetId, w: cut.w, h: cut.h }, { cut: true }); L.needCut = false; }
+      else if (person?.photo?.assetId) { fillSlot(L, { id: person.photo.assetId, w: person.photo.w, h: person.photo.h }); L.needCut = !!L.cutout; }
     }
     // marka logosu
     if (L.brandLogo) setLogo(L, client, colors, fonts);
@@ -482,6 +503,37 @@ export function fitAll(doc, layout) {
     const left = T.align === 'left' ? T.x - T.w / 2 : T.align === 'right' ? T.x + T.w / 2 - tw : T.x - tw / 2;
     S.w = tw + T.size * 0.2; S.x = left + tw / 2; S.y = T.y; S.visible = T.visible;
   }
+  flowBoxes(doc, layout, lays);
+}
+
+// Saran kutular ve alt alta dizilen yazılar (yazı değişince ya da kısalınca düzen kendini toplar)
+const textLeft = (T, tw) => T.align === 'left' ? T.x - T.w / 2 : T.align === 'right' ? T.x + T.w / 2 - tw : T.x - tw / 2;
+export function flowBoxes(doc, layout, lays = new Map()) {
+  const hugs = doc.layers.filter(S => S.hug), stacked = doc.layers.filter(L => L.stack && L.type === 'text');
+  if (!hugs.length && !stacked.length) return;
+  const byTk = new Map(doc.layers.filter(L => L.tk).map(L => [L.tk, L]));
+  const hugOf = new Map(hugs.map(S => [S.hug.tk, S]));
+  const layOf = T => lays.get(T.id) || layout(T);
+  const groups = new Map();
+  for (const L of stacked) { if (L.stack.top == null) L.stack.top = L.tf ? L.tf.top : L.y - L.h / 2; const g = groups.get(L.stack.g) || []; g.push(L); groups.set(L.stack.g, g); }
+  for (const g of groups.values()) {
+    g.sort((a, b) => a.stack.i - b.stack.i);
+    let y = Math.min(...g.map(L => L.stack.top));
+    for (const L of g) {
+      if (L.visible === false) continue;
+      const S = L.tk && hugOf.get(L.tk), py = S && S.visible !== false ? S.hug.py : 0;
+      const top = y + py;
+      L.y = top + L.h / 2; if (L.tf) { L.tf.top = top; L.tf.anchor = 't'; }
+      y = top + L.h + py + L.stack.gap;
+    }
+  }
+  for (const S of hugs) {
+    const T = byTk.get(S.hug.tk); if (!T) continue;
+    const lay = layOf(T), tw = Math.max(0, ...lay.lines.map(l => l.width)), { px, py } = S.hug;
+    const w = Math.max(S.hug.minW, tw + 2 * px);
+    S.w = w; S.h = T.h + 2 * py; S.x = textLeft(T, tw) - px + w / 2; S.y = T.y;
+    hideIf(S, T.visible === false || !String(T.text || '').trim());
+  }
 }
 
 // Kullanıcı elle değiştirdiğinde bağlantıyı kopar (elle yapılan iş korunur)
@@ -499,6 +551,11 @@ export function detachOnPatch(L, p) {
   if ('visible' in p && L.brandLogo) L.userHidden = !p.visible;
   if (('x' in p || 'y' in p || 'size' in p || 'w' in p) && L.row) L.row = null;
   if (('x' in p || 'y' in p || 'w' in p || 'h' in p) && L.rowBox) L.rowBox = null;
+  if (('x' in p || 'y' in p) && L.stack) L.stack = null;
+  if (('x' in p || 'y' in p || 'w' in p || 'h' in p) && L.hug) L.hug = null;
+  // kesik kutusu: taşımada kutu da aynı kadar kayar, boyutlandırmada yeni kutu katmanın kendisi olur
+  if (L.cbox && ('w' in p || 'h' in p)) L.cbox = [(p.x ?? L.x) - (p.w ?? L.w) / 2, (p.y ?? L.y) - (p.h ?? L.h) / 2, p.w ?? L.w, p.h ?? L.h];
+  else if (L.cbox && ('x' in p || 'y' in p)) L.cbox = [L.cbox[0] + (p.x ?? L.x) - L.x, L.cbox[1] + (p.y ?? L.y) - L.y, L.cbox[2], L.cbox[3]];
   if ('visible' in p) { L.showIf = null; if (L.row) L.row = null; }
   if (('x' in p || 'y' in p || 'w' in p || 'h' in p) && L.brandLogo) { L.logoBox = { b: [ (p.x ?? L.x) - (p.w ?? L.w) / 2, (p.y ?? L.y) - (p.h ?? L.h) / 2, p.w ?? L.w, p.h ?? L.h ], align: 'c' }; }
 }

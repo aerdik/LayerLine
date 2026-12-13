@@ -121,7 +121,7 @@ export async function gcAssets() {
   // Müşteri kartlarının logoları ve kişi fotoğrafları da korunur (arşivdekiler dahil)
   for (const c of await store.all('clients').catch(() => [])) {
     for (const k of ['original', 'color', 'white', 'black']) if (c.logos?.[k]?.assetId) used.add(c.logos[k].assetId);
-    for (const pp of c.people || []) if (pp.photo?.assetId) used.add(pp.photo.assetId);
+    for (const pp of c.people || []) { if (pp.photo?.assetId) used.add(pp.photo.assetId); if (pp.cutout?.assetId) used.add(pp.cutout.assetId); }
   }
   // Şablonlarım'daki fotoğraf ve logolar da korunur
   for (const t of (await kv.get('userTemplates').catch(() => null)) || []) useDoc(t);

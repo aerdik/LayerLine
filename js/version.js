@@ -1,6 +1,17 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.31.0';
+export const VERSION = '0.32.0';
 export const CHANGES = [
+  {
+    v: '0.32.0', date: '2026-12-13', title: 'Yeni şablon: Arsa / tarla ilanı',
+    items: [
+      'Şablonlar › Ticari / arsa içinde: tam boy dron fotoğrafı marka rengine boyanır, solda konum başlığı, parsel ve fiyat kutuları',
+      'Taşınmaz no, ada, parsel, m², ilan türü, öne çıkan özellik, fiyat ve özellik listesi ayrı ayrı yazılır; boş bıraktığın satır düşer, alttakiler yukarı çıkar',
+      'Kutular yazıyı sarar: fiyat ya da başlık uzayınca kutu da uzar, alttakiler kendiliğinden aşağı kayar (editörde yazıyı değiştirince de)',
+      'Danışmanın fotoğrafının arka planı bir kere ayrılır, müşteri kartında saklanır; danışman fotoğrafın önünde, ortada durur',
+      'Sağ altta ad, unvan, iki telefon ve yasal satır (TTBS / EİDS), sol altta logo; parsel sınırı çizgisi taşınıp şekli değiştirilebilir',
+      '4:5 gönderi, kare, 3:4 ve hikâye boyutları; yazılar Instagram profil ızgarasında kesilen kenarlardan uzak',
+    ],
+  },
   {
     v: '0.31.0', date: '2026-12-13', title: 'Yeni: HDR motoru',
     items: [
