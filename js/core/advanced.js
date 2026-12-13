@@ -6,6 +6,7 @@ import { gaussBlur, lowBlur, rgb2hsl, hsl2rgb } from './develop.js';
 import { nightRender, nightGrade } from './night.js';
 import { ART_TOOLS, runArt } from './art.js';
 import { replaceSky, SKIES } from './sky.js';
+import { applyWeather } from './weather.js';
 import { skinRetouch, glareReduce, moireRemove, warpField, placeScreen } from './retouch.js';
 import { hdrMerge, focusStack } from './stack.js';
 import { colorMatch, wallClean } from './colormatch.js';
@@ -440,6 +441,7 @@ export function runTool(id, img, o = {}) {
     case 'erase': return inpaint(img, o.mask);
     case 'cutout': return cutout(img, p('tolerance'), p('feather'));
     case 'night': return nightRender(img, o);
+    case 'weather': return applyWeather(img, o);
     case 'nightgrade': return nightGrade(img, o);
     case 'moire': return moireRemove(img, o);
     case 'skin': return skinRetouch(img, { ...o, mask: o.mask || null });
@@ -455,4 +457,4 @@ export function runTool(id, img, o = {}) {
   }
 }
 // Gerçeği değiştiren araçlar: dışa aktarmada "Temsili görseldir" hatırlatması için
-export const ALTERS_REALITY = new Set(['erase', 'recolor', 'grass', 'night', 'sky', 'screen', 'liquify']);
+export const ALTERS_REALITY = new Set(['erase', 'recolor', 'grass', 'night', 'sky', 'weather', 'screen', 'liquify']);

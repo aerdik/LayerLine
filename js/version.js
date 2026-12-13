@@ -1,6 +1,22 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.26.0';
+export const VERSION = '0.27.0';
 export const CHANGES = [
+  {
+    v: '0.27.0', date: '2026-12-13', title: 'Yeni: Hava stüdyosu (bulut, güneş, sis, yağmur, kar)',
+    items: [
+      'Fotoğrafın havasını tek dokunuşla değiştir: açık güneşli, parçalı bulutlu, kapalı, gün batımı, mavi saat, sisli, yağmurlu, karlı',
+      '7 bulut türü: pamuk, yayvan, benekli, tüy, katman, fırtına ve bulutsuz; miktarı ve boyu kaydırıcıyla ayarlanır',
+      'Bulutları fotoğrafın üstünde parmağınla sürükleyerek kaydırırsın; "Bulutları değiştir" her seferinde yeni bir bulut dizilişi yapar',
+      'Güneşin yeri, yüksekliği ve parlaması ayarlanır; bulutların güneşe bakan kenarı parlar',
+      'Işığı havaya uydur: bina ve çevrenin rengi yeni havaya göre değişir (gün batımında sıcak, kapalı havada yumuşak, mavi saatte serin)',
+      'Camlara yeni gökyüzü yansır',
+      'Sis, yağmur, ıslak zemin, kar yağışı ve yerde kar katmanları; kar çime tam, ağaç ve çalıların ışık alan yüzüne tutunur',
+      'Kule, çatı ve ağaç kenarlarında eski gökten kalan mavi çizgi temizlenir',
+      'Gökyüzü olmayan fotoğrafta da sis, yağmur, kar ve ışık uygulanır',
+      'Ayarlar saklanır: tekrar açıp değiştirebilir ya da "Eski havaya dön" ile aslına dönebilirsin',
+      'Sol çubukta, fotoğraf seçince çıkan hızlı düğmelerde ve "Nerede bulurum?" aramasında (bulut, yağmur, kar, sis…); kısayolu H',
+    ],
+  },
   {
     v: '0.26.0', date: '2026-12-13', title: 'Çalışma alanı yenilendi: ayar yaparken fotoğraf hep görünür',
     items: [
