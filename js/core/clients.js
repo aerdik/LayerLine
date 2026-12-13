@@ -1,6 +1,7 @@
 // Müşteri kartları: bir müşterinin bilgileri bir kere girilir, her şablon kendiliğinden dolar.
 import { uid, clone, normTR } from './util.js';
 import { store } from './store.js';
+import { tradeLabel } from './trades.js';
 
 export const SECTORS = [
   { id: 'emlak', label: 'Emlak', fonts: { heading: 'Montserrat', headingW: 800, body: 'Montserrat', bodyW: 500, script: 'Great Vibes' } },
@@ -30,6 +31,7 @@ export function createClient({ name = 'Yeni müşteri', sector = 'genel' } = {})
       { id: uid('sn'), label: 'Slogan', text: '' },
     ],
     hashtags: '',
+    trade: null, // { main, sub } meslek dalı (core/trades.js)
     captionEnd: '',
     legal: '',
     archivedAt: null,
@@ -46,6 +48,7 @@ export function migrateClient(c) {
   out.office = { ...base.office, ...(out.office || {}) };
   out.people = Array.isArray(out.people) ? out.people : [];
   out.snippets = Array.isArray(out.snippets) ? out.snippets : [];
+  out.trade = out.trade && typeof out.trade === 'object' && out.trade.main ? { main: String(out.trade.main), sub: out.trade.sub ? String(out.trade.sub) : null } : null;
   return out;
 }
 
@@ -73,7 +76,7 @@ export const webShort = s => String(s || '').trim().replace(/^https?:\/\//i, '')
 
 export function searchClients(list, q) {
   const n = normTR(q); if (!n) return list;
-  return list.filter(c => normTR(`${c.name} ${sectorOf(c.sector).label} ${c.office.instagram}`).includes(n));
+  return list.filter(c => normTR(`${c.name} ${tradeLabel(c)} ${c.office.instagram}`).includes(n));
 }
 
 // Hashtag metnini temizle: # ekle, tekrarları at

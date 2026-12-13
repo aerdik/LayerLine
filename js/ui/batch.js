@@ -13,6 +13,8 @@ import { shareOrDownload } from './share.js';
 import { safeFileName } from '../core/util.js';
 import { coverScore, quietCorner, LABEL_COLORS, nextColor, setStars, filterItems, cullCounts, applyFlag } from '../core/cull.js';
 import { listClients } from '../core/clients.js';
+import { EXPORT_DEFAULTS, WM_POSITIONS } from '../core/exportcore.js';
+import { drawWatermark } from './watermark.js';
 
 const SESSION = 'batchSession';
 export async function loadSession() { return (await kv.get(SESSION)) || { items: [], opts: {} }; }
@@ -40,6 +42,7 @@ export async function openBatch(app, { assetIds = null } = {}) {
   await loadCustomLuts();
   const S = await loadSession();
   S.opts = { parts: await autoParts(), match: true, matchStrength: 70, lut: '', lutStrength: 80, presetId: '', size: 'orig', logo: false, logoClient: '', logoSize: 14, logoOpacity: 90, ...S.opts };
+  S.opts.wm = { ...EXPORT_DEFAULTS.watermark, pos: 'br', size: 0.18, opacity: 0.5, ...(S.opts.wm || {}) };
   const clients = (await listClients().catch(() => [])).filter(c => ['white', 'black', 'color', 'original'].some(k => c.logos?.[k]?.assetId));
   if (assetIds && assetIds.length) {
     // Karttan seçilenler yeni bir toplu iş başlatır; aynı fotoğrafın önceki ayarı korunur
@@ -63,14 +66,14 @@ export async function openBatch(app, { assetIds = null } = {}) {
     const starSel = h('select', { class: 'inp cull-stars', id: 'bt-minstars', onchange: () => { F.minStars = +starSel.value; saveSession(S); drawGrid(); } },
       [0, 1, 2, 3, 4, 5].map(n => h('option', { value: n, selected: F.minStars === n }, n ? '★'.repeat(n) + ' ve üstü' : 'Her yıldız')));
     const dots = LABEL_COLORS.map(col => h('button', { class: 'cull-dot' + (F.color === col.id ? ' on' : ''), id: 'bt-fc-' + col.id, title: col.label + ' etiketliler', style: { background: col.hex }, onclick: () => { F.color = F.color === col.id ? '' : col.id; saveSession(S); drawGrid(); } }, c.colors[col.id] ? String(c.colors[col.id]) : ''));
-    cullBar.replaceChildren(
+    cullBar.replaceChildren(...[
       h('div', { class: 'chips' }, chip('all', 'Hepsi', c.all), chip('pick', 'Seçilen', c.pick), chip('reject', 'Reddedilen', c.reject), chip('none', 'İşaretsiz', c.none)),
       h('div', { class: 'cull-row' }, starSel, h('div', { class: 'cull-dots' }, dots), searchInp),
       c.reject ? btn(`Reddedilenleri kaldır (${c.reject})`, async () => {
         if (!(await confirmBox('Reddedilenleri kaldır', `${c.reject} fotoğraf listeden çıkarılsın mı? Fotoğrafların kendisi silinmez.`, { ok: 'Kaldır' }))) return;
         S.items = S.items.filter(i => i.flag !== 'reject'); await saveSession(S); drawGrid();
       }, { icon: 'trash', cls: 'sm ghost', id: 'bt-drop-rejects' }) : null,
-      h('div', { class: 'tiny' }, 'Yıldız ver, renkle işaretle, kabul ya da ret et. Reddedilenler dizide yer almaz.'));
+      h('div', { class: 'tiny' }, 'Yıldız ver, renkle işaretle, kabul ya da ret et. Reddedilenler dizide yer almaz.')].filter(Boolean));
   }
   const countEl = h('span', { class: 'badge' });
   const thumbs = new Map();
@@ -169,6 +172,16 @@ export async function openBatch(app, { assetIds = null } = {}) {
     o.globalAlpha = S.opts.logoOpacity / 100; o.drawImage(logo, x, y, lw, lh);
     return out;
   }
+  // Toplu filigran: hepsine aynı yazı ya da logo, aynı yer ve görünürlük
+  const wmOn = () => S.opts.wm.on && (S.opts.wm.kind !== 'logo' || !!wmLogoId());
+  const wmLogoId = () => { const c = clients.find(c => c.id === S.opts.wm.client) || clients[0]; const L = c?.logos || {}; return (L.white || L.color || L.original || L.black)?.assetId || null; };
+  async function stampWm(src) {
+    const out = document.createElement('canvas'); out.width = src.width; out.height = src.height;
+    const o = out.getContext('2d'); o.drawImage(src, 0, 0);
+    const wm = { ...S.opts.wm, assetId: S.opts.wm.kind === 'logo' ? wmLogoId() : null };
+    await drawWatermark(o, 0, 0, out.width, out.height, wm);
+    return out;
+  }
   let logoClient = null;
   async function exportAll() {
     const act = S.items.filter(i => !i.skip);
@@ -185,10 +198,12 @@ export async function openBatch(app, { assetIds = null } = {}) {
       if (!src) continue;
       let out = developImage(src, src.width, src.height, it.adjust || {});
       if (S.opts.logo && logoClient) out = await stampLogo(out, logoClient);
+      if (wmOn()) out = await stampWm(out);
       const blob = await new Promise(r => out.toBlob(r, 'image/jpeg', 0.92));
       const base = safeFileName((rec && rec.name ? rec.name.replace(/\.[^.]+$/, '') : 'foto') + '-duzenli');
       files.push(new File([blob], `${base}_${String(k + 1).padStart(2, '0')}.jpg`, { type: 'image/jpeg' }));
     }
+    if (S.opts.wm.on && !wmOn()) toast('Filigran için müşteri kartında logo yok; filigransız aktarıldı', { kind: 'bad' });
     await shareOrDownload(files, { title: 'Düzenlenen fotoğraflar' });
   }
 
@@ -198,6 +213,22 @@ export async function openBatch(app, { assetIds = null } = {}) {
   const presetSel = h('select', { class: 'inp', id: 'bt-preset', onchange: () => { S.opts.presetId = presetSel.value; saveSession(S); } }, h('option', { value: '' }, presets.length ? 'Kayıtlı ön ayar yok' : 'Henüz kayıtlı ön ayarın yok'), presets.map(p => h('option', { value: p.id, selected: S.opts.presetId === p.id }, p.name)));
   const sizeSel = h('select', { class: 'inp', id: 'bt-size', onchange: () => { S.opts.size = sizeSel.value; saveSession(S); } },
     [['orig', 'Orijinal boyut'], ['2048', 'Uzun kenar 2048 px'], ['1440', 'Uzun kenar 1440 px']].map(([v, l]) => h('option', { value: v, selected: S.opts.size === v }, l)));
+  const WM_POS_LABEL = { tile: 'Her yere tekrar', tl: 'Sol üst', tc: 'Üst orta', tr: 'Sağ üst', ml: 'Sol orta', c: 'Orta', mr: 'Sağ orta', bl: 'Sol alt', bc: 'Alt orta', br: 'Sağ alt' };
+  const wmBox = h('div', { class: 'col', id: 'bt-wm' });
+  function drawWmBox() {
+    const W = S.opts.wm; const save = () => saveSession(S);
+    wmBox.replaceChildren(Object.assign(toggle('Filigran bas (hepsine aynı)', W.on, v => { W.on = v; save(); drawWmBox(); }), { id: 'bt-wm-on' }));
+    if (!W.on) return;
+    const kind = h('select', { class: 'inp', id: 'bt-wm-kind', onchange: () => { W.kind = kind.value; save(); drawWmBox(); } },
+      h('option', { value: 'text', selected: W.kind !== 'logo' }, 'Yazı filigranı'), h('option', { value: 'logo', selected: W.kind === 'logo', disabled: !clients.length }, clients.length ? 'Logo filigranı' : 'Logo filigranı (önce karta logo ekle)'));
+    wmBox.append(kind);
+    if (W.kind === 'logo') wmBox.append(h('select', { class: 'inp', id: 'bt-wm-client', onchange: e => { W.client = e.target.value; save(); } }, clients.map(c => h('option', { value: c.id, selected: W.client === c.id }, c.name))));
+    else wmBox.append(h('input', { class: 'inp', id: 'bt-wm-text', value: W.text || '', placeholder: 'Örn. stüdyo adın ya da ÖNİZLEME', onchange: e => { W.text = e.target.value.trim() || 'ÖNİZLEME'; save(); } }));
+    wmBox.append(h('select', { class: 'inp', id: 'bt-wm-pos', onchange: e => { W.pos = e.target.value; save(); } }, ['tile', ...WM_POSITIONS].map(p => h('option', { value: p, selected: W.pos === p }, WM_POS_LABEL[p]))),
+      slider({ label: 'Filigran boyutu', value: Math.round(W.size * 100), min: 5, max: 60, unit: '%', onChange: v => { W.size = v / 100; save(); } }),
+      slider({ label: 'Filigran görünürlüğü', value: Math.round(W.opacity * 100), min: 5, max: 100, unit: '%', onChange: v => { W.opacity = v / 100; save(); } }));
+  }
+  drawWmBox();
   const runBtn = btn('Hepsini düzenle', runAll, { icon: 'wand', cls: 'primary block', id: 'bt-run' });
 
   const opts = h('div', { class: 'bt-opts' },
@@ -213,7 +244,8 @@ export async function openBatch(app, { assetIds = null } = {}) {
       toggle('Logo bas (boş köşeyi kendisi bulur)', S.opts.logo, v => { S.opts.logo = v; saveSession(S); }),
       clients.length ? h('select', { class: 'inp', id: 'bt-logo-client', onchange: e => { S.opts.logoClient = e.target.value; saveSession(S); } }, clients.map(c => h('option', { value: c.id, selected: S.opts.logoClient === c.id }, c.name))) : h('div', { class: 'tiny' }, 'Logo için önce müşteri kartına logo ekle.'),
       slider({ label: 'Logo genişliği', value: S.opts.logoSize, min: 5, max: 40, unit: '%', onChange: v => { S.opts.logoSize = v; saveSession(S); } }),
-      slider({ label: 'Logo opaklığı', value: S.opts.logoOpacity, min: 20, max: 100, unit: '%', onChange: v => { S.opts.logoOpacity = v; saveSession(S); } }), h('div', { class: 'hint' }, 'Orijinal dosyadan tam kalitede hazırlanır. iPhone’da paylaş menüsünden Fotoğraflar’a kaydedebilirsin.'))),
+      slider({ label: 'Logo opaklığı', value: S.opts.logoOpacity, min: 20, max: 100, unit: '%', onChange: v => { S.opts.logoOpacity = v; saveSession(S); } }),
+      wmBox, h('div', { class: 'hint' }, 'Orijinal dosyadan tam kalitede hazırlanır. iPhone’da paylaş menüsünden Fotoğraflar’a kaydedebilirsin.'))),
     runBtn,
     h('div', { class: 'btnrow' },
       btn('Önce / sonra', () => { showBefore = !showBefore; drawGrid(); }, { icon: 'eye', cls: 'sm', id: 'bt-before' }),

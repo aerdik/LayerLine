@@ -175,3 +175,46 @@ export async function driveDownload(id, onProgress) {
   return new Blob(chunks, { type: MIME });
 }
 export async function driveTrash(id) { return call(`files/${encodeURIComponent(id)}?fields=id`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) }); }
+
+// --- Çıktı klasörü: Layerline/<Müşteri>/<YYYY-AA> ---
+export function exportFolderParts(clientName = '', date = new Date()) {
+  const c = String(clientName || '').replace(/[\\/]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Genel';
+  const ay = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+  return [c, ay];
+}
+const FOLDER_MIME = 'application/vnd.google-apps.folder';
+async function childFolder(parent, name) {
+  const found = await call(`files?q=${encodeURIComponent(`'${q(parent)}' in parents and name='${q(name)}' and mimeType='${FOLDER_MIME}' and trashed=false`)}&fields=files(id)`);
+  const id = found.files?.[0]?.id;
+  if (id) return id;
+  return (await call('files?fields=id', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, mimeType: FOLDER_MIME, parents: [parent] }) })).id;
+}
+// Kök Layerline klasörünün altında alt klasörleri bulur, yoksa açar (kimliği önbellekte tutar)
+export async function ensurePath(parts) {
+  let id = await ensureFolder();
+  const key = 'drivePath:' + parts.join('/');
+  const cached = await kv.get(key).catch(() => null);
+  if (cached) {
+    const f = await call(`files/${cached}?fields=id,trashed`).catch(() => null);
+    if (f && !f.trashed) return cached;
+  }
+  for (const p of parts) id = await childFolder(id, p);
+  await kv.set(key, id).catch(() => {});
+  return id;
+}
+// Görsel dosyasını (JPG/PNG) verilen klasöre yükler
+export async function driveUploadFile(blob, name, mime, parentId) {
+  const access = await driveToken();
+  const boundary = 'll' + Math.random().toString(36).slice(2);
+  const meta = { name, mimeType: mime, parents: [parentId], appProperties: { app: 'layerline', scope: 'export' } };
+  const body = new Blob([`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${boundary}\r\nContent-Type: ${mime}\r\n\r\n`, blob, `\r\n--${boundary}--`]);
+  const r = await fetch(`${UP}?uploadType=multipart&fields=id,name`, { method: 'POST', headers: { Authorization: 'Bearer ' + access, 'Content-Type': `multipart/related; boundary=${boundary}` }, body }).catch(() => null);
+  if (!r || !r.ok) throw new Error(driveError(r?.status || 0, (await r?.json().catch(() => ({})))?.error?.message));
+  return r.json();
+}
+export async function driveUploadExports(files, clientName, onProgress) {
+  const parts = exportFolderParts(clientName);
+  const parent = await ensurePath(parts);
+  for (let i = 0; i < files.length; i++) { await driveUploadFile(files[i], files[i].name, files[i].type || 'image/jpeg', parent); onProgress?.((i + 1) / files.length); }
+  return parts.join(' / ');
+}

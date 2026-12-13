@@ -1,4 +1,5 @@
 // Editörün ayar ve katman panelleri. Dikeyde alttan açılan sayfa, yatayda sağ sütun.
+import { phraseSector } from '../core/trades.js';
 import { h, $, $$, icon, btn, iconBtn, toast, promptBox, confirmBox, sheet, slider, toggle, segmented, colorField, field, flash, pickFiles } from './dom.js';
 import { BLEND_ORDER, BLEND_LABELS, BLEND_GROUPS } from '../core/blend.js';
 import { SHAPES, SIZE_PRESETS, PRESET_GROUPS, presetGroup, findLayer, layerIndex, moveLayer, updateLayer, sanitizeSize, fitRect } from '../core/doc.js';
@@ -474,10 +475,26 @@ export function buildPanels(E, ed) {
     ta.addEventListener('input', () => { ed.livePatch(L.id, { text: ta.value }); });
     const done = () => { s.close(); };
     const s = sheet({ title: 'Yazıyı düzenle', cls: 'ed-sheet', body: h('div', { class: 'col' }, ta,
-      h('div', { class: 'tiny' }, 'Türkçe karakterler (ğ, ş, ı, İ, ç, ö, ü) bütün hazır fontlarda vardır. Yeni satır için Enter.'),
+      h('div', { class: 'row wrap', id: 'txt-tools' },
+        btn('Cümle bankası', () => openPhrases(ta), { icon: 'text', cls: 'sm', id: 'txt-phrases' }),
+        btn('Fiyat ve m² biçimle', () => formatPrices(ta), { icon: 'hash', cls: 'sm', id: 'txt-format' })),
+      h('div', { class: 'tiny' }, 'Türkçe karakterler (ğ, ş, ı, İ, ç, ö, ü) bütün hazır fontlarda vardır. Yeni satır için Enter. “Fiyat ve m² biçimle” 4500000 TL’yi 4.500.000 TL, 120 m2’yi 120 m² yapar.'),
       h('div', { class: 'row end' }, btn('Bitti', done, { cls: 'primary' }))),
       onClose: () => { const v = ta.value.replace(/\s+$/, ''); if (!v.trim()) { if (isNew) { ed.del(); return; } } ed.patch(L.id, { text: v || L.text }, 'txt' + L.id); refresh(); } });
     setTimeout(() => { ta.focus(); if (isNew) ta.select(); }, 250);
+  }
+
+  async function openPhrases(ta) {
+    const client = ed.doc.clientId ? await import('../core/clients.js').then(m => m.getClient(ed.doc.clientId)).catch(() => null) : null;
+    const m = await import('./phrasebank.js');
+    m.openPhraseBank({ sector: phraseSector(client), target: ta });
+  }
+  async function formatPrices(ta) {
+    const { formatText } = await import('../core/numfmt.js');
+    const r = formatText(ta.value);
+    if (!r.changes) { toast('Biçimlenecek fiyat ya da ölçü bulunamadı'); return; }
+    ta.value = r.text; ta.dispatchEvent(new Event('input', { bubbles: true }));
+    toast(`${r.changes} yer düzeltildi`, { kind: 'ok' });
   }
 
   // ---------- Font seçici ----------

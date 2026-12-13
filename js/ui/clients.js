@@ -2,13 +2,15 @@
 // ofis bilgileri, hazır yazılar, etiketler, yasal bilgi ve geçmiş işler. Her şey otomatik kaydedilir.
 import { h, icon, btn, iconBtn, toast, confirmBox, sheet, toggle, colorField, field, pickFiles } from './dom.js';
 import { onHideFlush } from '../core/autosave.js';
-import { SECTORS, sectorOf, createClient, listClients, getClient, saveClient, archiveClient, clientAssetIds, searchClients, normalizeHashtags, igHandle } from '../core/clients.js';
+import { sectorOf, createClient, listClients, getClient, saveClient, archiveClient, clientAssetIds, searchClients, normalizeHashtags, igHandle } from '../core/clients.js';
 import { removeFlatBackground, recolor, hasTransparency, averageOpaque, extractColors, paletteRoles, alphaBounds, logoSolid } from '../core/brand.js';
 import { listProjects } from '../core/store.js';
 import { importImage, importCanvasAsset, assetCanvas, loadAssets, cache as assetCache } from './assets.js';
 import { fontState, CATEGORIES, ensureFont, nearestWeight } from './fonts.js';
 import { uid, debounce, formatDateTR } from '../core/util.js';
 import { registerCommands } from './commands.js';
+import { tradeLabel, tradeOf, tradeProfile, applyTrade } from '../core/trades.js';
+import { openTradePicker } from './tradepick.js';
 
 const COLOR_LABELS = { primary: 'Ana renk', secondary: 'İkinci renk', accent: 'Vurgu', dark: 'Koyu', light: 'Açık', paper: 'Zemin' };
 const LOGO_LABELS = { color: 'Renkli', white: 'Beyaz', black: 'Siyah' };
@@ -79,7 +81,7 @@ export async function openClients(app, { archived = false } = {}) {
     if (!items.length) { list.replaceChildren(h('div', { class: 'empty' }, archived ? 'Arşivde müşteri yok.' : all.length ? 'Aramaya uyan müşteri yok.' : 'Henüz müşteri yok. Logosunu bir kere ekle, bütün şablonlar kendiliğinden dolsun.')); return; }
     list.replaceChildren(...items.map(c => h('button', { class: 'cl-card', type: 'button', onclick: () => openClientEditor(app, c.id) },
       logoPreview(c.logos.color || c.logos.black, false),
-      h('div', { class: 'grow' }, h('b', {}, c.name), h('small', {}, [sectorOf(c.sector).label, igHandle(c.office.instagram)].filter(Boolean).join(' · ')),
+      h('div', { class: 'grow' }, h('b', {}, c.name), h('small', {}, [tradeLabel(c), igHandle(c.office.instagram)].filter(Boolean).join(' · ')),
         h('div', { class: 'dots' }, ['primary', 'secondary', 'dark'].map(k => h('i', { style: { background: c.colors[k] } })))),
       icon('right'))));
   };
@@ -129,15 +131,26 @@ export async function openClientEditor(app, id, { fresh = false } = {}) {
 
   // Genel
   const nameI = h('input', { class: 'inp', value: c.name, id: 'cl-name', oninput: () => { c.name = nameI.value.trim() || 'Adsız müşteri'; titleEl.textContent = c.name; save(); } });
-  const sectorSel = h('select', { class: 'inp', id: 'cl-sector', onchange: async () => {
-    const prev = sectorOf(c.sector).fonts; c.sector = sectorSel.value;
-    const same = ['heading', 'body', 'script'].every(k => c.fonts[k] === prev[k]);
-    if (same) { c.fonts = { ...sectorOf(c.sector).fonts }; drawFonts(); }
-    save();
-  } }, SECTORS.map(s => h('option', { value: s.id, selected: s.id === c.sector }, s.label)));
-  const general = sec('Genel', 'cl-general', h('div', { class: 'grid2' }, field('Firma adı', nameI), field('Sektör', sectorSel)),
-    h('div', { class: 'tiny' }, 'Sektör, şablon listesinde önce hangilerinin çıkacağını ve varsayılan fontları belirler.'));
-  if (fresh) setTimeout(() => { nameI.focus(); nameI.select(); }, 60);
+  const tradeBtn = h('button', { type: 'button', class: 'inp trade-btn', id: 'cl-trade', onclick: () => pickTrade() });
+  const tradeNote = h('div', { class: 'tiny', id: 'cl-trade-note' });
+  const drawTrade = () => {
+    tradeBtn.replaceChildren(icon(tradeOf(c).main.icon || 'tag'), h('span', { class: 'grow' }, c.trade?.main ? tradeLabel(c) : 'Seç (emlak, yemek, berber, oto yıkama…)'), icon('down'));
+    const p = tradeProfile(c);
+    tradeNote.textContent = p.note || 'Seçtiğin dal; şablonları, cümle bankasını, hazır etiketleri, öne çıkan kapaklarını, hashtag, font ve renk önerilerini ayarlar.';
+  };
+  async function pickTrade() {
+    const v = await openTradePicker({ current: c.trade });
+    if (!v) return;
+    const r = applyTrade(c, v.main, v.sub);
+    Object.assign(c, r.client);
+    save(); drawTrade(); drawFonts(); drawColors();
+    try { tags.value = c.hashtags || ''; tagInfo.textContent = tagCount(); } catch { /* bölüm henüz çizilmedi */ }
+    const did = [r.changes.some(x => x.startsWith('Fontlar')) && 'font', r.changes.some(x => x.startsWith('Etiket')) && 'hashtag', r.changes.some(x => x.startsWith('Renk')) && 'renk önerisi'].filter(Boolean);
+    toast(`${r.profile.label} seçildi.${did.length ? ' ' + did.join(', ').replace(/^./, ch => ch.toLocaleUpperCase('tr-TR')) + ' ayarlandı;' : ''} şablon, cümle ve etiketler bu dala göre sıralanacak.`, { kind: 'ok', ms: 4500 });
+  }
+  drawTrade();
+  const general = sec('Genel', 'cl-general', h('div', { class: 'grid2' }, field('Firma adı', nameI), field('Meslek dalı', tradeBtn)), tradeNote);
+  if (fresh) setTimeout(() => { nameI.focus(); nameI.select(); if (!c.trade?.main) pickTrade(); }, 60);
 
   // Logo
   const logoBox = h('div', {});
@@ -148,7 +161,7 @@ export async function openClientEditor(app, id, { fresh = false } = {}) {
         btn('Değiştir', () => replaceVariant(k), { cls: 'sm ghost' })))) : h('div', { class: 'empty' }, 'Logo yok. Yüklediğinde beyaz ve siyah çeşidi kendiliğinden hazırlanır, renkler logodan alınır.'),
       h('div', { class: 'btnrow' }, btn(has ? 'Yeni logo yükle' : 'Logo yükle', () => uploadLogo(), { icon: 'logo', cls: has ? '' : 'primary', id: 'cl-logo' }),
         has ? btn('Logoyu kaldır', async () => { if (!(await confirmBox('Logo kaldırılsın mı?', 'Şablonlarda logonun yerine firma adı yazıyla görünür.', { ok: 'Kaldır', danger: true }))) return; c.logos = { original: null, color: null, white: null, black: null }; save(); drawLogos(); }, { icon: 'trash', cls: 'ghost' }) : null),
-      c.logos.original ? toggle('Logonun düz arka planını otomatik sil', c.logoBgRemove !== false, async v => { c.logoBgRemove = v; await reprocess(); }) : null);
+      c.logos.original ? toggle('Logonun düz arka planını otomatik sil', c.logoBgRemove !== false, async v => { c.logoBgRemove = v; await reprocess(); }) : '');
   };
   async function uploadLogo() {
     const [f] = await pickFiles({ accept: 'image/png,image/svg+xml,image/webp,image/jpeg,image/*' }); if (!f) return;
@@ -208,7 +221,7 @@ export async function openClientEditor(app, id, { fresh = false } = {}) {
     return field(label, h('div', { class: 'col' }, sel, sample));
   };
   const drawFonts = () => fontBox.replaceChildren(fontSelect('heading', 'Başlık fontu'), fontSelect('body', 'Metin fontu'), fontSelect('script', 'El yazısı fontu'),
-    h('div', { class: 'btnrow' }, btn('Sektörün önerdiğine dön', () => { c.fonts = { ...sectorOf(c.sector).fonts }; save(); drawFonts(); }, { cls: 'sm ghost' })));
+    h('div', { class: 'btnrow' }, btn('Meslek dalının önerdiğine dön', () => { c.fonts = { ...tradeProfile(c).fonts }; save(); drawFonts(); }, { cls: 'sm ghost' })));
   drawFonts();
   const fontSec = sec('Fontlar', 'cl-fonts', fontBox);
 
@@ -281,7 +294,7 @@ export async function openClientEditor(app, id, { fresh = false } = {}) {
       : btn('Arşive kaldır', async () => { if (!(await confirmBox('Arşive kaldırılsın mı?', 'Müşteri listeden kalkar, bilgileri ve çalışmaları silinmez. Arşivden geri getirebilirsin.', { ok: 'Arşive kaldır' }))) return; await flush(); await archiveClient(c.id, true); toast('Arşive kaldırıldı'); openClients(app); }, { icon: 'folder', cls: 'ghost' }));
 
   body.append(goTpl, general, logoSec, colorSec, fontSec, peopleSec, officeSec, snipSec, textSec, pastSec, foot);
-  registerCommands('client', { 'client-logo': () => { logoSec.scrollIntoView({ behavior: 'smooth' }); }, 'client-colors': () => colorSec.scrollIntoView({ behavior: 'smooth' }) });
+  registerCommands('client', { 'client-trade': () => { general.scrollIntoView({ behavior: 'smooth' }); pickTrade(); }, 'client-logo': () => { logoSec.scrollIntoView({ behavior: 'smooth' }); }, 'client-colors': () => colorSec.scrollIntoView({ behavior: 'smooth' }) });
   const onHide = () => { if (document.visibilityState === 'hidden') flush(); };
   document.addEventListener('visibilitychange', onHide);
   app.mount(h('div', { class: 'view' }, top, body));

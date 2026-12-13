@@ -13,10 +13,22 @@ export const HIGHLIGHT_SETS = {
   yemek: [['Menü', 'catal-bicak'], ['Kahve', 'kahve'], ['Tatlılar', 'dondurma'], ['Kampanya', 'etiket'], ['Paket servis', 'kurye'], ['Çalışma saatleri', 'saat'], ...COMMON],
   giyim: [['Yeni sezon', 'aski'], ['Giyim', 'tisort'], ['Çanta', 'canta'], ['Aksesuar', 'gozluk'], ['İndirim', 'etiket'], ['Hakkımızda', 'kalp'], ...COMMON],
   sanayi: [['Hizmetler', 'disli'], ['Ürünler', 'fabrika'], ['Servis', 'anahtar-alet'], ['Kalite', 'kalkan'], ['Projeler', 'cekic'], ['Hakkımızda', 'kalp'], ...COMMON],
+  kafe: [['Menü', 'kahve'], ['Tatlılar', 'dondurma'], ['Kahvaltı', 'catal-bicak'], ['Etkinlik', 'yildiz'], ['Kampanya', 'etiket'], ['Çalışma saatleri', 'saat'], ...COMMON],
+  guzellik: [['Hizmetler', 'yildiz'], ['Öncesi / sonrası', 'kamera'], ['Kampanya', 'etiket'], ['Randevu', 'saat'], ['Ekibimiz', 'kalp'], ['Ürünler', 'canta'], ...COMMON],
+  saglik: [['Hizmetler', 'kalkan'], ['Bilgilendirme', 'onay'], ['Ekibimiz', 'kalp'], ['Randevu', 'saat'], ['Kliniğimiz', 'bina'], ...COMMON],
+  insaat: [['Projeler', 'bina'], ['Devam eden', 'cekic'], ['Tadilat', 'anahtar-alet'], ['Teslim edilen', 'onay'], ['Malzeme', 'disli'], ['Hakkımızda', 'kalp'], ...COMMON],
+  turizm: [['Odalar', 'ev'], ['Manzara', 'kamera'], ['Lezzetler', 'catal-bicak'], ['Etkinlik', 'yildiz'], ['Kampanya', 'etiket'], ['Rezervasyon', 'saat'], ...COMMON],
+  etkinlik: [['Düğün', 'kalp'], ['Nişan', 'yildiz'], ['Mekan', 'bina'], ['Galeri', 'kamera'], ['Paketler', 'etiket'], ['Rezervasyon', 'saat'], ...COMMON],
+  egitim: [['Kayıt', 'onay'], ['Kurslar', 'yildiz'], ['Başarılar', 'kalkan'], ['Etkinlikler', 'kamera'], ['Ders saatleri', 'saat'], ['Hakkımızda', 'kalp'], ...COMMON],
+  spor: [['Dersler', 'yildiz'], ['Program', 'saat'], ['Değişimler', 'kamera'], ['Üyelik', 'etiket'], ['Ekibimiz', 'kalp'], ...COMMON],
+  tarim: [['Ürünler', 'etiket'], ['Hasat', 'yildiz'], ['Bahçemiz', 'arsa'], ['Sipariş', 'kurye'], ['Hakkımızda', 'kalp'], ...COMMON],
+  hizmet: [['Hizmetler', 'anahtar-alet'], ['İşlerimiz', 'kamera'], ['Fiyatlar', 'etiket'], ['Garanti', 'kalkan'], ['Hakkımızda', 'kalp'], ...COMMON],
+  magaza: [['Yeni ürünler', 'yildiz'], ['Ürünler', 'canta'], ['İndirim', 'etiket'], ['Sipariş', 'kurye'], ['Çalışma saatleri', 'saat'], ...COMMON],
+  medya: [['İşlerimiz', 'kamera'], ['Hizmetler', 'yildiz'], ['Kamera arkası', 'disli'], ['Paketler', 'etiket'], ['Hakkımızda', 'kalp'], ...COMMON],
   genel: [['Hakkımızda', 'kalp'], ['Ürünler', 'etiket'], ['Kampanya', 'yildiz'], ['Çalışma saatleri', 'saat'], ['Sosyal medya', 'kamera'], ...COMMON],
 };
-export function highlightSet(sector) {
-  return (HIGHLIGHT_SETS[sector] || HIGHLIGHT_SETS.genel).map(([label, icon], i) => ({ id: 'h' + i, label, icon, on: true }));
+export function highlightSet(sector, fallback = 'genel') {
+  return (HIGHLIGHT_SETS[sector] || HIGHLIGHT_SETS[fallback] || HIGHLIGHT_SETS.genel).map(([label, icon], i) => ({ id: 'h' + i, label, icon, on: true }));
 }
 
 export const HL_STYLES = [

@@ -1,5 +1,14 @@
 // Küçük DOM yardımcıları, ikonlar, bildirim, iletişim kutuları, alttan kayan sayfalar.
 import { ICONS } from './icons.js';
+// null/undefined/false çocuklar ekranda "null" yazısı olarak görünmesin (koşullu düğmeler için)
+if (typeof Element !== 'undefined' && !Element.prototype.__llSafe) {
+  const keep = a => a.filter(x => x !== null && x !== undefined && x !== false);
+  for (const P of [Element.prototype, DocumentFragment.prototype]) for (const k of ['append', 'prepend', 'replaceChildren', 'before', 'after', 'replaceWith']) {
+    const orig = P[k]; if (typeof orig !== 'function') continue;
+    P[k] = function (...a) { return orig.apply(this, keep(a)); };
+  }
+  Element.prototype.__llSafe = true;
+}
 
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);

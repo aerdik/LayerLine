@@ -7,6 +7,7 @@ import { showHint } from './hints.js';
 import { instantiate, applyBinding } from '../core/tplengine.js';
 import { listUserTemplates, instantiateUser, assetIdsOf, deleteUserTemplate, renameUserTemplate } from '../core/usertpl.js';
 import { listClients, getClient, clientAssetIds, sectorOf } from '../core/clients.js';
+import { templateSectors, tradeById } from '../core/trades.js';
 import { renderToCanvas } from '../core/render.js';
 import { saveProject, kv } from '../core/store.js';
 import { importImage, loadAssets, cache as assetCache } from './assets.js';
@@ -132,7 +133,7 @@ export async function openTemplates(app, { clientId = null, size = null, group =
   async function drawGrid() {
     const my = ++token;
     kv.set('tplLast', { clientId: client?.id || null, size: sizeId, group: groupId }).catch(() => {});
-    const all = templatesFor(client?.sector).filter(t => tplFits(t, sizeId));
+    const all = templatesFor(templateSectors(client)).filter(t => tplFits(t, sizeId));
     const mineHere = mine.filter(r => userFits(r, sizeId));
     drawChips(all, mineHere);
     const showMine = groupId === 'all' || groupId === MINE;
@@ -164,7 +165,7 @@ export async function openTemplates(app, { clientId = null, size = null, group =
   }
   function sectorBadge(t) {
     if (!t || t.sectors.includes('*')) return null;
-    return h('span', { class: 'badge' }, t.sectors.map(s => sectorOf(s).label.split(' ')[0]).join(', '));
+    return h('span', { class: 'badge' }, t.sectors.map(s => (tradeById(s)?.label || sectorOf(s).label).split(' ')[0]).join(', '));
   }
   function presetFor(t) { const id = sizeId === 'profil' ? t.sizes[0] : sizeId; return presetOf(id); }
   function build(t, opts = {}) { return instantiate(t, { preset: presetFor(t), client, hooks, createDoc, ...opts }); }

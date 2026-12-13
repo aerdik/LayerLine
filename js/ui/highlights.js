@@ -2,6 +2,7 @@
 // 1080×1920 PNG olarak tek ZIP ya da Fotoğraflar'a kayıt.
 import { h, btn, toast, sheet, segmented, toggle, colorField, field } from './dom.js';
 import { listClients, getClient, DEFAULT_COLORS, sectorOf } from '../core/clients.js';
+import { tradeProfile } from '../core/trades.js';
 import { highlightSet, HL_STYLES, HL_W, HL_H, drawHighlight, hlFileName } from '../core/highlights.js';
 import { ICONS } from '../core/vector.js';
 import { makeZip } from '../core/zip.js';
@@ -21,8 +22,8 @@ export async function openHighlights(app, { clientId = null } = {}) {
     const c = st.clientId ? await getClient(st.clientId) : null;
     st.colors = { ...DEFAULT_COLORS, ...(c?.colors || {}) };
     st.sector = c?.sector || 'genel';
-    st.font = sectorOf(st.sector).fonts?.heading || 'Montserrat';
-    st.items = highlightSet(st.sector);
+    st.font = c?.fonts?.heading || sectorOf(st.sector).fonts?.heading || 'Montserrat';
+    st.items = highlightSet(c ? tradeProfile(c).highlight : st.sector, st.sector);
     ensureFont(st.font, 700).then(paint).catch(() => {});
   }
 

@@ -4,6 +4,7 @@
 import { h, icon, btn, iconBtn, toast, segmented, pickFiles, confirmBox } from './dom.js';
 import { SIZE_PRESETS, createDoc } from '../core/doc.js';
 import { templatesFor, tplById } from '../core/templates.js';
+import { templateSectors } from '../core/trades.js';
 import { instantiate, defaultFields, captionFor } from '../core/tplengine.js';
 import { parseListings, fieldsForListing, weeklyFields, listingCaption, listingSummary } from '../core/listings.js';
 import { listClients, getClient, clientAssetIds } from '../core/clients.js';
@@ -37,7 +38,7 @@ export async function openBulkPosts(app, { clientId = null, text = '' } = {}) {
   }
   await useClient(client);
 
-  function tplList() { return templatesFor(client?.sector).filter(LISTABLE); }
+  function tplList() { return templatesFor(templateSectors(client)).filter(LISTABLE); }
   function pickDefaultTpl() {
     const list = tplList();
     const want = last.tplId && list.find(t => t.id === last.tplId) ? last.tplId : client?.sector === 'galeri' ? 'galeri-arac' : 'emlak-yeni-ilan';

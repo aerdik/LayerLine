@@ -1,6 +1,24 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.17.0';
+export const VERSION = '0.18.0';
 export const CHANGES = [
+  {
+    v: '0.18.0', date: '2026-12-13', title: 'Meslek dalı paneli, önce/sonra, ilan bilgi kartı, Drive müşteri klasörü ve daha fazlası',
+    items: [
+      'Müşteri eklerken meslek dalı ve alt meslek açılır panelden seçilir (26 dal, 242 alt meslek, aramalı); şablonlar, etiketler, cümleler, ikonlar, hashtagler ve renk önerileri seçime göre kendini ayarlar. Eski kartlarda da seçilebilir',
+      'Önce / sonra: iki fotoğrafı 6 düzende karşılaştır (dikey, yan yana, alt alta, yatay, çapraz, kart); ayırma çizgisi, etiketler ve carousel için iki kare',
+      'İlan bilgi kartı: oda, m², banyo, kat, ısıtma, aidat, fiyat (araç için yıl, km, yakıt, vites) ikonlu tek grup; ilan metnini yapıştırınca kendisi doldurur',
+      'Fotoğraftan konum bilgisini sil (EXIF, GPS): kalite bozulmadan; dışa aktarırken istersen dosyaya © adın ve yılın yazılır',
+      'Cümle bankası: mesleğe göre hazır başlık, slogan ve çağrı cümleleri; fiyat ve m² biçimleme (4.500.000 ₺, 120 m²)',
+      'Hazır çıkış ayarları tek dokunuşla: Instagram gönderi, müşteri onayı, en yüksek kalite, ilan sitesi, WhatsApp, saydam PNG; kendi ayarını da kaydedebilirsin',
+      'Yayın öncesi kontrol: unutulan yer tutucu yazı, çok küçük yazı, kenardan taşan öğe ve hikâyede kapanan alanlar tek listede, tek dokunuşla düzeltilir',
+      'Gönderiyi telefon çerçevesinde hikâye ve akış görünümüyle önizle',
+      'Dışa aktarırken “Drive’a da yükle”: dosyalar Google Drive’da Layerline › Müşteri adı › Ay klasörüne gider; müşterili işlerde dosya adı müşteri ve tarihle başlar',
+      'Toplu düzenlemede filigran: hepsine aynı yazı ya da müşteri logosu, istediğin yerde ve görünürlükte',
+      'Apple Pencil ile çizerken avuç dokunuşu çizgi bırakmaz; iki parmakla dokun geri al, üç parmakla dokun yinele',
+      'iPad klavyede ⌘ tuşunu basılı tutunca kısayol listesi açılır (? ile de açılır)',
+      'Bazı ekranlarda görünen “null” yazısı kaldırıldı',
+    ],
+  },
   {
     v: '0.17.0', date: '2026-12-13', title: 'Otomatik kayıt, otomatik yedek ve cihazlar arası eşitleme',
     items: [

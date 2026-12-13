@@ -6,7 +6,8 @@ import { listProjects, saveProject, loadProject, trashProject, kv } from '../cor
 import { formatDateTR, uid, clone } from '../core/util.js';
 import { importImage } from './assets.js';
 import { registerCommands } from './commands.js';
-import { listClients, sectorOf } from '../core/clients.js';
+import { listClients } from '../core/clients.js';
+import { tradeLabel } from '../core/trades.js';
 import { showHint } from './hints.js';
 
 const WS_ICON = { post: 'image', photo: 'photos', carousel: 'carousel', grid: 'grid', story: 'story', logo: 'logo', batch: 'wand', draw: 'brush', night: 'moon' };
@@ -126,7 +127,7 @@ export async function renderStart(app) {
       h('small', {}, cal.today ? `Bugün ${cal.today} gönderi paylaşılacak` : cal.late ? `${cal.late} gönderinin tarihi geçti` : cal.upcoming ? `${cal.upcoming} planlı gönderi` : 'Kime, ne zaman, ne paylaşılacak')),
     h('button', { class: 'tile', type: 'button', id: 'ws-floorplan', onclick: () => newFromPreset(app, 'post45').then(async () => { const { openFloorPlan } = await import('./floorplan.js'); if (app.editor) openFloorPlan(app.editor.api); }) }, icon('grid'), h('b', {}, 'Kat planı'), h('small', {}, 'Oda adı ve ölçüsünü yaz, m²’li plan gönderisi hazır')),
     h('button', { class: 'tile', type: 'button', id: 'ws-highlights', onclick: () => app.openHighlights() }, icon('story'), h('b', {}, 'Öne çıkan kapakları'), h('small', {}, 'Profil için kapak seti, müşterinin renkleriyle tek seferde')));
-  const chips = clients.length ? h('div', { class: 'chips' }, clients.slice(0, 12).map(c => h('button', { class: 'chip', type: 'button', title: sectorOf(c.sector).label, onclick: () => app.openTemplates({ clientId: c.id }) }, h('i', { style: { background: c.colors.primary } }), c.name))) : null;
+  const chips = clients.length ? h('div', { class: 'chips' }, clients.slice(0, 12).map(c => h('button', { class: 'chip', type: 'button', title: tradeLabel(c), onclick: () => app.openTemplates({ clientId: c.id }) }, h('i', { style: { background: c.colors.primary } }), c.name))) : null;
   // Hızlı gönderi: fotoğrafları seç → şablona dokun → dışa aktar (en sık iş, en az dokunuş)
   const quick = h('button', { class: 'quick-post', type: 'button', id: 'ws-quick', onclick: () => quickPost(app) },
     h('span', { class: 'qp-ic' }, icon('sparkle')),
@@ -139,7 +140,8 @@ export async function renderStart(app) {
   const photoGrid = h('div', { class: 'grid' },
     h('button', { class: 'tile', type: 'button', id: 'ws-batch', onclick: () => app.openBatch() }, icon('wand'), h('b', {}, 'Toplu akıllı düzenleme'), h('small', {}, 'Çok sayıda fotoğrafı tek tuşla, her birini kendine göre düzelt')),
     h('button', { class: 'tile', type: 'button', id: 'ws-sd', onclick: () => app.openImport() }, icon('sd'), h('b', {}, 'Karttan aktar'), h('small', {}, 'SD kart, RAW dosyaları, otomatik eleme')),
-    h('button', { class: 'tile', type: 'button', id: 'ws-pano', onclick: () => app.openPanorama() }, icon('pano'), h('b', {}, 'Panorama birleştirme'), h('small', {}, 'Yan yana çekilmiş kareleri tek geniş fotoğraf yap, istersen kaydırmalı gönderiye böl')));
+    h('button', { class: 'tile', type: 'button', id: 'ws-pano', onclick: () => app.openPanorama() }, icon('pano'), h('b', {}, 'Panorama birleştirme'), h('small', {}, 'Yan yana çekilmiş kareleri tek geniş fotoğraf yap, istersen kaydırmalı gönderiye böl')),
+    h('button', { class: 'tile', type: 'button', id: 'ws-metaclean', onclick: () => import('./metaclean.js').then(m => m.openMetaClean(app)) }, icon('eyeoff'), h('b', {}, 'Konum bilgisini sil'), h('small', {}, 'Ham fotoğrafı göndermeden önce konum, telefon modeli ve tarihi temizle')));
   secs.photo = h('section', { 'data-sec': 'photo' }, h('h2', {}, 'Fotoğraf işleri'), photoGrid);
 
   // Çalışma alanları

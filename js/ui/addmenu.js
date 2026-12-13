@@ -5,6 +5,7 @@ import { listParts, deletePart, partAssetIds } from '../core/userparts.js';
 import { createImageLayer, addLayer, uniqueName } from '../core/doc.js';
 import { textLayout, invalidateTextCache } from '../core/render.js';
 import { STICKERS, addSticker, contactLayers } from '../core/stickers.js';
+import { tradeStickers } from '../core/trades.js';
 import { iconById } from '../core/vector.js';
 import { getClient, igHandle, DEFAULT_COLORS } from '../core/clients.js';
 import { ensureFont, nearestWeight } from './fonts.js';
@@ -61,6 +62,8 @@ export async function openAddMenu(ed) {
     tile('pen', 'pen', 'Kalem', 'Kendi şeklin', () => import('./vectortools.js').then(x => x.openPen(ed))),
     tile('draw', 'brush', 'Serbest çizim', 'Parmakla çiz', () => import('./draw.js').then(x => x.openDraw(ed, null))),
     tile('collage', 'collage', 'Kolaj', 'Çok fotoğraf, hazır düzen', () => import('./collage.js').then(x => x.openCollage(ed))),
+    tile('beforeafter', 'compare', 'Önce / sonra', 'Kaydırma çizgili, yan yana', () => import('./beforeafter.js').then(x => x.openBeforeAfter(ed))),
+    tile('infocard', 'clipboard', 'İlan bilgi kartı', 'Oda, m², kat, fiyat ikonlu', () => import('./infocard.js').then(x => x.openInfoCard(ed))),
     tile('floorplan', 'grid', 'Kat planı', 'Oda ölçüleriyle', () => import('./floorplan.js').then(x => x.openFloorPlan(ed))),
     tile('plate', 'blur', 'Plaka kapat', 'Dokun, bulsun', () => import('./plate.js').then(x => x.openPlate(ed))),
     tile('hide', 'blur', 'Gizle', 'Yüz, yazı', () => ed.addHide('blur')),
@@ -76,7 +79,7 @@ export async function openAddMenu(ed) {
     tile('social', 'sparkle', 'Tüm ikonlar', `${SOCIAL_ICONS.length} marka, takip satırı`, () => import('./social.js').then(x => x.openSocial(ed))),
     tile('qr', 'grid', 'QR kod', 'Web, WhatsApp, konum', () => import('./qr.js').then(x => x.openQR(ed))),
   ];
-  const stickers = STICKERS.map(p => h('button', { class: 'stk-cell', type: 'button', id: 'add-stk-' + p.id, title: p.label, onclick: done(() => placeSticker(ed, p, { colors, font: heading })) }, stickerPreview(p, colors)));
+  const stickers = tradeStickers(client, STICKERS).map(p => h('button', { class: 'stk-cell', type: 'button', id: 'add-stk-' + p.id, title: p.label, onclick: done(() => placeSticker(ed, p, { colors, font: heading })) }, stickerPreview(p, colors)));
 
   const info = [];
   if (client) {

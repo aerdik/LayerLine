@@ -41,7 +41,7 @@ const app = {
     const { openEditor } = await import('./ui/editor.js');
     this.editor = await openEditor(this, doc);
   },
-  async openExport(doc) { const { openExport } = await import('./ui/exportview.js'); return openExport(this, doc); },
+  async openExport(doc, hooks) { const { openExport } = await import('./ui/exportview.js'); return openExport(this, doc, hooks); },
   async openSettings(section) { const { openSettings } = await import('./ui/settings.js'); return openSettings(this, section); },
   async openClients(opts) { this.editor = null; const { openClients } = await import('./ui/clients.js'); return openClients(this, opts); },
   async openClient(id) { this.editor = null; const { openClientEditor } = await import('./ui/clients.js'); return openClientEditor(this, id); },
@@ -125,7 +125,8 @@ async function boot() {
     account: () => app.openSettings('account'), drive: () => import('./ui/account.js').then(m => m.openDrive(app, { doc: app.editor?.doc || null })),
     update: () => app.openSettings('about'), accent: () => app.openSettings('look'), new: () => app.openStart(), desk: () => app.openDesk(),
     batch: () => app.openBatch(), panorama: () => app.openPanorama(), highlights: () => app.openHighlights(), 'bulk-posts': () => app.openBulkPosts(), sd: () => app.openImport(), calendar: () => app.openCalendar(),
-    clients: () => app.openClients(), templates: () => app.openTemplates({}), 'my-templates': () => app.openTemplates({ group: 'mine' }), 'client-new': () => app.openClients().then(() => document.getElementById('cl-new')?.click()),
+    metaclean: () => import('./ui/metaclean.js').then(m => m.openMetaClean(app)),
+    clients: () => app.openClients(), templates: () => app.openTemplates({}), 'my-templates': () => app.openTemplates({ group: 'mine' }), 'client-new': () => app.openClients().then(() => document.getElementById('cl-new')?.click()), 'client-trade': () => { app.openClients(); toast('Müşteriye dokun, Genel bölümünde Meslek dalı’nı seç', { ms: 3500 }); },
   });
   try { syncMod?.startSync(); } catch (e) { logError('eşitleme: ' + (e && e.message)); }
   // "?p=id" ile doğrudan açılış (kestirme / ana ekran kısayolu için)

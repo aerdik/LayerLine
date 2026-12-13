@@ -74,7 +74,8 @@ export const COMMANDS = [
   { id: 'accent', title: 'Vurgu rengi ve yazı boyu', icon: 'palette', where: 'Ayarlar › Görünüm', keywords: 'tema vurgu renk arayüz büyüklük yazı boyu' },
   { id: 'custom-font', title: 'Kendi fontunu yükle', icon: 'text', where: 'Yazı tipi listesi › Font yükle', keywords: 'font yükle ttf otf kendi fontum' },
   // Yakında (sonraki adımlar)
-  { id: 'clients', title: 'Müşteri kartları', icon: 'user', where: 'Başlangıç ekranı › Müşteriler', keywords: 'müşteri musteri kart marka logo renk emlakçı firma dükkan' },
+  { id: 'clients', title: 'Müşteri kartları', icon: 'user', where: 'Başlangıç ekranı › Müşteriler', keywords: 'müşteri musteri kart marka logo renk emlakçı firma dükkan meslek dalı sektör alt meslek iş kolu' },
+  { id: 'client-trade', title: 'Müşterinin meslek dalını seç', icon: 'tag', where: 'Müşteriler › müşteri kartı › Genel › Meslek dalı', keywords: 'meslek dal sektör alt meslek kebap berber kuaför galeri arsa kafe sağlık hukuk eğitim' },
   { id: 'client-new', title: 'Yeni müşteri ekle', icon: 'plus', where: 'Müşteriler › Yeni müşteri', keywords: 'müşteri ekle yeni firma marka kart oluştur' },
   { id: 'client-logo', title: 'Müşteri logosu (beyaz / siyah çeşit)', icon: 'logo', where: 'Müşteriler › müşteri › Logo', keywords: 'logo beyaz siyah renkli çeşit arka plan sil müşteri logosu' },
   { id: 'client-colors', title: 'Marka renkleri', icon: 'palette', where: 'Müşteriler › müşteri › Marka renkleri', keywords: 'renk palet marka kurumsal renk logodan renk' },
@@ -109,6 +110,8 @@ export const COMMANDS = [
   { id: 'grass', title: 'Çim yeşillendirme', icon: 'palette', where: 'Fotoğrafı seç › İleri › Çim yeşillendirme', keywords: 'çim yeşil bahçe kuru çimen' },
   { id: 'recolor', title: 'Renk değiştirme (duvar, araba…)', icon: 'palette', where: 'Fotoğrafı seç › İleri › Renk değiştirme', keywords: 'renk değiştir duvar boya araba kıyafet' },
   { id: 'upscale', title: 'Fotoğrafı büyüt (2 kat)', icon: 'move', where: 'Fotoğrafı seç › İleri › Büyütme', keywords: 'büyüt çözünürlük küçük fotoğraf netleştir upscale' },
+  { id: 'info-card', title: 'İlan bilgi kartı (oda, m², kat, fiyat ikonlu)', icon: 'clipboard', where: 'Ekle › İlan bilgi kartı', keywords: 'ilan bilgi kartı özellik oda m2 metrekare banyo kat ısıtma aidat fiyat bina yaşı otopark araç km yıl yakıt vites ikonlu tablo detay' },
+  { id: 'before-after', title: 'Önce / sonra (iki fotoğraf karşılaştırma)', icon: 'compare', where: 'Ekle › Önce / sonra', keywords: 'önce sonra once sonra before after karşılaştırma kıyas eski yeni hali tadilat dönüşüm düzenleme ham kaydırma çizgi yan yana çapraz' },
   { id: 'collage', title: 'Kolaj (çok fotoğraf, hazır düzen)', icon: 'collage', where: 'Ekle › Kolaj', keywords: 'kolaj collage ızgara grid çoklu fotoğraf birleştir yan yana mozaik düzen çerçeve 2li 3lü 4lü albüm' },
   { id: 'floorplan', title: 'Kat planı (oda ölçüleriyle)', icon: 'grid', where: 'Ekle › Kat planı ya da Başlangıç › Kat planı', keywords: 'kat planı plan kroki oda metrekare m2 daire salon mutfak yatak odası banyo ölçü çizim emlak' },
   { id: 'plate', title: 'Plaka kapat (dokun, bulsun)', icon: 'blur', where: 'Fotoğrafı seç › Plaka ya da Ekle › Plaka kapat', keywords: 'plaka kapat kapama gizle bulanık piksel logo galeri araba otomobil araç sansür numara' },
@@ -144,5 +147,8 @@ export const COMMANDS = [
   { id: 'logo-studio', title: 'Logo stüdyosu', icon: 'sparkle', where: 'Logo çalışmasında alttaki araçlar › Logo stüdyosu', keywords: 'logo stüdyosu logo araçları ikon vektör kit' },
   { id: 'draw', title: 'Çizim', icon: 'pen', where: 'Yeni çalışma › Çizim (işin içindeyken: Çizim aracı)', keywords: 'çiz çizmek kalem fırça apple pencil el yazısı karalama boya silgi keçeli kurşun kalem' },
   { id: 'calendar', title: 'İçerik takvimi', icon: 'clock', where: 'Başlangıç › Müşteri işleri › İçerik takvimi (işin içindeyken: Takvime ekle)', keywords: 'takvim plan paylaşım günü planlama ne zaman paylaşacağım profil önizleme hatırlatma' },
+  { id: 'metaclean', title: 'Fotoğraftan konum bilgisini sil (EXIF, GPS)', icon: 'eyeoff', where: 'Başlangıç › Fotoğraf işleri › Konum bilgisini sil', keywords: 'konum gps exif üst bilgi metadata cihaz telefon modeli tarih gizlilik temizle sil telif copyright ham fotoğraf gönder' },
+  { id: 'phrases', title: 'Cümle bankası (hazır başlık, slogan, çağrı)', icon: 'text', where: 'Yazıyı düzenle › Cümle bankası (Dışa aktar › Açıklama’da da var)', keywords: 'cümle hazır yazı slogan başlık metin kalıp ifade çağrı arayın dm kapanış söz' },
+  { id: 'numfmt', title: 'Fiyat ve m² biçimle (4.500.000 TL, 120 m²)', icon: 'hash', where: 'Yazıyı düzenle › Fiyat ve m² biçimle', keywords: 'fiyat para tl lira dolar euro nokta binlik m2 metrekare km biçim format düzelt 3+1' },
   { id: 'versions', title: 'Sürüm geçmişi', icon: 'restore', where: 'İşin içinde › Sürümler', keywords: 'sürüm geçmiş eski hali versiyon geri dön önceki hal v2 kaybettim' },
 ];

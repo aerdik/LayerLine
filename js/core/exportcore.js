@@ -5,8 +5,47 @@ export const EXPORT_DEFAULTS = {
   format: 'jpeg', quality: 0.92, width: null, // null = tuval genişliği
   sharpen: { on: true, amount: 0.35 },
   watermark: { on: false, kind: 'text', text: 'ÖNİZLEME', assetId: null, pos: 'tile', size: 0.22, opacity: 0.35, color: '#ffffff' },
-  split: true, caption: '', nameTemplate: '{ad}_{sira}',
+  split: true, caption: '', nameTemplate: '{ad}_{sira}', copyright: false, toDrive: false,
 };
+
+// Müşterili işte, kullanıcı adı değiştirmediyse dosya adı müşteri ve tarihle başlasın
+export const CLIENT_NAME_TEMPLATE = '{musteri}_{ad}_{tarih}_{sira}';
+export function nameTemplateFor(opt, hasClient) {
+  if (opt.nameTouched) return opt.nameTemplate || '{ad}_{sira}';
+  if (hasClient && (!opt.nameTemplate || opt.nameTemplate === '{ad}_{sira}')) return CLIENT_NAME_TEMPLATE;
+  if (!hasClient && opt.nameTemplate === CLIENT_NAME_TEMPLATE) return '{ad}_{sira}';
+  return opt.nameTemplate || '{ad}_{sira}';
+}
+
+// Hazır çıkış ayarları: tek dokunuşla boyut, biçim, kalite, netlik ve filigran.
+// width: 'ig' (Instagram 1080, parçalıysa sütun×1080), 'orig' ya da en fazla piksel genişliği
+export const BUILTIN_PRESETS = [
+  { id: 'ig', name: 'Instagram gönderi', icon: 'feed', opt: { width: 'ig', format: 'jpeg', quality: 0.92, sharpen: { on: true, amount: 0.35 }, watermark: { on: false } } },
+  { id: 'proof', name: 'Müşteri onayı', icon: 'watermark', opt: { width: 720, format: 'jpeg', quality: 0.8, sharpen: { on: false }, watermark: { on: true, kind: 'text', text: 'ÖNİZLEME', pos: 'tile', opacity: 0.35, size: 0.22 } } },
+  { id: 'max', name: 'En yüksek kalite', icon: 'sparkle', opt: { width: 'orig', format: 'jpeg', quality: 1, sharpen: { on: false }, watermark: { on: false } } },
+  { id: 'web', name: 'İlan sitesi / web', icon: 'home', opt: { width: 1600, format: 'jpeg', quality: 0.85, sharpen: { on: true, amount: 0.25 }, watermark: { on: false }, copyright: true } },
+  { id: 'wa', name: 'WhatsApp hızlı', icon: 'phone', opt: { width: 1280, format: 'jpeg', quality: 0.82, sharpen: { on: true, amount: 0.3 }, watermark: { on: false } } },
+  { id: 'png', name: 'Saydam PNG', icon: 'layers', opt: { width: 'orig', format: 'png', sharpen: { on: false }, watermark: { on: false } } },
+];
+
+// Ayarı mevcut seçeneklerin üstüne uygular; kayıtlı ayardaki açıklama ve filigran logosu korunur
+export function applyPreset(opt, preset, { docW, cols = 1, split = false } = {}) {
+  const p = preset.opt || {};
+  const out = { ...opt, ...p, sharpen: { ...opt.sharpen, ...(p.sharpen || {}) }, watermark: { ...opt.watermark, ...(p.watermark || {}) } };
+  if (p.watermark && !p.watermark.assetId) out.watermark.assetId = opt.watermark?.assetId ?? null;
+  const ig = split && cols > 1 ? 1080 * cols : 1080;
+  let w = p.width;
+  if (w === 'ig') w = ig; else if (w === 'orig' || w == null) w = p.width == null ? opt.width : docW;
+  out.width = Math.max(16, Math.min(docW || w, Math.round(w)));
+  out.caption = opt.caption; out.split = opt.split;
+  if (out.format === 'png') out.copyright = false;
+  return out;
+}
+
+export function presetMatches(opt, preset, ctx) {
+  const a = applyPreset(opt, preset, ctx);
+  return a.width === opt.width && a.format === opt.format && (a.format === 'png' || Math.abs(a.quality - opt.quality) < 0.005) && !!a.watermark.on === !!opt.watermark.on && !!a.sharpen.on === !!opt.sharpen.on;
+}
 
 export function outputSize(doc, width) {
   const w = Math.max(16, Math.round(width || doc.w));

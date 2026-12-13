@@ -1,6 +1,7 @@
 // Çizim stüdyosu: parmak ya da Apple Pencil ile serbest çizim (kalem, fırça, keçeli kalem, silgi).
 // Çizim şeffaf bir katman olarak işe eklenir; sonradan seçip "Çizimi düzenle" ile devam edilebilir.
-import { h, btn, toast, sheet, slider, colorField, confirmBox } from './dom.js';
+import { fingerTapAction, maxDrift } from '../core/gestures.js';
+import { h, btn, toast, sheet, slider, colorField, confirmBox, toggle } from './dom.js';
 import { createImageLayer, addLayer } from '../core/doc.js';
 import { renderToCanvas } from '../core/render.js';
 import { cache as assetCache, importCanvasAsset } from './assets.js';
@@ -28,7 +29,8 @@ export async function openDraw(ed, layerId = null) {
   const cv = h('canvas', { class: 'draw-canvas', id: 'draw-canvas', width: W, height: H });
   const ctx = cv.getContext('2d', { willReadFrequently: true });
   if (editL) { const a = assetCache.get(editL.assetId); if (a?.img) ctx.drawImage(a.img, 0, 0, W, H); }
-  const st = { brush: 'pen', size: Math.round(Math.max(W, H) / 150), color: '#111111', opacity: 100, dirty: false };
+  const st = { brush: 'pen', size: Math.round(Math.max(W, H) / 150), color: '#111111', opacity: 100, dirty: false, penOnly: false };
+  let penT = null;
   const undo = [], redo = [];
   const snap = () => { undo.push(ctx.getImageData(0, 0, W, H)); if (undo.length > UNDO) undo.shift(); redo.length = 0; };
 
@@ -57,9 +59,43 @@ export async function openDraw(ed, layerId = null) {
     ctx.drawImage(layer, 0, 0);
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
-  cv.addEventListener('pointerdown', e => { e.preventDefault?.(); snap(); base = ctx.getImageData(0, 0, W, H); pts = [posOf(e)]; cv.setPointerCapture?.(e.pointerId); strokeTo(); });
-  cv.addEventListener('pointermove', e => { if (!pts) return; const q = posOf(e), l = pts[pts.length - 1]; if (Math.hypot(q.x - l.x, q.y - l.y) < 0.8) return; pts.push(q); strokeTo(); });
-  const end = () => { if (!pts) return; pts = null; base = null; st.dirty = true; };
+  // Apple Pencil: kalem görülünce avuç/parmak çizmez (avuç reddi); parmakla iki dokunuş geri al, üç dokunuş yinele
+  const touches = new Map(); let ftap = null, drawId = null, keepRedo = [];
+  const cancelStroke = () => { if (!pts) return; ctx.putImageData(base, 0, 0); undo.pop(); redo.push(...keepRedo); keepRedo = []; pts = null; base = null; drawId = null; };
+  cv.addEventListener('pointerdown', e => {
+    e.preventDefault?.();
+    if (e.pointerType === 'pen' && !st.penOnly) { st.penOnly = true; penT?.querySelector('input') && (penT.querySelector('input').checked = true); }
+    if (e.pointerType === 'touch') {
+      touches.set(e.pointerId, { sx: e.clientX, sy: e.clientY });
+      if (touches.size >= 2) {
+        if (!ftap) ftap = { t: performance.now(), n: 2, starts: new Map([...touches].map(([k, v]) => [k, { ...v }])), drift: 0 };
+        else { ftap.n = Math.max(ftap.n, touches.size); ftap.starts.set(e.pointerId, { sx: e.clientX, sy: e.clientY }); }
+        cancelStroke(); return;
+      }
+      if (st.penOnly) return;
+    }
+    if (pts) return;
+    keepRedo = redo.slice(); snap(); base = ctx.getImageData(0, 0, W, H); pts = [posOf(e)]; drawId = e.pointerId; cv.setPointerCapture?.(e.pointerId); strokeTo();
+  });
+  cv.addEventListener('pointermove', e => {
+    if (e.pointerType === 'touch' && touches.has(e.pointerId)) { touches.set(e.pointerId, { sx: e.clientX, sy: e.clientY }); if (ftap) ftap.drift = Math.max(ftap.drift, maxDrift(ftap.starts, touches)); }
+    if (!pts || e.pointerId !== drawId) return;
+    const evs = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
+    let added = false;
+    for (const ce of (evs.length ? evs : [e])) { const q = posOf(ce), l = pts[pts.length - 1]; if (Math.hypot(q.x - l.x, q.y - l.y) < 0.8) continue; pts.push(q); added = true; }
+    if (added) strokeTo();
+  });
+  const end = e => {
+    if (e && e.pointerType === 'touch') {
+      touches.delete(e.pointerId);
+      if (ftap && touches.size === 0) {
+        const act = fingerTapAction({ n: ftap.n, ms: performance.now() - ftap.t, move: ftap.drift }); ftap = null;
+        if (act === 'undo') undoB.click(); else if (act === 'redo') redoB.click();
+        if (act) toast(act === 'undo' ? 'Geri alındı' : 'Yinelendi', { ms: 700 });
+      }
+    }
+    if (!pts || (e && e.pointerId !== drawId)) return; pts = null; base = null; drawId = null; st.dirty = true;
+  };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
 
   // ——— kontroller ———
@@ -68,8 +104,9 @@ export async function openDraw(ed, layerId = null) {
   drawChips();
   const swatches = ['#ffffff', '#111111', '#e8a33d', '#d9482b', '#2f6fde', '#2bb673', '#f5d547', '#9b59b6'];
   const controls = h('div', { class: 'col adv-controls' },
-    h('div', { class: 'hint' }, 'Parmağınla ya da Apple Pencil ile çiz. Kalemde bastırdıkça çizgi kalınlaşır.'),
+    h('div', { class: 'hint' }, 'Parmağınla ya da Apple Pencil ile çiz. Kalemde bastırdıkça çizgi kalınlaşır. İki parmakla dokun: geri al, üç parmakla dokun: yinele.'),
     chips,
+    (penT = toggle('Sadece kalemle çiz (avuç dokunsa çizmez)', st.penOnly, v => { st.penOnly = v; }, { id: 'draw-penonly' })),
     slider({ label: 'Kalınlık', value: st.size, min: 1, max: 200, unit: 'px', onInput: v => { st.size = v; } }),
     slider({ label: 'Saydamlık', value: st.opacity, min: 5, max: 100, unit: '%', onInput: v => { st.opacity = v; } }),
     colorField('Renk', st.color, v => { st.color = v; }, v => { st.color = v; }, { swatches }));

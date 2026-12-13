@@ -1,21 +1,26 @@
 // Dışa aktarma ekranı: önizleme (tasarım, akış, profil, carousel), boyut, biçim, filigran,
 // netleştirme, açıklama; Fotoğraflar'a kaydet, onay için düşük çözünürlüklü kopya.
+import { phraseSector } from '../core/trades.js';
 import { h, icon, btn, iconBtn, toast, segmented, slider, toggle, colorField, field, pickFiles, promptBox } from './dom.js';
-import { EXPORT_DEFAULTS, outputSize, splitRects, watermarkRect, WM_POSITIONS, tileGrid, fileNames, unsharp, captionTrim, proofLabelText } from '../core/exportcore.js';
+import { EXPORT_DEFAULTS, BUILTIN_PRESETS, applyPreset, presetMatches, outputSize, splitRects, WM_POSITIONS, fileNames, unsharp, captionTrim, proofLabelText, nameTemplateFor } from '../core/exportcore.js';
 import { listVersions } from '../core/versions.js';
+import { drawWatermark as drawWm } from './watermark.js';
 import { splitSpec, tileCount, splitTiles, tileLabel } from '../core/split.js';
-import { renderToCanvas } from '../core/render.js';
 import { saveProject, kv, listProjects } from '../core/store.js';
-import { clone, debounce, formatBytes, rgba } from '../core/util.js';
+import { clone, debounce, formatBytes } from '../core/util.js';
 import { fullResAssets, cache as assetCache, importImage, loadAssets } from './assets.js';
 import { shareOrDownload, copyText } from './share.js';
-import { getClient } from '../core/clients.js';
+import { getClient, igHandle } from '../core/clients.js';
+import { overlaysFor } from '../core/deadzones.js';
 import { captionFacts, writeCaption, suggestHashtags, TONES } from '../core/captionwriter.js';
+import { precheck, moveInside, cleanText } from '../core/precheck.js';
+import { legibility, bgStats } from '../core/legible.js';
+import { textLayout, invalidateTextCache, renderToCanvas } from '../core/render.js';
 
 const MAX_PIXELS = 16.7e6; // iPhone Safari tuval sınırı
 const POS_LABEL = { tl: '↖', tc: '↑', tr: '↗', ml: '←', c: '•', mr: '→', bl: '↙', bc: '↓', br: '↘' };
 
-export async function openExport(app, docIn) {
+export async function openExport(app, docIn, hooks = null) {
   // Boş şablon alanları (fotoğraf konmamış yer tutucular) dışa aktarmaya girmez
   const emptyN = docIn.layers.filter(L => L.visible && !L.assetId && (L.slot || (L.type === 'logo' && !L.wm))).length;
   const doc = { ...docIn, layers: docIn.layers.filter(L => !(!L.assetId && (L.slot || (L.type === 'logo' && !L.wm)))) };
@@ -25,6 +30,7 @@ export async function openExport(app, docIn) {
   const saved = (await kv.get('exportLast').catch(() => null)) || {};
   const opt = { ...clone(EXPORT_DEFAULTS), ...clone(saved), watermark: { ...EXPORT_DEFAULTS.watermark, ...(saved.watermark || {}) }, sharpen: { ...EXPORT_DEFAULTS.sharpen, ...(saved.sharpen || {}) } };
   opt.caption = doc.caption || '';
+  opt.nameTemplate = nameTemplateFor(opt, !!client);
   const altered = doc.layers.some(l => l.altered && l.visible !== false);
   opt.repLabel = altered && saved.repLabel !== false;
   const spec = splitSpec(doc), parts = tileCount(spec), isGrid = spec.mode === 'grid';
@@ -38,12 +44,22 @@ export async function openExport(app, docIn) {
   const lastVer = docIn.id ? (await listVersions(docIn.id).catch(() => [])).find(v => !v.auto && v.label) : null;
   const proofL = { on: saved.proofLabel?.on !== false, version: lastVer?.label || '', note: saved.proofLabel?.note ?? 'Onay bekliyor' };
 
+  let ownPresets = ((await kv.get('exportPresets').catch(() => null)) || []).filter(p => p && p.name && p.opt);
+  const checkBox = h('div', { class: 'precheck', id: 'ex-precheck' });
   const logos = doc.layers.filter(l => l.type === 'logo' && l.assetId);
   if (opt.watermark.kind === 'logo' && !opt.watermark.assetId && logos[0]) opt.watermark.assetId = logos[0].assetId;
 
   // --- düzen ---
   const prevBox = h('div', { class: 'ex-canvas' });
-  const modes = [{ value: 'design', label: 'Tasarım' }, { value: 'feed', label: 'Akışta' }, { value: 'grid', label: 'Profilde' }];
+  const modes = [{ value: 'design', label: 'Tasarım' }, { value: 'feed', label: 'Akışta' }, { value: 'story', label: 'Hikâyede' }, { value: 'grid', label: 'Profilde' }];
+  const handle = (igHandle(client?.office?.instagram) || (client?.name ? client.name.toLocaleLowerCase('tr-TR').replace(/[^a-z0-9çğıöşü]+/g, '') : 'hesabin')).replace(/^@/, '');
+  const initials = (client?.name || 'L').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toLocaleUpperCase('tr-TR');
+  let capOpen = false;
+  function capEl() {
+    const t = opt.caption || 'Açıklama burada görünür.';
+    const cut = !capOpen && t.length > 125 ? t.slice(0, 125).replace(/\s+\S*$/, '') : null;
+    return h('div', { class: 'ff' + (capOpen ? ' open' : ''), id: 'ex-feed-cap' }, h('b', {}, handle + ' '), cut != null ? [cut, h('button', { type: 'button', class: 'more', onclick: () => { capOpen = true; refreshPreview(); } }, '… devamı')] : t);
+  }
   const prev = h('div', { class: 'ex-prev' }, segmented(modes, previewMode, v => { previewMode = v; refreshPreview(); }), prevBox);
   const opts = h('div', { class: 'ex-opts' });
   const sizeInfo = h('div', { class: 'tiny' });
@@ -62,6 +78,15 @@ export async function openExport(app, docIn) {
     const sc = opts.scrollTop;
     opts.replaceChildren();
     if (emptyN) opts.append(h('div', { class: 'warn-box' }, `${emptyN} fotoğraf alanı boş. Boş alanlar dışa aktarılan görsele girmez.`));
+    // Yayın öncesi kontrol
+    opts.append(checkBox);
+    // Hazır ayarlar
+    const ctx = { docW: doc.w, cols: spec.cols, split: opt.split && parts > 1 };
+    const usePreset = p => { Object.assign(opt, applyPreset(opt, p, ctx)); drawOpts(); refreshPreview(); estimate(); persistOpts(); toast(`${p.name} ayarı uygulandı`, { ms: 1400 }); };
+    const chip = (p, own) => h('span', { class: 'preset-chip' + (presetMatches(opt, p, ctx) ? ' on' : '') },
+      h('button', { type: 'button', class: 'pc-main', 'data-preset': p.id || p.name, onclick: () => usePreset(p) }, icon(p.icon || 'check'), p.name),
+      own ? h('button', { type: 'button', class: 'pc-del', 'aria-label': `${p.name} ayarını sil`, onclick: async () => { const list = ((await kv.get('exportPresets')) || []).filter(x => x.name !== p.name); await kv.set('exportPresets', list); ownPresets = list; drawOpts(); } }, icon('x')) : null);
+    opts.append(h('h4', {}, 'Hazır ayarlar'), h('div', { class: 'preset-row', id: 'ex-presets' }, BUILTIN_PRESETS.map(p => chip(p, false)), ownPresets.map(p => chip({ ...p, icon: 'pin' }, true))));
     // Boyut
     const sizes = parts > 1
       ? [{ value: Math.min(doc.w, 1080 * spec.cols), label: `Instagram (${spec.cols}×1080)` }, { value: doc.w, label: 'Orijinal' }]
@@ -74,7 +99,14 @@ export async function openExport(app, docIn) {
     // Biçim
     opts.append(h('h4', {}, 'Biçim'), segmented([{ value: 'jpeg', label: 'JPG' }, { value: 'png', label: 'PNG' }], opt.format, v => { opt.format = v; drawOpts(); estimate(); }, { cls: 'full' }));
     opts.append(btn('Vektör olarak kaydet (PDF, SVG, EPS)', () => import('./vexportui.js').then(m => m.openVectorExport(null, { doc })), { icon: 'download', cls: 'sm ghost', id: 'exp-vector' }));
-    if (opt.format === 'jpeg') opts.append(slider({ label: 'Kalite', value: Math.round(opt.quality * 100), min: 50, max: 100, unit: '%', onChange: v => { opt.quality = v / 100; estimate(); } }));
+    if (opt.format === 'jpeg') {
+      opts.append(slider({ label: 'Kalite', value: Math.round(opt.quality * 100), min: 50, max: 100, unit: '%', onChange: v => { opt.quality = v / 100; estimate(); } }));
+      opts.append(Object.assign(toggle('Dosyaya telif bilgisi yaz (© ad, yıl)', !!opt.copyright, v => { opt.copyright = v; drawOpts(); persistOpts(); }), { id: 'ex-copyright' }));
+      if (opt.copyright) {
+        const cn = h('input', { class: 'inp', id: 'ex-copyright-name', value: app.settings?.copyrightName || '', placeholder: 'Adın ya da stüdyo adın', onchange: () => app.setSetting && app.setSetting('copyrightName', cn.value.trim()) });
+        opts.append(field('Telif sahibi', cn), h('div', { class: 'tiny' }, 'Konum ve cihaz bilgisi yine yazılmaz; sadece telif sahibi, yıl ve “Layerline” yazılır.'));
+      }
+    }
     else if (!doc.bg.transparent) opts.append(h('div', { class: 'tiny' }, 'PNG kayıpsızdır ama dosya büyük olur. Saydam arka plan istersen Tuval › Saydam arka plan.'));
     opts.append(toggle('Instagram sıkıştırmasına karşı netleştir', opt.sharpen.on, v => { opt.sharpen.on = v; drawOpts(); }));
     if (opt.sharpen.on) opts.append(slider({ label: 'Netlik', value: Math.round(opt.sharpen.amount * 100), min: 5, max: 100, unit: '%', onChange: v => { opt.sharpen.amount = v / 100; } }));
@@ -99,10 +131,11 @@ export async function openExport(app, docIn) {
         h('div', { class: 'tiny' }, 'Görünürlük azaldıkça filigran silikleşir; %100 tam görünür.'));
     }
     // Dosya adı
-    const nm = h('input', { class: 'inp', value: opt.nameTemplate, onchange: () => { opt.nameTemplate = nm.value || '{ad}_{sira}'; drawNames(); } });
+    const nm = h('input', { class: 'inp', value: opt.nameTemplate, id: 'ex-name', onchange: () => { opt.nameTemplate = nm.value || '{ad}_{sira}'; opt.nameTouched = true; drawNames(); persistOpts(); } });
     const names = h('div', { class: 'tiny' });
     const drawNames = () => { names.textContent = 'Örnek: ' + fileNames(opt.nameTemplate, doc.name, countOut(), ext(), new Date(), vars).slice(0, 3).join(', '); };
     opts.append(h('h4', {}, 'Dosya adı'), nm, h('div', { class: 'tiny' }, '{ad} çalışma adı, {musteri} müşteri adı, {sira} parça numarası, {tarih} bugünün tarihi'), names); drawNames();
+    opts.append(Object.assign(toggle('Drive’a da yükle (Layerline › ' + (client?.name || 'Genel') + ' › ay klasörü)', !!opt.toDrive, async v => { opt.toDrive = v; persistOpts(); if (v && !(await driveMod().then(m => m.driveConnected()).catch(() => false))) toast('Önce Ayarlar › Hesap’tan Google Drive’ı bağla. Bağlanınca dosyalar müşteri klasörüne gider.', { ms: 4500 }); }), { id: 'ex-todrive' }));
     // Açıklama
     const cap = h('textarea', { class: 'inp', rows: 4, placeholder: 'Gönderi açıklaması ve etiketler (isteğe bağlı)', oninput: () => { opt.caption = captionTrim(cap.value); capInfo.textContent = `${opt.caption.length} / 2200`; refreshPreviewSoon(); } });
     cap.value = opt.caption;
@@ -116,7 +149,8 @@ export async function openExport(app, docIn) {
       Object.assign(toggle('Emoji kullan', cw.emoji, v => { cw.emoji = v; }), { id: 'ex-cap-emoji' }),
       h('div', { class: 'row' },
         btn(opt.caption ? 'Yeniden yaz' : 'Açıklama yaz', () => writeNow(), { icon: 'sparkle', cls: 'sm primary', id: 'ex-cap-write' }),
-        btn('Sadece etiket ekle', () => { const tags = suggestHashtags({ facts: facts(), client, max: 20 }).filter(t => !opt.caption.toLocaleLowerCase('tr-TR').split(/\s+/).includes(t)); if (!tags.length) { toast('Eklenecek yeni etiket yok'); return; } setCap((opt.caption ? opt.caption.trimEnd() + '\n\n' : '') + tags.join(' ')); }, { icon: 'hash', cls: 'sm', id: 'ex-cap-tags' })));
+        btn('Sadece etiket ekle', () => { const tags = suggestHashtags({ facts: facts(), client, max: 20 }).filter(t => !opt.caption.toLocaleLowerCase('tr-TR').split(/\s+/).includes(t)); if (!tags.length) { toast('Eklenecek yeni etiket yok'); return; } setCap((opt.caption ? opt.caption.trimEnd() + '\n\n' : '') + tags.join(' ')); }, { icon: 'hash', cls: 'sm', id: 'ex-cap-tags' }),
+        btn('Cümle bankası', () => import('./phrasebank.js').then(m => m.openPhraseBank({ sector: phraseSector(client), target: cap })), { icon: 'text', cls: 'sm', id: 'ex-cap-phrases' })));
     opts.append(h('h4', {}, 'Açıklama'), writer, cap, h('div', { class: 'row' }, capInfo, btn('Panoya kopyala', async () => { toast((await copyText(opt.caption)) ? 'Açıklama kopyalandı' : 'Kopyalanamadı', { kind: 'ok' }); }, { icon: 'clipboard', cls: 'sm' })));
     opts.append(h('div', { class: 'tiny' }, 'Kaydedilen dosyalara konum ve cihaz bilgisi (EXIF) eklenmez. Renkler sRGB olarak kaydedilir; Instagram’da renk kayması olmaz.'));
     // Düğmeler
@@ -147,7 +181,57 @@ export async function openExport(app, docIn) {
   async function savePreset() {
     const n = await promptBox('Ayar adı', 'Instagram gönderi'); if (!n) return;
     const list = (await kv.get('exportPresets')) || []; const o = clone(opt); delete o.caption;
-    list.push({ name: n, opt: o }); await kv.set('exportPresets', list); persistOpts(); toast('Dışa aktarma ayarı kaydedildi');
+    const keep = list.filter(x => x.name !== n); keep.push({ name: n, opt: o }); await kv.set('exportPresets', keep); ownPresets = keep; persistOpts(); drawOpts(); toast('Dışa aktarma ayarı kaydedildi');
+  }
+
+  // --- yayın öncesi kontrol ---
+  function contrastOf(L) {
+    try {
+      const k = Math.min(1, 360 / Math.max(doc.w, doc.h));
+      const c = renderToCanvas({ ...doc, layers: doc.layers.filter(x => x.id !== L.id && !x.wm) }, assetCache, Math.max(1, Math.round(doc.w * k)), Math.max(1, Math.round(doc.h * k)));
+      const lay = textLayout(L), bw = Math.max(1, ...lay.lines.map(l => l.width)), bh = Math.max(lay.height || L.size, 1);
+      const x0 = Math.max(0, Math.min(c.width - 1, Math.round((L.x - bw / 2) * k))), y0 = Math.max(0, Math.min(c.height - 1, Math.round((L.y - bh / 2) * k)));
+      const w = Math.max(1, Math.min(c.width - x0, Math.round(bw * k))), hh = Math.max(1, Math.min(c.height - y0, Math.round(bh * k)));
+      const col = L.fill?.color || '#ffffff';
+      if (L.shadow?.on || L.stroke?.on || L.bgBox?.on) return null; // gölge, kontur ya da kutu varsa okunur kabul
+      return legibility(col, bgStats(c.getContext('2d').getImageData(x0, y0, w, hh))).ratio;
+    } catch { return null; }
+  }
+  const FIX_LABEL = { 'move-in': 'İçeri al', clean: 'Düzelt', 'size-up': 'Büyüt', shadow: 'Gölge ekle', edit: 'Düzenle', select: 'Göster', delete: 'Sil', fill: 'Doldur', 'add-logo': 'Logo ekle' };
+  const EDITOR_FIX = new Set(['edit', 'select', 'delete', 'fill', 'add-logo']);
+  let checkOpen = false;
+  function runCheck() {
+    let items = [];
+    try { items = precheck(docIn, { client, outW: opt.width, cols: spec.cols, contrast: docIn.layers.filter(l => l.type === 'text').length <= 10 ? contrastOf : null }); } catch (e) { console.warn('kontrol', e); }
+    const warns = items.filter(i => i.level === 'warn').length;
+    const head = h('button', { type: 'button', class: 'pc-head' + (warns ? ' warn' : items.length ? '' : ' ok'), id: 'ex-precheck-head', onclick: () => { checkOpen = !checkOpen; runCheck(); } },
+      icon(warns ? 'info' : 'check2'), h('b', {}, items.length ? `Yayın öncesi kontrol: ${warns ? `${warns} uyarı` : ''}${warns && items.length - warns ? ', ' : ''}${items.length - warns ? `${items.length - warns} öneri` : ''}` : 'Yayın öncesi kontrol: her şey yolunda'), items.length ? icon(checkOpen ? 'up' : 'down') : null);
+    const list = checkOpen || (warns && checkOpen !== false && !checkBox.dataset.seen) ? h('div', { class: 'pc-list', id: 'ex-precheck-list' }, items.map(it => h('div', { class: 'pc-item ' + it.level, 'data-code': it.code },
+      h('span', { class: 'grow' }, it.text),
+      it.fix && (hooks || !EDITOR_FIX.has(it.fix)) ? btn(FIX_LABEL[it.fix] || 'Düzelt', () => applyFix(it), { cls: 'sm', 'data-fix': it.fix }) : null)),
+      items.some(i => i.fix && !EDITOR_FIX.has(i.fix)) ? btn('Hepsini düzelt', () => { for (const it of items) if (it.fix && !EDITOR_FIX.has(it.fix)) applyFix(it, true); afterFix(); }, { cls: 'sm primary', id: 'ex-precheck-all' }) : null) : null;
+    if (list) { checkOpen = true; checkBox.dataset.seen = '1'; }
+    checkBox.replaceChildren(head, list || '');
+  }
+  function patchLayer(L, p) { if (hooks?.patch) hooks.patch(L.id, p); else Object.assign(L, p); }
+  function applyFix(it, batch = false) {
+    const L = it.layerId ? docIn.layers.find(x => x.id === it.layerId) : null;
+    if (EDITOR_FIX.has(it.fix)) {
+      if (!hooks) return; close();
+      if (it.fix === 'edit') hooks.edit(it.layerId); else if (it.fix === 'select') hooks.select(it.layerId); else if (it.fix === 'delete') hooks.del(it.layerId); else if (it.fix === 'fill') hooks.fill(); else if (it.fix === 'add-logo') hooks.addLogo();
+      return;
+    }
+    if (!L) return;
+    if (it.fix === 'move-in') patchLayer(L, moveInside(docIn, L));
+    else if (it.fix === 'clean') { invalidateTextCache(); patchLayer(L, { text: cleanText(L.text) }); }
+    else if (it.fix === 'size-up') { invalidateTextCache(); patchLayer(L, { size: Math.ceil(24 * (doc.w / Math.max(1, spec.cols)) / 1080) }); }
+    else if (it.fix === 'shadow') patchLayer(L, { shadow: { on: true, color: '#000000', blur: Math.round(L.size * 0.35), opacity: 0.6, dx: 0, dy: Math.round(L.size * 0.05) } });
+    if (!batch) afterFix();
+  }
+  function afterFix() {
+    if (!hooks) saveProject(docIn).catch(() => {});
+    doc.layers = docIn.layers.filter(L => !(!L.assetId && (L.slot || (L.type === 'logo' && !L.wm))));
+    invalidateTextCache(); refreshPreview(); runCheck(); toast('Düzeltildi', { kind: 'ok', ms: 1200 });
   }
 
   // --- işleme ---
@@ -190,33 +274,18 @@ export async function openExport(app, docIn) {
   }
   // Filigran önce ayrı bir katmana tam görünür çizilir, sonra seçilen görünürlükle tek seferde basılır.
   // (Safari'de gölgeli yazıda globalAlpha bazen yok sayılıyordu; böylece her tarayıcıda aynı sonuç çıkar.)
-  async function drawWatermark(x, X, Y, W, H, wm) {
-    const op = Math.max(0.02, Math.min(1, Number(wm.opacity) || 0));
-    const lay = document.createElement('canvas'); lay.width = Math.max(1, Math.round(W)); lay.height = Math.max(1, Math.round(H));
-    const g = lay.getContext('2d');
-    let draw, aspect;
-    if (wm.kind === 'logo' && wm.assetId) {
-      await loadAssets([wm.assetId]);
-      const a = assetCache.get(wm.assetId);
-      if (!a) return;
-      aspect = a.w / a.h; draw = r => g.drawImage(a.img, r.x, r.y, r.w, r.h);
-    } else {
-      const text = (wm.text || 'ÖNİZLEME').toLocaleUpperCase('tr-TR');
-      g.font = `800 100px Montserrat, "UI", sans-serif`;
-      const tw = g.measureText(text).width; aspect = tw / 100;
-      draw = r => { const fs = r.h; g.font = `800 ${fs}px Montserrat, "UI", sans-serif`; g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = wm.color || '#fff'; g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = fs * 0.15; g.fillText(text, r.x + r.w / 2, r.y + r.h / 2, r.w); };
-    }
-    if (wm.pos === 'tile') {
-      const r0 = watermarkRect(W, H, 'c', wm.size * 0.7, aspect);
-      g.translate(W / 2, H / 2); g.rotate(-Math.PI / 9); g.translate(-W / 2, -H / 2);
-      for (const r of tileGrid(W * 1.4, H * 1.4, r0.w, r0.h)) draw({ ...r, x: r.x - W * 0.2, y: r.y - H * 0.2 });
-    } else draw(watermarkRect(W, H, wm.pos, wm.size, aspect));
-    x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = op; x.globalCompositeOperation = 'source-over'; x.shadowColor = 'transparent';
-    x.drawImage(lay, X || 0, Y || 0); x.restore();
-    lay.width = lay.height = 0;
-    void rgba;
-  }
+  const drawWatermark = drawWm;
   const toBlob = (c, type, q) => new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('Görüntü oluşturulamadı'))), type, q));
+  const driveMod = () => import('../cloud/drive.js');
+  async function sendToDrive(files) {
+    try {
+      const m = await driveMod();
+      if (!(await m.driveConnected())) { toast('Drive bağlı değil, dosyalar yalnızca cihaza kaydedildi.', { ms: 3500 }); return; }
+      toast('Drive’a yükleniyor…', { ms: 1500 });
+      const where = await m.driveUploadExports(files, client?.name || '');
+      toast(`Drive’a yüklendi: Layerline / ${where}`, { kind: 'ok', ms: 3500 });
+    } catch (err) { console.warn(err); toast('Drive’a yüklenemedi: ' + (err.message || err), { kind: 'bad', ms: 5000 }); }
+  }
   let busy = false;
   async function doExport({ proof = false } = {}) {
     if (busy) return; busy = true;
@@ -230,11 +299,18 @@ export async function openExport(app, docIn) {
       const e = proof ? 'jpg' : ext();
       const names = fileNames(proof ? '{ad}_onay_{sira}' : (isGrid && outs.length > 1 ? (opt.nameTemplate || '{ad}_{sira}') + '-paylas' : opt.nameTemplate), doc.name, outs.length, e, new Date(), vars);
       const files = [];
-      for (let i = 0; i < outs.length; i++) files.push(new File([await toBlob(outs[i], type, proof ? 0.8 : opt.quality)], names[i], { type }));
+      const meta = !proof && type === 'image/jpeg' && opt.copyright ? await import('./metaclean.js').then(m => m.copyrightFields(app.settings || {})) : null;
+      const stamp = meta ? (await import('../core/exif.js')).stripMeta : null;
+      for (let i = 0; i < outs.length; i++) {
+        let blob = await toBlob(outs[i], type, proof ? 0.8 : opt.quality);
+        if (stamp) { try { blob = new Blob([stamp(new Uint8Array(await blob.arrayBuffer()), meta)], { type }); } catch (e) { console.warn('telif yazılamadı', e); } }
+        files.push(new File([blob], names[i], { type }));
+      }
       persistOpts();
       if (opt.caption && !proof) { await copyText(opt.caption); }
       const r = await shareOrDownload(files, { title: doc.name, text: opt.caption && !proof ? 'Açıklama panoya kopyalandı.' : '' });
       if (r === 'shared') toast(opt.caption && !proof ? 'Kaydedildi. Açıklama panoda, Instagram’da yapıştırabilirsin.' : 'Tamam', { kind: 'ok', ms: 3500 });
+      if (opt.toDrive && !proof) await sendToDrive(files);
       await kv.set('lastExport', { id: doc.id, at: Date.now() }).catch(() => {});
     } catch (err) { console.error(err); toast('Dışa aktarılamadı: ' + (err.message || err), { kind: 'bad' }); }
     finally { busy = false; b && (b.disabled = false); }
@@ -266,7 +342,26 @@ export async function openExport(app, docIn) {
       const dots = outs.length > 1 ? h('div', { class: 'dots' }, outs.map((_, j) => h('i', { class: j === 0 ? 'on' : '' }))) : null;
       const go = d => { i = (i + d + outs.length) % outs.length; img.replaceChildren(outs[i]); [...dots.children].forEach((x, j) => x.classList.toggle('on', j === i)); };
       if (outs.length > 1) { let sx = null; img.addEventListener('pointerdown', e => { sx = e.clientX; }); img.addEventListener('pointerup', e => { if (sx != null && Math.abs(e.clientX - sx) > 30) go(e.clientX < sx ? 1 : -1); else if (sx != null) go(1); sx = null; }); }
-      prevBox.append(h('div', { class: 'feed' }, h('div', { class: 'fh' }, h('i'), h('b', {}, 'hesabin'), h('span', { class: 'grow' })), img, dots, h('div', { class: 'ff' }, h('b', {}, 'hesabin '), opt.caption || 'Açıklama burada görünür.')));
+      prevBox.append(h('div', { class: 'feed' }, h('div', { class: 'fh' }, h('i', {}, initials), h('b', {}, handle), h('span', { class: 'grow' }), h('span', { class: 'tiny' }, '•••')), img, dots,
+        h('div', { class: 'fa' }, '♡', h('span', {}, '💬'), h('span', {}, '↗'), h('span', { class: 'grow' }), '⌑'), capEl(),
+        opt.caption.length > 125 ? h('div', { class: 'tiny fnote' }, `İlk ${Math.min(125, opt.caption.length)} karakter “devamı”na basmadan görünür. Önemli bilgiyi başa yaz.`) : null));
+    } else if (previewMode === 'story') {
+      // Telefon çerçevesinde hikâye: 9:16 tasarım tam ekran, diğerleri bulanık zemin üstünde kart olarak
+      const ph = h('div', { class: 'phone-story', id: 'ex-story' });
+      const isStory = Math.abs(doc.w / doc.h - 9 / 16) < 0.01;
+      const src = outs[0];
+      if (isStory) {
+        ph.append((src.style.width = '100%', src.style.height = '100%', src));
+        const ov = overlaysFor(doc);
+        for (const r of ov.rects.filter(r => r.kind !== 'crop')) ph.append(h('div', { class: 'ps-zone', title: r.label, style: { left: `${r.x / doc.w * 100}%`, top: `${r.y / doc.h * 100}%`, width: `${r.w / doc.w * 100}%`, height: `${r.h / doc.h * 100}%` } }, h('span', {}, r.label)));
+      } else {
+        const bg = document.createElement('canvas'); bg.width = 90; bg.height = 160; const bx = bg.getContext('2d');
+        bx.filter = 'blur(8px) brightness(.6)'; const kk = Math.max(90 / src.width, 160 / src.height); bx.drawImage(src, (90 - src.width * kk) / 2, (160 - src.height * kk) / 2, src.width * kk, src.height * kk);
+        bg.className = 'ps-bg'; ph.append(bg, h('div', { class: 'ps-card' }, (src.style.width = '100%', src.style.height = 'auto', src)));
+      }
+      ph.append(h('div', { class: 'ps-top' }, h('div', { class: 'ps-bars' }, outs.slice(0, 1).map(() => h('i'))), h('div', { class: 'ps-user' }, h('i', {}, initials), h('b', {}, handle), h('span', {}, '2 sa'))),
+        h('div', { class: 'ps-bottom' }, h('span', { class: 'ps-reply' }, 'Mesaj gönder'), '♡ ↗'));
+      prevBox.append(h('div', { class: 'col', style: { alignItems: 'center' } }, ph, h('div', { class: 'tiny' }, isStory ? 'Taralı alanlar Instagram düğmelerinin altında kalır; yazı ve logoyu oradan uzak tut.' : 'Bu tasarım hikâyede kart olarak görünür. Tam ekran için Tuval › Boyut › Hikâye (9:16) ya da Marka › Diğer boyutlar.')));
     } else {
       // Profil ızgarası 3:4 gösterir: her kare ortadan kırpılır
       const cell34 = src => { const me = document.createElement('canvas'); const ch = 400, cw = 300; me.width = cw; me.height = ch; const cx = me.getContext('2d'); const k = Math.max(cw / src.width, ch / src.height); cx.drawImage(src, (cw - src.width * k) / 2, (ch - src.height * k) / 2, src.width * k, src.height * k); return h('div', {}, me); };
@@ -279,5 +374,5 @@ export async function openExport(app, docIn) {
     }
   }
   const refreshPreviewSoon = debounce(refreshPreview, 200);
-  drawOpts(); estimate(); refreshPreview();
+  drawOpts(); estimate(); refreshPreview(); setTimeout(runCheck, 60);
 }

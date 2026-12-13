@@ -183,6 +183,11 @@ function drawWordmark(ctx, L) {
 
 function clipShape(ctx, L) {
   if (L.mask === 'arch') { const w = Math.abs(L.w), h = Math.abs(L.h), r = Math.min(w / 2, h); ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-w / 2, -h / 2, w, h, [r, r, 0, 0]); else ctx.rect(-w / 2, -h / 2, w, h); ctx.clip(); return; }
+  if (L.mask === 'poly' && Array.isArray(L.maskPoly) && L.maskPoly.length >= 3) {
+    const w = L.w, h = L.h; ctx.beginPath();
+    L.maskPoly.forEach(([px, py], i) => { const x = -w / 2 + px * w, y = -h / 2 + py * h; if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+    ctx.closePath(); ctx.clip(); return;
+  }
   if (L.mask === 'ellipse') { ctx.beginPath(); ctx.ellipse(0, 0, Math.abs(L.w) / 2, Math.abs(L.h) / 2, 0, 0, Math.PI * 2); ctx.clip(); return; }
   const r = Math.min(L.radius || 0, Math.abs(L.w) / 2, Math.abs(L.h) / 2);
   if (r > 0) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-L.w / 2, -L.h / 2, L.w, L.h, r); else ctx.rect(-L.w / 2, -L.h / 2, L.w, L.h); ctx.clip(); }

@@ -1345,7 +1345,10 @@ const GROUP_BY_SECTOR = {
 export function groupName(g, sector) { return GROUP_BY_SECTOR[g]?.[sector] || TPL_GROUPS[g] || g; }
 
 export const tplById = id => TEMPLATES.find(t => t.id === id) || null;
+// sector: tek sektör ya da öncelik sırasıyla liste (meslek dalı, temel sektör). Önce dala özel, sonra sektöre, sonra herkese uyanlar.
 export function templatesFor(sector) {
-  return TEMPLATES.filter(t => t.sectors.includes('*') || !sector || t.sectors.includes(sector))
-    .sort((a, b) => (a.sectors.includes('*') ? 1 : 0) - (b.sectors.includes('*') ? 1 : 0));
+  const want = (Array.isArray(sector) ? sector : [sector]).filter(Boolean);
+  const rank = t => { if (t.sectors.includes('*')) return want.length; const i = want.findIndex(s => t.sectors.includes(s)); return i < 0 ? want.length + 1 : i; };
+  return TEMPLATES.map((t, i) => ({ t, i, r: rank(t) })).filter(x => !want.length || x.r <= want.length)
+    .sort((a, b) => a.r - b.r || a.i - b.i).map(x => x.t);
 }

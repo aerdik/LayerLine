@@ -1,6 +1,7 @@
 // Açıklama ve etiket yazıcı: tasarımdaki bilgilerden (başlık, fiyat, konum, özellikler)
 // ve müşteri kartından (telefon, WhatsApp, adres, kapanış yazısı, etiketler) Instagram açıklaması yazar.
 // Yapay zeka yok: sektöre ve tona göre elle yazılmış cümle kalıpları; her "Yenile" başka bir kalıp seçer.
+import { tradeProfile } from './trades.js';
 
 export const TONES = [
   { value: 'kisa', label: 'Kısa' },
@@ -82,6 +83,7 @@ export function suggestHashtags({ facts, client, max = 20 } = {}) {
   else if (sector === 'giyim') for (const p of p0) { add(p + 'butik'); add(p + 'moda'); }
   else if (sector === 'galeri') { for (const p of p0) add(p + 'galeri'); const brand = (f.title || '').split(' ')[0]; if (brand && brand.length > 2 && !/\d/.test(brand)) add(brand); }
   else if (sector === 'sanayi') for (const p of p0) { add(p + 'sanayi'); add(p + 'servis'); }
+  if (client?.trade?.main) tradeProfile(client).tags.forEach(add);
   (SECTOR_TAGS[sector] || SECTOR_TAGS.genel).forEach(t => { if (sector === 'emlak' && ((isRent && t === 'satilik') || (!isRent && t === 'kiralik'))) return; add(t); });
   return out.slice(0, Math.min(max, MAX_TAGS)).map(t => '#' + t);
 }

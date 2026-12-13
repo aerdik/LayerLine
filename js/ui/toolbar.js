@@ -75,7 +75,17 @@ export function shortcutMap(settings = {}) {
   for (const s of SHORTCUTS) { const key = over[s.id] ?? s.def; if (key) m.set(key, s.id); }
   return m;
 }
+// ⌘ basılı tutunca açılan kısayol listesi: ayarlanabilir olanlar + sabit olanlar
+export const FIXED_KEYS = [
+  { label: 'Hepsini seç', key: 'mod+a' }, { label: 'Grupla', key: 'mod+g' }, { label: 'Grubu çöz', key: 'mod+shift+g' },
+  { label: 'Seçileni sil', key: 'backspace' }, { label: 'Kaydır (1 px, ⇧ ile 10 px)', key: 'arrowleft' }, { label: 'Seçimi bırak', key: 'escape' },
+  { label: 'Bu listeyi aç', key: '?' },
+];
+export function shortcutList(settings = {}) {
+  const over = settings.shortcuts || {};
+  return [...SHORTCUTS.map(s => ({ id: s.id, label: s.label, key: over[s.id] ?? s.def })).filter(s => s.key), ...FIXED_KEYS.map(f => ({ ...f, fixed: true }))];
+}
 export function prettyKey(k) {
   if (!k) return '—';
-  return k.split('+').map(p => ({ mod: '⌘', shift: '⇧', alt: '⌥', '=': '+', arrowleft: '←', arrowright: '→', arrowup: '↑', arrowdown: '↓', ' ': 'Boşluk' }[p] || p.toUpperCase())).join(' ');
+  return k.split('+').map(p => ({ mod: '⌘', shift: '⇧', alt: '⌥', '=': '+', arrowleft: '←', arrowright: '→', arrowup: '↑', arrowdown: '↓', ' ': 'Boşluk', backspace: '⌫', escape: 'Esc' }[p] || p.toUpperCase())).join(' ');
 }

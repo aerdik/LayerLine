@@ -137,6 +137,8 @@ export const DEFAULT_TEXT = {
 export function createTextLayer(doc, props = {}) {
   const base = clone(DEFAULT_TEXT);
   const L = { ...BASE(), type: 'text', name: 'Yazı', ...base, ...props };
+  // kısa yol: color verildiyse dolgu rengi olur (eskiden yok sayılıyordu)
+  if (typeof props.color === 'string' && !props.fill) { L.fill = { ...base.fill, color: props.color }; delete L.color; }
   L.size = props.size || Math.round(Math.min(doc.w, doc.h) * 0.07);
   L.w = props.w || Math.round(doc.w * 0.8);
   L.h = Math.round(L.size * L.lineHeight);

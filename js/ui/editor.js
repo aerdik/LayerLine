@@ -1,4 +1,6 @@
 // Katmanlı editör: tuval, dokunmatik hareketler, seçim tutamaçları, geri al, otomatik kayıt.
+import { fingerTapAction, maxDrift } from '../core/gestures.js';
+import { phraseSector } from '../core/trades.js';
 import { h, $, icon, btn, iconBtn, toast, confirmBox, promptBox, pickFiles, segmented, setEyedropper } from './dom.js';
 import { renderDoc, textLayout, invalidateTextCache, renderToCanvas } from '../core/render.js';
 import { History } from '../core/history.js';
@@ -19,7 +21,7 @@ import { maybeAutoVersion } from '../core/versions.js';
 import { clamp, clone, debounce, deg2rad } from '../core/util.js';
 import { importImage, loadAssets, cache as assetCache } from './assets.js';
 import { ensureDocFonts, ensureFont, fontState } from './fonts.js';
-import { visibleTools, withLogoTool, shortcutMap, keyName, DEFAULT_HIDDEN } from './toolbar.js';
+import { visibleTools, withLogoTool, shortcutMap, keyName, DEFAULT_HIDDEN, shortcutList, prettyKey } from './toolbar.js';
 import { pinnedCommands, openAllTools, deskEmpty, deskSize, deskSizeId, autoOnOpen, imageFiles } from './desk.js';
 import { buildPanels } from './panels.js';
 import { registerCommands, unregisterCommands, runCommand } from './commands.js';
@@ -498,7 +500,18 @@ export async function openEditor(app, doc) {
     }
   }
   async function rename() { const n = await promptBox('Çalışmanın adı', E.doc.name); if (n) { E.doc.name = n.slice(0, 80); commit(); } }
-  async function openExport() { await flush(); app.openExport(E.doc); }
+  async function openExport() {
+    await flush();
+    const go = (id, then) => { select(id); then && then(findLayer(E.doc, id)); };
+    app.openExport(E.doc, {
+      patch: (id, p) => { patch(id, p, 'precheck'); },
+      select: id => go(id),
+      edit: id => go(id, L => L && L.type === 'text' && panels.editText(L, false)),
+      del: id => { E.sel = id; del(); },
+      fill: () => E.api.fillEmptySlots(),
+      addLogo: () => addPhoto('logo'),
+    });
+  }
   async function openBrand() { const { openBrandSheet } = await import('./brandsheet.js'); return openBrandSheet(app, E.api); }
   async function flush() { if (emptyDesk()) return; try { await persist.flush(); await saveProject(E.doc, await makeThumb()); E.dirty = false; showSaveState('saved'); } catch {} }
   async function close() { await flush(); destroy(); app.openStart(); }
@@ -517,6 +530,10 @@ export async function openEditor(app, doc) {
   function onDown(e) {
     cv.setPointerCapture(e.pointerId);
     const p = pt(e); E.pointers.set(e.pointerId, p);
+    if (e.pointerType === 'touch') {
+      if (E.pointers.size === 2) E.ftap = { t: performance.now(), n: 2, starts: new Map([...E.pointers].map(([k, v]) => [k, { ...v }])), drift: 0 };
+      else if (E.pointers.size > 2 && E.ftap) { E.ftap.n = Math.max(E.ftap.n, E.pointers.size); E.ftap.starts.set(e.pointerId, { ...p }); }
+    }
     if (E.pointers.size === 2) return startTwo();
     if (E.pointers.size > 2) return;
     const d = screenToDoc(E.view, p.sx, p.sy);
@@ -561,6 +578,7 @@ export async function openEditor(app, doc) {
   function onMove(e) {
     if (!E.pointers.has(e.pointerId)) return;
     const p = pt(e); E.pointers.set(e.pointerId, p);
+    if (E.ftap) E.ftap.drift = Math.max(E.ftap.drift, maxDrift(E.ftap.starts, E.pointers));
     if (E.pointers.size >= 2) return moveTwo();
     const a = E.act; if (!a) return;
     const d = screenToDoc(E.view, p.sx, p.sy);
@@ -667,7 +685,21 @@ export async function openEditor(app, doc) {
       draw();
     }
   }
-  function endTwo() { const a = E.act; E.act = null; if (a && a.type === 'ltransform') { afterManual(findLayer(E.doc, a.id), 'transform'); commit('lt' + a.id); } draw(); }
+  function endTwo() {
+    const a = E.act; E.act = null;
+    const ft = E.ftap; E.ftap = null;
+    const tapAct = ft ? fingerTapAction({ n: ft.n, ms: performance.now() - ft.t, move: ft.drift }) : null;
+    if (tapAct) {
+      // dokunuş: iki parmağın yaptığı minik değişikliği bırak, geri al / yinele
+      if (a && a.type === 'ltransform') { const L = findLayer(E.doc, a.id); if (L) Object.assign(L, clone(a.before)); }
+      else if (a && a.type === 'pinch') E.view = { ...a.view };
+      if (tapAct === 'undo') undo(); else redo();
+      toast(tapAct === 'undo' ? 'Geri alındı (iki parmak dokunuşu)' : 'Yinelendi (üç parmak dokunuşu)', { ms: 900 });
+      return draw();
+    }
+    if (a && a.type === 'ltransform') { afterManual(findLayer(E.doc, a.id), 'transform'); commit('lt' + a.id); }
+    draw();
+  }
   function onWheel(e) {
     e.preventDefault();
     const p = pt(e);
@@ -686,12 +718,29 @@ export async function openEditor(app, doc) {
     zoomOut: () => { E.view = zoomAt(E.view, E.w / 2, E.h / 2, 0.8); E.fitted = false; draw(); },
     zones: () => zonesB.click(),
   };
+  // ⌘ (ya da Ctrl) basılı tutunca kısayol listesi
+  let keysT = 0;
+  const hideKeys = () => { clearTimeout(keysT); keysT = 0; document.getElementById('keys-ov')?.remove(); };
+  function showKeys() {
+    hideKeys();
+    const list = shortcutList(app.settings);
+    const ov = h('div', { class: 'keys-ov', id: 'keys-ov', onclick: hideKeys },
+      h('div', { class: 'keys-card' }, h('h3', {}, 'Klavye kısayolları'),
+        h('div', { class: 'keys-grid' }, list.map(s => h('div', { class: 'keys-row' }, h('span', {}, s.label), h('kbd', {}, prettyKey(s.key))))),
+        h('div', { class: 'tiny' }, 'Tuşları Ayarlar › Klavye kısayolları’ndan değiştirebilirsin. ⌘ yerine Ctrl da olur.')));
+    document.body.append(ov);
+  }
+  const onKeyUp = e => { if (e.key === 'Meta' || e.key === 'Control') { if (keysT) { clearTimeout(keysT); keysT = 0; } else document.getElementById('keys-ov') && setTimeout(hideKeys, 0); } };
   function onKey(e) {
     if (E.destroyed) return;
+    if ((e.key === 'Meta' || e.key === 'Control') && !e.repeat) { clearTimeout(keysT); keysT = setTimeout(() => { keysT = 0; showKeys(); }, 650); return; }
+    if (keysT) { clearTimeout(keysT); keysT = 0; }
+    if (document.getElementById('keys-ov')) { hideKeys(); if (e.key === 'Escape') return; }
     const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
     if (document.querySelector('.sheet-wrap:not(.ed-sheet), .modal-wrap, .savebox, .ex, .consent')) return;
     const mod = e.metaKey || e.ctrlKey; const k = e.key.toLowerCase();
     if (k === 'escape' && document.querySelector('.sheet-wrap.ed-sheet')) return; // önce açık paneli kapatsın
+    if (e.key === '?' && !mod) { e.preventDefault(); showKeys(); return; }
     const act = shortcutMap(app.settings).get(keyName(e)) || (mod && k === 'y' ? 'redo' : null);
     if (act && KEY_ACTIONS[act]) { e.preventDefault(); KEY_ACTIONS[act](); return; }
     if (k === 'backspace' || k === 'delete') { e.preventDefault(); del(); }
@@ -703,7 +752,7 @@ export async function openEditor(app, doc) {
       nudge(k === 'arrowleft' ? -s : k === 'arrowright' ? s : 0, k === 'arrowup' ? -s : k === 'arrowdown' ? s : 0);
     }
   }
-  document.addEventListener('keydown', onKey);
+  document.addEventListener('keydown', onKey); document.addEventListener('keyup', onKeyUp);
 
   // Uygulama arka plana atılırsa veya kapanırsa hemen kaydet
   const onHide = e => { if (e?.type === 'pagehide' || document.visibilityState === 'hidden') persist.flush(); };
@@ -719,7 +768,7 @@ export async function openEditor(app, doc) {
     persist.flush(); saver.close();
     E.destroyed = true; ro.disconnect(); setEyedropper(null);
     document.querySelectorAll('.sheet-wrap.ed-sheet, #eyedrop-ov').forEach(w => w.remove()); document.body.classList.remove('eyedropping'); // açık panel eski çalışmaya bağlı kalmasın
-    document.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', onHide);
+    document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKeyUp); hideKeys(); document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', onHide);
     document.fonts?.removeEventListener?.('loadingdone', onFonts);
     unregisterCommands('editor');
     if (!E.doc.desk) kv.set('session', { projectId: E.doc.id, clean: true }).catch(() => {});
@@ -764,6 +813,18 @@ export async function openEditor(app, doc) {
   registerCommands('editor', {
     'all-tools': () => tools.querySelector('#tool-all')?.click(),
     'add-text': () => addText(), 'add-photo': () => addPhoto(), 'add-logo': () => addPhoto('logo'),
+    'phrases': async () => {
+      const L = selected(); if (L && L.type === 'text') { panels.editText(L, false); setTimeout(() => document.getElementById('txt-phrases')?.click(), 250); return; }
+      const [{ openPhraseBank }, { getClient }] = await Promise.all([import('./phrasebank.js'), import('../core/clients.js')]);
+      const cl = E.doc.clientId ? await getClient(E.doc.clientId) : null;
+      openPhraseBank({ sector: phraseSector(cl), title: 'Cümle bankası', onPick: t => addText({ text: t }) });
+    },
+    'numfmt': async () => {
+      const { formatText } = await import('../core/numfmt.js');
+      let n = 0;
+      for (const L of E.doc.layers) if (L.type === 'text' && L.text) { const r = formatText(L.text); if (r.changes) { L.text = r.text; syncTextBox(L); n += r.changes; } }
+      if (n) { invalidateTextCache(); commit('numfmt'); toast(`${n} yer düzeltildi`); } else toast('Biçimlenecek fiyat ya da ölçü bulunamadı');
+    },
     'add-menu': () => openAdd(), 'add-sticker': () => openAdd(), 'add-contact': () => openAdd(), 'unlink': () => unlinkSel(), 'add-rect': () => addShape('rect'), 'add-ellipse': () => addShape('ellipse'), 'add-line': () => addShape('line'), 'add-star': () => addShape('star'), 'add-arrow': () => addShape('arrow'), 'add-triangle': () => addShape('triangle'),
     'undo': () => undo(), 'redo': () => redo(), 'duplicate': () => duplicate(), 'delete': () => del(),
     'layers': () => panels.showTab('layers', true), 'canvas-size': () => { select(null); panels.showTab('props', true); panels.focus('canvas-size'); },
@@ -780,7 +841,7 @@ export async function openEditor(app, doc) {
     'add-icon': () => import('./logo.js').then(m => m.openIconPicker(api())), 'add-social': () => import('./social.js').then(m => m.openSocial(api())), 'add-qr': () => import('./qr.js').then(m => m.openQR(api())), 'vectorize': () => import('./logo.js').then(m => m.openVectorize(api())), 'logo-kit': () => import('./logo.js').then(m => m.openLogoKit(api())), 'logo-studio': () => toolFns.logostudio(), 'logo-starter': () => import('./logo.js').then(m => m.openLogoStarter(app, { clientId: E.doc.clientId })),
     'export-vector': () => import('./vexportui.js').then(m => m.openVectorExport(api())), 'logo-package': () => import('./logo.js').then(m => m.openLogoKit(api())),
     'text-to-shape': () => import('./vectortools.js').then(m => m.textToShape(api())), 'shape-combine': () => import('./vectortools.js').then(m => m.openCombine(api())),
-    'pen': () => import('./vectortools.js').then(m => m.openPen(api())), 'parcel': () => import('./parcel.js').then(m => m.openParcel(api(), null)), 'plate': () => import('./plate.js').then(m => m.openPlate(api())), 'floorplan': () => import('./floorplan.js').then(m => m.openFloorPlan(api())), 'collage': () => import('./collage.js').then(m => m.openCollage(api())), 'mockups': () => import('./mockups.js').then(m => m.openMockups(api())),
+    'pen': () => import('./vectortools.js').then(m => m.openPen(api())), 'parcel': () => import('./parcel.js').then(m => m.openParcel(api(), null)), 'plate': () => import('./plate.js').then(m => m.openPlate(api())), 'floorplan': () => import('./floorplan.js').then(m => m.openFloorPlan(api())), 'collage': () => import('./collage.js').then(m => m.openCollage(api())), 'info-card': () => import('./infocard.js').then(m => m.openInfoCard(api())), 'before-after': () => import('./beforeafter.js').then(m => m.openBeforeAfter(api())), 'mockups': () => import('./mockups.js').then(m => m.openMockups(api())),
     'hide-area': () => addHide('blur'), 'effects': () => panels.focusLayerSetting('effects'),
     'multi-select': () => startMulti(), 'group': () => { if (!E.msel) startMulti(); else groupSel(); }, 'distribute': () => { if (!E.msel) startMulti(); else distributeSel('x'); }, 'save-part': () => savePartSel(), 'my-parts': () => openAdd(),
     'front': () => arrange('front'), 'back': () => arrange('back'), 'gradient-text': () => panels.focusLayerSetting('fill'),
