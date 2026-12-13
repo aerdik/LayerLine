@@ -11,6 +11,14 @@ const COMMON = [
   { path: 'models/efficientdet_lite0.tflite', size: 4602795 },
   { path: 'models/selfie_segmenter.tflite', size: 249537 },
 ];
+// Güçlü ayırma motoru (IS-Net + onnxruntime-web): arka plan silme, konuyu ayırma, yazıyı arkaya alma
+export const SEG = [
+  { path: 'seg/ort.min.mjs', size: 371734 },
+  { path: 'seg/ort-wasm-simd-threaded.jsep.mjs', size: 47250 },
+  { path: 'seg/ort-wasm-simd-threaded.jsep.wasm', size: 29520971 },
+  { path: 'seg/isnet.w8.part0', size: 24000000 },
+  { path: 'seg/isnet.w8.part1', size: 22737525 },
+];
 const WASM = {
   simd: [{ path: 'wasm/vision_wasm_internal.js', size: 322044 }, { path: 'wasm/vision_wasm_internal.wasm', size: 11153617 }],
   nosimd: [{ path: 'wasm/vision_wasm_nosimd_internal.js', size: 321847 }, { path: 'wasm/vision_wasm_nosimd_internal.wasm', size: 10481398 }],
@@ -47,17 +55,19 @@ function simdSupported() {
   } catch { simd = false; }
   return simd;
 }
-const filesNeeded = () => [...COMMON, ...WASM[simdSupported() ? 'simd' : 'nosimd']];
+const baseFiles = () => [...COMMON, ...WASM[simdSupported() ? 'simd' : 'nosimd']];
+const filesNeeded = () => [...baseFiles(), ...SEG];
 export const aiDownloadSize = () => filesNeeded().reduce((a, f) => a + f.size, 0);
-const urlOf = p => new URL(p, ROOT).href;
+export const urlOf = p => new URL(p, ROOT).href;
 
 export async function checkAI() {
   if (typeof caches === 'undefined') { state = { ...state, status: 'unsupported' }; emit(); return state; }
   if (state.status === 'downloading' || state.status === 'ready') return state;
   try {
     const c = await caches.open(AI_CACHE);
-    let ok = true; for (const f of filesNeeded()) if (!(await c.match(urlOf(f.path)))) { ok = false; break; }
-    state = { ...state, status: ok ? 'ready' : 'missing', total: aiDownloadSize() };
+    const has = async list => { for (const f of list) if (!(await c.match(urlOf(f.path)))) return false; return true; };
+    const base = await has(baseFiles()), seg = await has(SEG);
+    state = { ...state, status: base && seg ? 'ready' : 'missing', base, seg, total: aiDownloadSize(), left: [...(base ? [] : baseFiles()), ...(seg ? [] : SEG)].reduce((a, f) => a + f.size, 0) };
   } catch (e) { state = { ...state, status: 'missing', error: String(e.message || e) }; }
   emit(); return state;
 }
@@ -67,7 +77,7 @@ export function downloadAI() {
   if (dlPromise) return dlPromise;
   dlPromise = (async () => {
     const files = filesNeeded(); const total = files.reduce((a, f) => a + f.size, 0);
-    state = { status: 'downloading', progress: 0, error: null, bytes: 0, total }; emit();
+    state = { ...state, status: 'downloading', progress: 0, error: null, bytes: 0, total }; emit();
     try {
       const c = await caches.open(AI_CACHE);
       let done = 0;
@@ -86,7 +96,7 @@ export function downloadAI() {
         await c.put(u, new Response(body, { headers: { 'Content-Type': type, 'Content-Length': String(body.size) } }));
         done += f.size; state = { ...state, bytes: done, progress: done / total }; emit();
       }
-      state = { ...state, status: 'ready', progress: 1 }; emit();
+      state = { ...state, status: 'ready', progress: 1, base: true, seg: true, left: 0 }; emit();
       return true;
     } catch (e) {
       state = { ...state, status: 'error', error: String(e.message || e) }; emit();
@@ -99,15 +109,15 @@ export function downloadAI() {
 export async function deleteAI() {
   closeAI();
   if (typeof caches !== 'undefined') await caches.delete(AI_CACHE);
-  state = { status: 'missing', progress: 0, error: null, bytes: 0, total: aiDownloadSize() }; emit();
+  state = { status: 'missing', progress: 0, error: null, bytes: 0, total: aiDownloadSize(), base: false, seg: false, left: aiDownloadSize() }; emit();
 }
 
 // ——— modeller (ilk kullanımda yüklenir, sonra bellekte kalır) ———
 let vision = null, fileset = null; const tasks = {};
 async function getVision() {
   if (vision) return vision;
-  if (state.status !== 'ready') await checkAI();
-  if (state.status !== 'ready') throw new Error('Tanıma modeli henüz inmedi');
+  if (!state.base) await checkAI();
+  if (!state.base) throw new Error('Tanıma modeli henüz inmedi');
   vision = await import(/* @vite-ignore */ urlOf('vision_bundle.mjs'));
   const w = WASM[simdSupported() ? 'simd' : 'nosimd'];
   fileset = { wasmLoaderPath: urlOf(w[0].path), wasmBinaryPath: urlOf(w[1].path) };
@@ -135,8 +145,11 @@ async function task(name) {
   tasks[name] = make('CPU');
   try { return await tasks[name]; } catch (e) { delete tasks[name]; throw e; }
 }
-export function closeAI() { for (const k of Object.keys(blobUrls)) { URL.revokeObjectURL(blobUrls[k]); delete blobUrls[k]; } for (const k of Object.keys(tasks)) { Promise.resolve(tasks[k]).then(t => t?.close?.()).catch(() => {}); delete tasks[k]; } vision = null; }
-export const aiReady = () => state.status === 'ready';
+const closers = new Set();
+export const onCloseAI = f => closers.add(f);
+export function closeAI() { for (const f of closers) try { f(); } catch {} for (const k of Object.keys(blobUrls)) { URL.revokeObjectURL(blobUrls[k]); delete blobUrls[k]; } for (const k of Object.keys(tasks)) { Promise.resolve(tasks[k]).then(t => t?.close?.()).catch(() => {}); delete tasks[k]; } vision = null; }
+export const aiReady = () => !!state.base;
+export const segFilesReady = () => !!state.seg;
 
 // Kaynak: canvas / ImageBitmap / HTMLImageElement. Model büyük görüntüyü kendi küçültür; biz 1024'e indiriyoruz.
 const WORK = 1024;

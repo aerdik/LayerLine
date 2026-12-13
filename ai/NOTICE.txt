@@ -7,3 +7,8 @@ Bu klasördeki dosyalar Google MediaPipe projesine aittir ve Apache License 2.0 
 - models/selfie_segmenter.tflite: MediaPipe Image Segmenter (insan / arka plan)
 Kaynak: https://ai.google.dev/edge/mediapipe , lisans: https://www.apache.org/licenses/LICENSE-2.0
 Dosyalar değiştirilmeden kullanılmıştır. Hepsi cihazda çalışır; fotoğraflar hiçbir sunucuya gönderilmez.
+
+Güçlü ayırma motoru (ai/seg/)
+- ort.min.mjs, ort-wasm-simd-threaded.jsep.*: onnxruntime-web 1.31.1, Microsoft, MIT License (https://github.com/microsoft/onnxruntime)
+- isnet.w8.part*: IS-Net "isnet-general-use" (Xuebin Qin ve ark., "Highly Accurate Dichotomous Image Segmentation", https://github.com/xuebinqin/DIS), Apache License 2.0.
+  Ağırlıklar kanal başına 8 bit olarak saklandı, girişi esnek boyutlu yapıldı (Layerline değişikliği); çıktı aslına göre %99,9 aynı.

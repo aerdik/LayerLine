@@ -9,7 +9,9 @@ import { clamp } from '../core/util.js';
 import { fitArea } from '../core/memsafe.js';
 import { getClient } from '../core/clients.js';
 import { newField, liquifyDab, fieldIsEmpty, guessScreen, warpField } from '../core/retouch.js';
-import { aiReady, checkAI, objectMask, selectAt, personMask, detect, alphaFromMask, growMask } from '../core/ai.js';
+import { aiReady, checkAI, objectMask, selectAt, personMask, detect, alphaFromMask, growMask, resampleMask } from '../core/ai.js';
+import { segReady, saliency, salientOK, tapSelect, keepPart } from '../core/seg.js';
+import { refineMatte, decontaminate } from '../core/guided.js';
 
 const PREVIEW = 900, FULL_CAP = 3200, ERASE_WORK = 720;
 
@@ -51,12 +53,12 @@ export async function openAdvanced(ed, layerId, startTool = null) {
   const PW = base.width, PH = base.height;
   let tool = startTool || 'denoise', opts = {}, mask = new Uint8Array(PW * PH), result = null, before = false, busy = false, picking = false, timer = 0;
   // tanıma modeli: silmede dokun-seç ve nesne bulma, arka plan kaldırmada konu seçimi
-  let ai = aiReady(), objs = null, subj = null, subjMask = null, skyPhoto = null, refPhoto = null;
+  let ai = aiReady() || segReady(), objs = null, subj = null, subjMask = null, skyPhoto = null, refPhoto = null;
   // sıvılaştırma alanı, ekran değiştirme (görsel + köşeler), birden çok fotoğraf
   let field = null, quad = null, screenImg = null, others = [];
   const artOnly = !!(startTool && startTool.startsWith('art-'));
   const visible = ADVANCED_TOOLS.filter(t => !!t.art === artOnly);
-  if (!ai) checkAI().then(st => { if (st.status === 'ready') { ai = true; opts = { ...opts, ...modelDefaults(tool) }; drawControls(); if (tool === 'cutout') soon(0); } }).catch(() => {});
+  if (!ai) checkAI().then(st => { if (st.base || st.seg) { ai = true; opts = { ...opts, ...modelDefaults(tool) }; drawControls(); if (tool === 'cutout') soon(0); } }).catch(() => {});
   const modelDefaults = t => t === 'erase' ? { pick: ai ? 'tap' : 'brush' } : t === 'cutout' ? { engine: ai ? 'model' : 'color' } : {};
   const optsFor = t => { const T = ADVANCED_TOOLS.find(x => x.id === t) || {}, o = {}; for (const [k, , v] of (T.sliders || [])) o[k] = v; if (T.choices) o[T.choices[0]] = T.choices[2]; for (const [k, , v] of (T.colors2 || [])) o[k] = v; if (t === 'art-duotone') { const cl = brand(); if (cl?.primary) o.c1 = cl.primary; if (cl?.secondary || cl?.accent) o.c2 = cl.secondary || cl.accent; } if (t === 'sky' && skyPhoto) o.skyImg = skyPhoto; if (T.refPhoto && refPhoto) o.refImg = refPhoto; if (t === 'recolor') { o.from = o.from || null; o.to = '#2f5fd0'; } if (t === 'erase') o.brush = 28; if (T.maskable) { o.region = 'auto'; o.brush = 40; } return { ...o, ...modelDefaults(t) }; };
   const brand = () => { try { return getClient(ed.doc.clientId)?.colors || null; } catch { return null; } };
@@ -103,8 +105,8 @@ export async function openAdvanced(ed, layerId, startTool = null) {
     busy = true; busyTag.classList.remove('hidden');
     if (useModelCut()) {
       try {
-        if (!subjMask) { busyTag.textContent = 'Konu aranıyor…'; ({ subj, m: subjMask } = await findSubject(baseC, subj)); }
-        result = withAlpha(base, alphaFromMask(subjMask, PW, PH, (opts.feather ?? 40) / 100));
+        if (!subjMask) { busyTag.textContent = 'Konu ayrılıyor…'; ({ subj, m: subjMask } = await findSubject(baseC, subj)); }
+        result = withAlpha(base, matte(base, subjMask, (opts.feather ?? 40) / 100, 900));
       } catch (e) { toast('Konu seçilemedi: ' + (e.message || e), { kind: 'bad' }); result = null; }
       busy = false; busyTag.classList.add('hidden'); busyTag.textContent = 'Hesaplanıyor…'; paint(); return;
     }
@@ -314,7 +316,12 @@ export async function openAdvanced(ed, layerId, startTool = null) {
   const work = async (label, fn) => { busy = true; busyTag.textContent = label; busyTag.classList.remove('hidden'); try { return await fn(); } catch (e) { toast('Seçilemedi: ' + (e.message || e), { kind: 'bad' }); return null; } finally { busy = false; busyTag.classList.add('hidden'); busyTag.textContent = 'Hesaplanıyor…'; } };
   async function tapErase(nx, ny) {
     if (busy) return;
-    const o = await work('Seçiliyor…', () => objectMask(baseC, nx, ny, { W: PW, H: PH }));
+    const o = await work('Seçiliyor…', async () => {
+      // silmede dokunmatik seçim önce: dokunulan en küçük nesneyi (pencere, tabela) alır; yoksa güçlü motor
+      if (aiReady()) { const o = await objectMask(baseC, nx, ny, { W: PW, H: PH }).catch(() => null); if (o) return o; }
+      if (segReady()) { const m = await tapSelect(baseC, nx, ny); const r = resampleMask(m, PW, PH), bin = new Uint8Array(PW * PH); let n = 0; for (let i = 0; i < r.length; i++) if (r[i] > 115) { bin[i] = 1; n++; } if (n > 20 && n < PW * PH * 0.9) return { bin }; }
+      return null;
+    });
     if (!o) { toast('Orada bir nesne seçemedim; fırçayla boyayabilirsin', { ms: 1800 }); return; }
     addToMask(growMask(o.bin, PW, PH, Math.max(2, Math.round(Math.min(PW, PH) / 200))));
   }
@@ -416,6 +423,14 @@ export async function openAdvanced(ed, layerId, startTool = null) {
 // ——— tam çözünürlükte silme: yalnızca boyanan bölge, kenarı yumuşak dikişle ———
 // Fotoğrafın konusunu bul: dokunulan nokta, yoksa insan, yoksa en belirgin nesne, yoksa orta
 export async function findSubject(c, subj) {
+  // güçlü ayırma motoru varsa: dokunulan nesneye ya da fotoğrafın asıl konusuna yakından bakar
+  if (segReady()) {
+    try {
+      if (subj?.type === 'tap') return { subj, m: await tapSelect(c, subj.nx, subj.ny) };
+      const s = await saliency(c);
+      if (salientOK(s)) return { subj: { type: 'salient' }, m: s };
+    } catch (e) { if (!aiReady()) throw e; }
+  }
   if (subj?.type === 'tap') return { subj, m: await selectAt(c, subj.nx, subj.ny) };
   const d = await detect(c, { min: 0.4 }).catch(() => []);
   const big = d.filter(o => o.w * o.h > 0.01).sort((a, b) => b.score * Math.sqrt(b.w * b.h) - a.score * Math.sqrt(a.w * a.h));
@@ -428,10 +443,22 @@ function withAlpha(img, alpha) {
   const d = new Uint8ClampedArray(img.data); for (let i = 0; i < alpha.length; i++) d[i * 4 + 3] = Math.min(d[i * 4 + 3], alpha[i]);
   return { width: img.width, height: img.height, data: d };
 }
+// Maskeden saydamlık: kenar fotoğrafın kendi renklerine oturtulur (saç, yaprak, ince parça korunur)
+export function matte(img, m, feather, work = 1024) {
+  try { return refineMatte(img, m, { feather, work }); } catch { return alphaFromMask(m, img.width, img.height, feather); }
+}
+// İki maskenin ne kadar örtüştüğü (64×64 ızgarada, 0..1)
+export function maskIoU(a, b) {
+  const A = resampleMask(a, 64, 64), B = resampleMask(b, 64, 64); let i = 0, u = 0;
+  for (let k = 0; k < A.length; k++) { const x = A[k] > 127, y = B[k] > 127; if (x && y) i++; if (x || y) u++; }
+  return u ? i / u : 0;
+}
 // Tam çözünürlük: önizlemede bulunan konunun çevresine yakından yeniden bakılır, kenarlar daha net çıkar
 export async function cutoutFull(src, subj, pm, PW, PH, feather) {
   const { alpha, img } = await subjectAlphaFull(src, subj, pm, PW, PH, feather);
-  return alphaCanvas(img, alpha);
+  // yarı saydam kenarlardan arka planın rengini çıkar (yeşil çim, mavi gök hâlesi kalmasın)
+  let data = img.data; try { data = decontaminate(img, alpha); } catch { /* temizlenemezse olduğu gibi */ }
+  return alphaCanvas({ width: img.width, height: img.height, data }, alpha);
 }
 // Konunun tam çözünürlükte saydamlığı (önizlemedeki maskenin çevresine yakından yeniden bakılır) ve fotoğrafın pikselleri
 export async function subjectAlphaFull(src, subj, pm, PW, PH, feather) {
@@ -443,11 +470,26 @@ export async function subjectAlphaFull(src, subj, pm, PW, PH, feather) {
   const padX = (x1 - x0) * 0.08 + 4, padY = (y1 - y0) * 0.08 + 4;
   const rx0 = Math.max(0, x0 - padX) / PW, ry0 = Math.max(0, y0 - padY) / PH, rx1 = Math.min(PW, x1 + padX) / PW, ry1 = Math.min(PH, y1 + padY) / PH;
   const region = { x: rx0, y: ry0, w: rx1 - rx0, h: ry1 - ry0 };
-  let m;
-  if (subj?.type === 'person') m = await personMask(src, { region });
-  else m = await selectAt(src, subj?.nx ?? 0.5, subj?.ny ?? 0.5, { region });
-  const alpha = alphaFromMask(m, W, H, feather);
+  let m = null;
+  // konu zaten karenin büyük kısmıysa önizlemedeki maske yeterince ayrıntılı: ikinci kez bakmaya gerek yok
+  if (subj?.type === 'salient' && region.w * region.h > 0.55) m = pm;
+  else if (segReady()) {
+    try {
+      const s = await saliency(src, { region });
+      const t = subj?.type === 'tap' ? keepPart(s, subj.nx, subj.ny) : s;
+      // motorun yakın bakışı önizlemedeki konuyla uyuşuyorsa onu kullan (başka bir şeyi seçmesin)
+      if (t && salientOK(t) && (subj?.type === 'salient' || maskIoU(t, pm) > 0.55)) m = t;
+    } catch { m = null; }
+  }
+  if (!m && aiReady()) {
+    try {
+      if (subj?.type === 'person') m = await personMask(src, { region });
+      else if (subj?.type === 'object' || subj?.type === 'tap') m = await selectAt(src, subj.nx ?? 0.5, subj.ny ?? 0.5, { region });
+    } catch { m = null; }
+  }
+  if (!m) m = pm; // önizlemedeki maske büyütülerek kullanılır
   const img = src.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H);
+  const alpha = matte(img, m, feather);
   return { alpha, img };
 }
 // Piksellere saydamlığı uygulayıp tuval yap

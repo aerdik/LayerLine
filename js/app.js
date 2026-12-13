@@ -118,7 +118,7 @@ async function boot() {
   // Safari'nin verileri kendiliğinden silmemesi için kalıcı depolama iste
   requestPersist().then(ok => kv.set('persisted', ok)).catch(() => {});
   // tanıma modeli: onaydan sonra arka planda bir kere iner (Ayarlar > Tanıma modeli'nden kapatılabilir)
-  if (app.settings.aiAuto !== false && navigator.serviceWorker?.controller && navigator.onLine !== false) setTimeout(() => {
+  if (app.settings.aiAuto !== false && navigator.serviceWorker?.controller && navigator.onLine !== false && !navigator.connection?.saveData) setTimeout(() => {
     import('./core/ai.js').then(async ai => { const st = await ai.checkAI(); if (st.status === 'missing') await ai.downloadAI(); }).catch(e => console.warn('tanıma modeli', e));
   }, 6000);
   await fontsP;

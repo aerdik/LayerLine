@@ -1,5 +1,6 @@
 // Yazıyı konunun arkasına alma: saf yardımcılar (arayüzden bağımsız, testli)
 import { uid } from './util.js';
+import { refineField } from './guided.js';
 
 // Sıralama: konu kopyası başlığın hemen üstüne konur. Başlık: şablonun "arkada kalsın" dediği yazı, yoksa
 // fotoğrafın üstündeki en büyük yazı. Başlığın üstündeki küçük yazılar (telefon, alt bant) konunun önünde kalır.
@@ -115,8 +116,10 @@ export function blendEdit(alpha, W, H, E) {
 // ——— gök modu: binanın kenarını renge bakarak netleştir ———
 // mask: gök olasılığı (W×H, 0..1, findSky çıktısı). small: findSky'ın küçük kopyası (yerel gök rengi OR/OG/OB).
 // soft 0..1: kenar yumuşaklığı. Döner: { alpha (önde kalan: bina, ağaç, zemin), data (kenarı göğün renginden arındırılmış kopya) }
-export function skyFront(img, mask, small, soft = 0.3) {
+export function skyFront(img, mask, small, soft = 0.3, { refine = true } = {}) {
   const { width: W, height: H, data } = img, N = W * H;
+  // gök maskesi küçük kopyada bulunur; kenarı fotoğrafın kendi renklerine oturt (çatı, kule, anten keskin kalsın)
+  if (refine) { try { mask = refineField(img, Float32Array.from(mask), { amount: 1 }); } catch { /* olduğu gibi */ } }
   const alpha = new Uint8ClampedArray(N), out = new Uint8ClampedArray(data);
   const { w: sw, h: sh, OR, OG, OB } = small, sx = sw / W, sy = sh / H;
   const t0 = 0.05, t1 = t0 + 0.12 + 0.3 * soft;

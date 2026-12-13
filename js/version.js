@@ -1,6 +1,19 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.22.0';
+export const VERSION = '0.23.0';
 export const CHANGES = [
+  {
+    v: '0.23.0', date: '2026-12-13', title: 'Güçlü ayırma motoru: konu arka plandan saç teline kadar temiz ayrılıyor',
+    items: [
+      'Yeni ayırma motoru: fotoğrafın asıl konusunu (araba, insan, hayvan, yemek, ürün) bulup arka plandan ayırır; iki arabadan birini kaçırmaz, kaldırılmış kolu kesmez',
+      'Kenarlar fotoğrafın kendi renklerine oturtulur: saç, kürk, yaprak ve ince parçalar korunur, arabanın altındaki gölge ve çim kenara yapışmaz',
+      'Kenar rengi temizleme: yeşil çimden ya da mavi gökten kesilen konunun kenarında renkli hâle kalmaz',
+      'Arka plan kaldırma, “Yazıyı arkaya al” nesne modu ve dokunarak seçme aynı motoru kullanır; dokunduğun nesneye yakından bakar',
+      'Gökyüzü modunda binanın, çatının ve ağaç dallarının kenarı daha keskin ayrılır',
+      'Motor telefonun içinde çalışır, fotoğraf hiçbir yere gitmez; ekran kartı destekleniyorsa onu kullanır, yoksa işlemcide çalışır',
+      'Konusu belli olmayan karelerde (ör. yalnız bina ve gök) eski seçime kendiliğinden döner',
+      'Ayarlar › Tanıma modeli: son ayırmanın bu cihazdaki süresi yazar. Motor tanıma modeliyle birlikte bir kere iner (yaklaşık 77 MB daha), sonra internetsiz çalışır',
+    ],
+  },
   {
     v: '0.22.0', date: '2026-12-13', title: 'Yazıyı arabanın, binanın arkasına alma ve üst çubukta canlı saat ile bildirimler',
     items: [

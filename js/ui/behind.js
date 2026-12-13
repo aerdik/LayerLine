@@ -5,8 +5,10 @@
 // Kopya fotoğrafı izler: fotoğrafı taşır, kırpar ya da düzenlersen öndeki parça da onunla gider.
 import { h, icon, btn, toast, sheet, slider } from './dom.js';
 import { assetCanvas, importCanvasAsset } from './assets.js';
-import { aiReady, checkAI, alphaFromMask, detect } from '../core/ai.js';
-import { findSubject, subjectAlphaFull, alphaCanvas } from './advanced.js';
+import { aiReady, checkAI, detect } from '../core/ai.js';
+import { findSubject, subjectAlphaFull, alphaCanvas, matte } from './advanced.js';
+import { checkSeg } from '../core/seg.js';
+import { decontaminate } from '../core/guided.js';
 import { createTextLayer, addLayer, findLayer, layerIndex, uniqueName } from '../core/doc.js';
 import { behindOrder, makeSubjectLayer, suggestMode, skyline, alphaBox, titlePlacement, makeEdit, paintLine, blendEdit, skyFront } from '../core/behind.js';
 import { findSky } from '../core/sky.js';
@@ -31,7 +33,8 @@ export async function openBehind(ed, layerId) {
   const sky = findSky(pimg);
   const skyOk = sky.ratio >= 0.02;
   let ai = aiReady();
-  if (!ai) { const st = await checkAI().catch(() => ({})); ai = st.status === 'ready'; }
+  if (!ai) { const st = await checkAI().catch(() => ({})); ai = !!st.base; }
+  if (!ai) ai = await checkSeg().catch(() => false);
   if (!ai && !skyOk) return toast('Nesneyi ayırmak için tanıma modeli gerekiyor: Ayarlar › Tanıma modeli › İndir (bir kez, internetsiz çalışır).', { kind: 'bad', ms: 4200 });
   const dets = ai ? await detect(src0, { min: 0.4 }).catch(() => []) : [];
   const sug = suggestMode({ skyRatio: skyOk ? sky.ratio : 0, dets });
@@ -56,7 +59,7 @@ export async function openBehind(ed, layerId) {
   }
   function objBase() {
     if (!m) return null;
-    if (!base.object) base.object = { alpha: alphaFromMask(m, PW, PH, soft / 100 * 0.6), data: pimg.data };
+    if (!base.object) base.object = { alpha: matte(pimg, m, soft / 100 * 0.6, 900), data: pimg.data };
     return base.object;
   }
   const curBase = () => (mode === 'sky' ? skyBase() : objBase());
@@ -163,6 +166,7 @@ export async function openBehind(ed, layerId) {
         ({ alpha, img } = await subjectAlphaFull(full, subj, m, PW, PH, soft / 100 * 0.6));
       }
       alpha = blendEdit(alpha, W, H, edits[mode]);
+      if (mode !== 'sky') { try { img = { width: W, height: H, data: decontaminate(img, alpha) }; } catch { /* olduğu gibi */ } }
       const box = alphaBox(alpha, W, H);
       if (!box) throw new Error('Öne alınacak bir yer kalmadı');
       const out = alphaCanvas(img, alpha);

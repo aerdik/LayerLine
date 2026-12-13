@@ -171,7 +171,7 @@ export async function openNight(ed, layerId) {
     toast(found.length ? `${found.length} pencere bulundu ve yakıldı${shaped ? `, ${shaped} tanesinin tam şekli çıkarıldı` : ''}. Yanlış olanlara dokunup söndürebilirsin.` : 'Yeni pencere bulunamadı; pencerelere dokunarak kendin ekleyebilirsin.', { ms: 2800 });
   }, { icon: 'wand', cls: 'sm', id: 'night-find' });
   const aiHint = h('div', { class: 'tiny', id: 'night-ai-hint' });
-  checkAI().then(st => { aiHint.textContent = st.status === 'ready' ? 'Tanıma modeli hazır: dokunduğun pencere tam şekliyle yanar.' : 'Tanıma modeli inince pencereler tam şekliyle seçilir (Ayarlar > Tanıma modeli).'; }).catch(() => {});
+  checkAI().then(st => { aiHint.textContent = st.base ? 'Tanıma modeli hazır: dokunduğun pencere tam şekliyle yanar.' : 'Tanıma modeli inince pencereler tam şekliyle seçilir (Ayarlar > Tanıma modeli).'; }).catch(() => {});
 
   const gradeBox = h('div', { class: 'col' },
     slider({ label: 'Gece', value: grade.strength, min: 0, max: 100, unit: '%', onInput: v => { grade.strength = v; soon(); }, onChange: v => { grade.strength = v; soon(0); } }),

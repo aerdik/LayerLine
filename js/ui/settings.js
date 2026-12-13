@@ -15,6 +15,7 @@ import { clearFxCache } from '../core/effects.js';
 import { uid } from '../core/util.js';
 import { buildBackup, unpackBackup, restoreBackup, summarizeBackup, backupName } from '../core/backup.js';
 import { onAI, checkAI, downloadAI, deleteAI, aiDownloadSize } from '../core/ai.js';
+import { segStats } from '../core/seg.js';
 
 export const STARTUP = [{ value: 'desk', label: 'Çalışma masası' }, { value: 'start', label: 'Ana ekran' }, { value: 'last', label: 'Son çalışma' }, { value: 'batch', label: 'Toplu düzenleme' }, { value: 'sd', label: 'Karttan aktar' }, { value: 'clients', label: 'Müşteriler' }];
 const LAYOUT_KEYS = ['tools', 'startOrder', 'startHidden', 'iconSize', 'uiScale', 'panelAlpha', 'accent', 'shortcuts', 'startup'];
@@ -153,14 +154,17 @@ export async function openSettings(app, section) {
   // Tanıma modeli (cihaz içi, internetsiz)
   const aig = group('ai', 'Tanıma modeli');
   const aiBox = h('div', { class: 'col', id: 'set-ai-box' });
-  aig.append(h('div', { class: 'tiny' }, 'Pencereyi, insanı, arabayı, eşyayı kenarlarıyla tanır: dokunarak seçme, nesne silme, arka plan kaldırma ve gece stüdyosu bununla çalışır. Telefonda çalışır; fotoğrafların hiçbir yere gönderilmez. Bir kere iner, sonra internetsiz çalışır.'), aiBox,
+  aig.append(h('div', { class: 'tiny' }, 'Pencereyi, insanı, arabayı, eşyayı kenarlarıyla tanır: dokunarak seçme, nesne silme, arka plan kaldırma, yazıyı arkaya alma ve gece stüdyosu bununla çalışır. İçindeki güçlü ayırma motoru konuyu saç teline kadar arka plandan ayırır. Telefonda çalışır; fotoğrafların hiçbir yere gönderilmez. Bir kere iner, sonra internetsiz çalışır.'), aiBox,
     h('div', { class: 'row' }, h('span', { class: 'grow small' }, 'İlk açılışta kendiliğinden indir'), toggle('', app.settings.aiAuto !== false, v => app.setSetting('aiAuto', v))));
   let offAI = null;
+  // son ayırmanın süresi (bu cihazda ölçülür): ekran kartında mı işlemcide mi çalıştığı da yazar
+  const segLine = () => { const t = segStats(); return h('div', { class: 'tiny', id: 'set-seg-stat' }, t.runs ? `Son ayırma: ${(t.ms / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} sn (${t.backend === 'webgpu' ? 'ekran kartında' : 'işlemcide'}, ${t.size} piksel)` : 'Güçlü ayırma motoru hazır. İlk ayırmadan sonra bu cihazdaki süresi burada yazar.'); };
   const drawAI = st => {
     if (offAI && !body.isConnected) { offAI(); return; } // ayarlar kapandı
     const size = formatBytes(st.total || aiDownloadSize());
-    const line = { ready: 'Hazır, internetsiz çalışıyor', downloading: `İniyor… %${Math.round((st.progress || 0) * 100)} (${formatBytes(st.bytes || 0)} / ${size})`, missing: `Henüz inmedi (${size})`, error: 'İndirilemedi: ' + (st.error || ''), unsupported: 'Bu tarayıcı desteklemiyor', unknown: 'Bakılıyor…' }[st.status] || st.status;
+    const line = { ready: 'Hazır, internetsiz çalışıyor', downloading: `İniyor… %${Math.round((st.progress || 0) * 100)} (${formatBytes(st.bytes || 0)} / ${size})`, missing: st.base && !st.seg ? `Güçlü ayırma motoru eksik (${formatBytes(st.left || 0)} inecek)` : `Henüz inmedi (${size})`, error: 'İndirilemedi: ' + (st.error || ''), unsupported: 'Bu tarayıcı desteklemiyor', unknown: 'Bakılıyor…' }[st.status] || st.status;
     aiBox.replaceChildren(h('div', { class: 'row' }, icon(st.status === 'ready' ? 'check' : 'info'), h('span', { class: 'grow small', id: 'set-ai-status' }, line)),
+      st.status === 'ready' ? segLine() : null,
       st.status === 'downloading' ? h('div', { class: 'meter' }, h('i', { style: { width: Math.round((st.progress || 0) * 100) + '%' } })) : null,
       st.status === 'missing' || st.status === 'error' ? btn('Şimdi indir', () => downloadAI().then(() => toast('Tanıma modeli hazır')).catch(e => toast('İndirilemedi: ' + (e.message || e), { kind: 'bad' })), { icon: 'download', cls: 'sm', id: 'set-ai-dl' }) : null,
       st.status === 'ready' ? btn('Modeli sil', async () => { if (!(await confirmBox('Tanıma modeli silinsin mi?', `${size} yer açılır. Dokunarak seçme ve tam şekilli pencere ışığı model tekrar inene kadar çalışmaz.`, { ok: 'Sil', danger: true }))) return; await deleteAI(); toast('Tanıma modeli silindi'); }, { cls: 'sm ghost', id: 'set-ai-del' }) : null);
@@ -222,6 +226,8 @@ export async function openSettings(app, section) {
     for (const f of fs) lic.append(h('div', { class: 'license' }, h('span', {}, f.family), h('span', { class: 'tiny' }, f.replaces ? `${f.replaces} yerine` : ''), h('small', {}, f.copyright || '')));
   }
   lic.append(h('div', { class: 'license' }, h('span', {}, 'Arayüz ikonları'), h('span', {}), h('small', {}, 'Layerline için çizildi.')));
+  lic.append(h('div', { class: 'license' }, h('span', {}, 'Ayırma modeli (IS-Net)'), h('span', { class: 'tiny' }, 'Apache 2.0'), h('small', {}, 'Xuebin Qin ve ark., DIS. Layerline için 8 bite sıkıştırıldı.')));
+  lic.append(h('div', { class: 'license' }, h('span', {}, 'ONNX Runtime Web'), h('span', { class: 'tiny' }, 'MIT'), h('small', {}, 'Microsoft Corporation.')));
   lic.append(h('div', { class: 'license' }, h('span', {}, 'Tanıma modeli (MediaPipe)'), h('span', { class: 'tiny' }, 'Apache 2.0'), h('small', {}, 'Google LLC. Magic Touch, EfficientDet-Lite0, Selfie Segmenter.')));
   ab.append(h('h3', { style: { marginTop: '8px' } }, 'Lisanslar'), lic);
   if (errs.length) ab.append(h('h3', { style: { marginTop: '8px' } }, 'Hata kaydı'), h('div', { class: 'tiny' }, `${errs.length} kayıt. Bir sorun yaşarsan bunu bana iletebilirsin.`),
