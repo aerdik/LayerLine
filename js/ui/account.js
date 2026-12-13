@@ -128,7 +128,8 @@ export function showGate(initial = 'signin', session = null, note = '') {
         go.onclick = submit;
         const form = h('form', { class: 'col', onsubmit: e => { e.preventDefault(); submit(); } }, field('E-posta', email), field('Şifre', pw.el), field('Şifre tekrar', pw2.el), msg, go);
         card.replaceChildren(...head, h('h1', {}, 'Hesap aç'), h('p', { class: 'muted' }, 'Hesap ücretsiz. Google ile açarsan onay e-postası gerekmez; e-postayla açarsan gelen bağlantıyla onaylarsın.'), ...googleBlock(), tabs, form,
-          h('p', { class: 'tiny' }, 'Çalışmaların yine bu cihazda saklanır. İstersen Ayarlar › Hesap’tan Google Drive’ına da kaydedebilirsin.'));
+          h('p', { class: 'tiny' }, 'Çalışmaların yine bu cihazda saklanır. İstersen Ayarlar › Hesap’tan Google Drive’ına da kaydedebilirsin.'),
+          h('p', { class: 'tiny', id: 'auth-legal' }, 'Hesap açarak ', h('a', { href: 'https://aerdik.github.io/kosullar.html', target: '_blank', rel: 'noopener' }, 'kullanım koşullarını'), ' ve ', h('a', { href: 'https://aerdik.github.io/gizlilik.html', target: '_blank', rel: 'noopener' }, 'gizlilik politikasını'), ' görmüş olursun.'));
       }
       setTimeout(() => email.focus?.(), 50);
     };
@@ -194,6 +195,9 @@ export async function accountSection(app, rerender) {
       } catch (e) { toast(e.message, { kind: 'bad', ms: 4500 }); }
     }, { cls: 'sm', id: 'acct-paste' }),
     btn('Yapıştırılan değerleri temizle', async () => { await kv.del('cloudConfig').catch(() => {}); toast('Temizlendi'); rerender?.(); }, { cls: 'sm ghost' }));
+  box.append(h('p', { class: 'tiny', id: 'acct-legal' },
+    h('a', { href: 'https://aerdik.github.io/gizlilik.html', target: '_blank', rel: 'noopener' }, 'Gizlilik politikası'), '  ·  ',
+    h('a', { href: 'https://aerdik.github.io/kosullar.html', target: '_blank', rel: 'noopener' }, 'Kullanım koşulları')));
   box.append(relayNote, det);
   return box;
 }

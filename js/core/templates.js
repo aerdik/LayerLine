@@ -4,6 +4,7 @@ import { ICON_CHOICES } from './tplengine.js';
 import { CAMPAIGN } from './tplcampaign.js';
 import { SPECIAL_TPLS } from './tplspecial.js';
 import { PACK1 } from './tplpack1.js';
+import { PACK2 } from './tplpack2.js';
 
 export const KINDS = { gonderi: 'Gönderi', story: 'Story', profil: 'Profil' };
 
@@ -1335,6 +1336,7 @@ export const TEMPLATES = [
   ...CAMPAIGN,
   ...SPECIAL_TPLS,
   ...PACK1,
+  ...PACK2,
 ];
 
 // Kütüphane grupları (şablon ekranındaki çipler)

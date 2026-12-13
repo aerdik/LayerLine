@@ -1,6 +1,18 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.20.0';
+export const VERSION = '0.21.0';
 export const CHANGES = [
+  {
+    v: '0.21.0', date: '2026-12-13', title: 'Yeni şablon paketi: pazar raporu, ödeme planı, ilan listesi, SSS ve süreç serileri',
+    items: [
+      'Pazar raporu: ayın üç iri rakamı (m² fiyatı, satılan ilan, satış süresi) ve değişim rozetleri',
+      'Satış karnesi: satılan ilanın fiyatı, kaç günde satıldığı ve kaç teklif geldiği, SATILDI şeridiyle',
+      'Ödeme planı: peşinat, vade, aylık taksit tablosu ve “Krediye uygun” rozeti (galeriler için de)',
+      'İlan listesi: dört ilan alt alta, küçük fotoğraf ve büyük fiyat; boş bıraktığın ilan kendiliğinden gizlenir',
+      'Sık sorulanlar serisi: kapak, doldurduğun soru kadar sayfa ve danışman kartı',
+      'Herkes için: sosyal medya gönderisi görünümünde not kartı, mesajlaşma görünümünde müşteri teşekkürü (isim gizli) ve “Bizimle çalışmak” 4 adımlı seri',
+      'Ayarlar › Hesap’ta gizlilik politikası ve kullanım koşulları bağlantıları',
+    ],
+  },
   {
     v: '0.20.0', date: '2026-12-13', title: 'Tarz düğmesi, kaydırmalı seri şablonlar, 81 il ve tüm ilçeler, genişleyen özel günler',
     items: [

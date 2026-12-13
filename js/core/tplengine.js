@@ -362,7 +362,11 @@ export function applyBinding(doc, { client, defs = [], hooks = {} }) {
       const ic = iconFor(vals[L.iconBind.key], L.iconBind.text ? vals[L.iconBind.text] : '');
       L.d = ic.d; L.vb = [100, 100]; L.name = 'İkon: ' + ic.label;
     }
-    if (L.showIf && L.type !== 'text') hideIf(L, !resolveBind(L.showIf, vals).trim());
+    if (L.showIf) { // yazıda da: koşul boşsa gizle; doluysa yalnız kendi metni boş değilse göster
+      const off = !resolveBind(L.showIf, vals).trim();
+      if (L.type !== 'text' || off) hideIf(L, off);
+      else if (!(L.bind != null && L.hideEmpty !== false && !String(L.text).trim())) hideIf(L, false);
+    }
     // kişi fotoğrafı
     if (L.type === 'image' && L.slot === 'kisi' && L.autoFill !== false) {
       if (person?.photo?.assetId) fillSlot(L, { id: person.photo.assetId, w: person.photo.w, h: person.photo.h });
