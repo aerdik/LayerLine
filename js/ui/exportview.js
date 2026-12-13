@@ -2,13 +2,14 @@
 // netleştirme, açıklama; Fotoğraflar'a kaydet, onay için düşük çözünürlüklü kopya.
 import { phraseSector } from '../core/trades.js';
 import { h, icon, btn, iconBtn, toast, segmented, slider, toggle, colorField, field, pickFiles, promptBox } from './dom.js';
-import { EXPORT_DEFAULTS, BUILTIN_PRESETS, applyPreset, presetMatches, outputSize, splitRects, WM_POSITIONS, fileNames, unsharp, captionTrim, proofLabelText, nameTemplateFor } from '../core/exportcore.js';
+import { EXPORT_DEFAULTS, BUILTIN_PRESETS, applyPreset, presetMatches, outputSize, splitRects, WM_POSITIONS, fileNames, captionTrim, proofLabelText, nameTemplateFor } from '../core/exportcore.js';
 import { listVersions } from '../core/versions.js';
 import { drawWatermark as drawWm } from './watermark.js';
 import { splitSpec, tileCount, splitTiles, tileLabel } from '../core/split.js';
+import { postingSteps } from '../core/profilegrid.js'; // yapboz dosya adları
 import { saveProject, kv, listProjects } from '../core/store.js';
 import { clone, debounce, formatBytes } from '../core/util.js';
-import { fullResAssets, cache as assetCache, importImage, loadAssets } from './assets.js';
+import { cache as assetCache, importImage, loadAssets } from './assets.js';
 import { shareOrDownload, copyText } from './share.js';
 import { getClient, igHandle } from '../core/clients.js';
 import { overlaysFor } from '../core/deadzones.js';
@@ -16,6 +17,9 @@ import { captionFacts, writeCaption, suggestHashtags, TONES } from '../core/capt
 import { precheck, moveInside, cleanText } from '../core/precheck.js';
 import { legibility, bgStats } from '../core/legible.js';
 import { textLayout, invalidateTextCache, renderToCanvas } from '../core/render.js';
+import { renderHQ, renderLegacy, encodeCanvas, zipFiles } from './exportpipe.js';
+import { qualityOptions, openZoom, openAllSizes, progressBox } from './exportpro.js';
+import { snapIG, adaptDoc, docIsFormat, batchName, zipNameFor, nearestIG } from '../core/igout.js';
 
 const MAX_PIXELS = 16.7e6; // iPhone Safari tuval sınırı
 const POS_LABEL = { tl: '↖', tc: '↑', tr: '↗', ml: '←', c: '•', mr: '→', bl: '↙', bc: '↓', br: '↘' };
@@ -71,7 +75,7 @@ export async function openExport(app, docIn, hooks = null) {
   const onKey = e => { if (e.key === 'Escape' && !document.querySelector('.sheet-wrap,.modal-wrap,.savebox')) close(); };
   document.addEventListener('keydown', onKey);
   function close() { persistOpts(); document.removeEventListener('keydown', onKey); root.remove(); }
-  function persistOpts() { const o = clone(opt); delete o.caption; o.proofLabel = { on: proofL.on, note: proofL.note }; kv.set('exportLast', o).catch(() => {}); if ((docIn.caption || '') !== opt.caption) { docIn.caption = opt.caption; doc.caption = opt.caption; saveProject(docIn).catch(() => {}); } }
+  function persistOpts() { const o = clone(opt); delete o.caption; if (parts <= 1) o.split = saved.split; /* tek görselde 'bölme kapalı' kaydedilmesin: sonraki carousel bölünmeden açılıyordu */ o.proofLabel = { on: proofL.on, note: proofL.note }; kv.set('exportLast', o).catch(() => {}); if ((docIn.caption || '') !== opt.caption) { docIn.caption = opt.caption; doc.caption = opt.caption; saveProject(docIn).catch(() => {}); } }
 
   // --- seçenekler ---
   function drawOpts() {
@@ -95,7 +99,7 @@ export async function openExport(app, docIn, hooks = null) {
     opts.append(h('h4', {}, 'Boyut'), segmented(uniq, opt.width, v => { opt.width = v; drawOpts(); estimate(); }, { cls: 'full' }), sizeInfo);
     // Carousel
     if (parts > 1) opts.append(toggle(isGrid ? `${parts} ayrı gönderiye böl` : `Carousel için ${parts} parçaya böl`, opt.split, v => { opt.split = v; refreshPreview(); estimate(); drawOpts(); }),
-      h('div', { class: 'tiny' }, isGrid ? 'Dosyalar paylaşım sırasıyla adlandırılır: önce 1-paylas, sonra 2-paylas… Profilde en son paylaşılan sol üstte durur, böylece resim doğru dizilir.' : 'Parçalar sıra numarasıyla kaydedilir; Instagram’da aynı sırayla seç.'));
+      h('div', { class: 'tiny' }, isGrid ? 'Dosyalar paylaşım sırasıyla adlandırılır: önce 01-ilk-paylas (sağ alt), sonra 02-paylas… Profilde en son paylaşılan sol üstte durur, böylece resim doğru dizilir.' : 'Parçalar sıra numarasıyla kaydedilir; Instagram’da aynı sırayla seç.'));
     // Biçim
     opts.append(h('h4', {}, 'Biçim'), segmented([{ value: 'jpeg', label: 'JPG' }, { value: 'png', label: 'PNG' }], opt.format, v => { opt.format = v; drawOpts(); estimate(); }, { cls: 'full' }));
     opts.append(btn('Vektör olarak kaydet (PDF, SVG, EPS)', () => import('./vexportui.js').then(m => m.openVectorExport(null, { doc })), { icon: 'download', cls: 'sm ghost', id: 'exp-vector' }));
@@ -108,8 +112,8 @@ export async function openExport(app, docIn, hooks = null) {
       }
     }
     else if (!doc.bg.transparent) opts.append(h('div', { class: 'tiny' }, 'PNG kayıpsızdır ama dosya büyük olur. Saydam arka plan istersen Tuval › Saydam arka plan.'));
-    opts.append(toggle('Instagram sıkıştırmasına karşı netleştir', opt.sharpen.on, v => { opt.sharpen.on = v; drawOpts(); }));
-    if (opt.sharpen.on) opts.append(slider({ label: 'Netlik', value: Math.round(opt.sharpen.amount * 100), min: 5, max: 100, unit: '%', onChange: v => { opt.sharpen.amount = v / 100; } }));
+    // Netlik, dosya boyutu, gelişmiş JPEG, ZIP, %100 bakış, tüm boyutlar (exportpro.js)
+    opts.append(...qualityOptions(opt, { redraw: () => { drawOpts(); estimate(); }, persist: persistOpts, countOut: countOut(), canSizes: parts <= 1, onZoom: () => zoomView(), onSizes: () => allSizes() }));
     // Filigran
     if (altered) opts.append(h('h4', { id: 'set-replabel' }, 'Temsili görsel'),
       h('div', { class: 'tiny warn' }, 'Bu tasarımdaki bir fotoğrafta gerçeği değiştiren düzenleme var (silme, renk değiştirme, gece gibi). İlan ve satış gönderilerinde belirtmek iyi olur.'),
@@ -236,17 +240,21 @@ export async function openExport(app, docIn, hooks = null) {
   }
 
   // --- işleme ---
-  async function renderFinal({ proof = false, preview = false } = {}) {
-    let W = proof ? Math.min(opt.width, parts > 1 && opt.split ? 720 * spec.cols : 720) : opt.width;
+  // src: başka boyuta uyarlanmış belge (tüm boyutlar). kind: 'new' yüksek kalite, 'nosharp' netliksiz, 'old' eski yöntem
+  async function renderFinal({ proof = false, preview = false, src = doc, kind = 'new', onProgress = null } = {}) {
+    const whole = src === doc, splitOn = whole && parts > 1 && opt.split;
+    let W = !whole ? src.w : proof ? Math.min(opt.width, splitOn ? 720 * spec.cols : 720) : opt.width;
     if (preview) W = Math.min(W, parts > 1 ? 1600 : 900);
-    let { w, h: H } = outputSize(doc, W);
+    let { w, h: H } = outputSize(src, W);
+    if (!preview) ({ w, h: H } = snapIG(w, H, splitOn ? spec.cols : 1, splitOn ? spec.rows : 1)); // tam 1080×1350 / 1080 / 1440 / 1920
     if (w * H > MAX_PIXELS) { const k = Math.sqrt(MAX_PIXELS / (w * H)); w = Math.floor(w * k); H = Math.floor(H * k); if (!preview) toast(`Cihaz sınırı nedeniyle ${w}×${H} olarak kaydediliyor`); }
-    const assets = preview ? assetCache : await fullResAssets(doc, w / doc.w);
-    const c = renderToCanvas(doc, assets, w, H);
+    let c;
+    if (preview) c = renderToCanvas(src, assetCache, w, H);
+    else if (kind === 'old') c = await renderLegacy(src, w, H, { sharpen: proof ? { on: false } : opt.sharpen });
+    else c = await renderHQ(src, w, H, { sharpen: proof || kind === 'nosharp' ? { on: false } : opt.sharpen, linear: !!opt.linear, onProgress });
     const x = c.getContext('2d', { willReadFrequently: true });
-    if (opt.format === 'jpeg' && doc.bg.transparent) { x.save(); x.globalCompositeOperation = 'destination-over'; x.fillStyle = '#ffffff'; x.fillRect(0, 0, w, H); x.restore(); }
-    if (!preview && !proof && opt.sharpen.on) { const id = x.getImageData(0, 0, w, H); unsharp(id.data, w, H, opt.sharpen.amount); x.putImageData(id, 0, 0); }
-    const rects = parts > 1 && opt.split ? splitTiles(w, H, spec) : [{ x: 0, y: 0, w, h: H, index: 0, post: 1 }];
+    if (opt.format === 'jpeg' && src.bg.transparent) { x.save(); x.globalCompositeOperation = 'destination-over'; x.fillStyle = '#ffffff'; x.fillRect(0, 0, w, H); x.restore(); }
+    const rects = splitOn ? splitTiles(w, H, spec) : [{ x: 0, y: 0, w, h: H, index: 0, post: 1 }];
     const wm = proof ? { ...opt.watermark, on: true, kind: opt.watermark.on ? opt.watermark.kind : 'text', pos: opt.watermark.on ? opt.watermark.pos : 'tile' } : opt.watermark;
     if (wm.on && (wm.pos === 'tile' || rects.length === 1)) await drawWatermark(x, 0, 0, w, H, wm);
     const outs = rects.map(r => {
@@ -288,46 +296,105 @@ export async function openExport(app, docIn, hooks = null) {
     } catch (err) { console.warn(err); toast('Drive’a yüklenemedi: ' + (err.message || err), { kind: 'bad', ms: 5000 }); }
   }
   let busy = false;
+  // Tuvalleri dosyaya çevir: kendi JPEG kodlayıcımız (aşamalı, 4:4:4, sRGB, boyut sınırı) ya da sRGB etiketli PNG
+  async function encodeOuts(outs, names, { proof = false, pb = null, from = 0.7 } = {}) {
+    const type = proof || opt.format === 'jpeg' ? 'image/jpeg' : 'image/png';
+    const meta = !proof && type === 'image/jpeg' && opt.copyright ? await import('./metaclean.js').then(m => m.copyrightFields(app.settings || {})) : null;
+    const stamp = meta ? (await import('../core/exif.js')).stripMeta : null;
+    const files = []; let over = 0, minQ = 100;
+    for (let i = 0; i < outs.length; i++) {
+      pb?.set(from + ((1 - from) * i) / outs.length, outs.length > 1 ? `Dosyalar yazılıyor (${i + 1}/${outs.length})…` : 'Dosya yazılıyor…');
+      const enc = await encodeCanvas(outs[i], { format: type === 'image/png' ? 'png' : 'jpeg', quality: proof ? 0.8 : opt.quality, progressive: opt.progressive !== false, subsample: proof ? '420' : opt.chroma || '444', maxBytes: proof ? 0 : opt.maxBytes || 0 });
+      let blob = enc.blob; if (!enc.ok) over++; minQ = Math.min(minQ, enc.q);
+      if (stamp) { try { blob = new Blob([stamp(new Uint8Array(await blob.arrayBuffer()), meta)], { type }); } catch (e) { console.warn('telif yazılamadı', e); } }
+      files.push(new File([blob], names[i], { type }));
+    }
+    if (!proof && opt.maxBytes && type === 'image/jpeg') toast(over ? `${over} dosya ${formatBytes(opt.maxBytes)} altına inemedi; en küçük hâli kaydedildi.` : `Boyut sınırı için kalite %${minQ} oldu`, { ms: 2600 });
+    return files;
+  }
+  async function deliver(files, { proof = false, zipName = null } = {}) {
+    const shareFiles = zipName && files.length > 1 ? [await zipFiles(files, zipName)] : files;
+    if (opt.caption && !proof) { await copyText(opt.caption); }
+    const r = await shareOrDownload(shareFiles, { title: doc.name, text: opt.caption && !proof ? 'Açıklama panoya kopyalandı.' : '' });
+    if (r === 'shared') toast(opt.caption && !proof ? 'Kaydedildi. Açıklama panoda, Instagram’da yapıştırabilirsin.' : 'Tamam', { kind: 'ok', ms: 3500 });
+    if (!proof) { try { const { logExport } = await import('../core/report.js'); await kv.set('exportLog', logExport(await kv.get('exportLog').catch(() => []), { docId: doc.id, clientId: docIn.clientId || null, n: files.length, name: doc.name })); } catch (e) { console.warn(e); } }
+    if (opt.toDrive && !proof) await sendToDrive(files);
+    await kv.set('lastExport', { id: doc.id, at: Date.now() }).catch(() => {});
+  }
   async function doExport({ proof = false } = {}) {
     if (busy) return; busy = true;
     const b = document.getElementById('ex-save'); b && (b.disabled = true);
+    const pb = progressBox(proof ? 'Onay kopyası hazırlanıyor…' : 'Tam kalitede hazırlanıyor…');
     try {
-      toast(proof ? 'Onay kopyası hazırlanıyor…' : 'Tam kalitede hazırlanıyor…', { ms: 1500 });
-      let outs = await renderFinal({ proof });
+      let outs = await renderFinal({ proof, onProgress: p => pb.set(p * 0.7) });
       // Profil ızgarası: paylaşım sırasına diz (1-paylas önce)
       if (isGrid && outs.length > 1) outs = outs.slice().sort((a, b) => a._tile.post - b._tile.post);
-      const type = proof || opt.format === 'jpeg' ? 'image/jpeg' : 'image/png';
       const e = proof ? 'jpg' : ext();
-      const names = fileNames(proof ? '{ad}_onay_{sira}' : (isGrid && outs.length > 1 ? (opt.nameTemplate || '{ad}_{sira}') + '-paylas' : opt.nameTemplate), doc.name, outs.length, e, new Date(), vars);
-      const files = [];
-      const meta = !proof && type === 'image/jpeg' && opt.copyright ? await import('./metaclean.js').then(m => m.copyrightFields(app.settings || {})) : null;
-      const stamp = meta ? (await import('../core/exif.js')).stripMeta : null;
-      for (let i = 0; i < outs.length; i++) {
-        let blob = await toBlob(outs[i], type, proof ? 0.8 : opt.quality);
-        if (stamp) { try { blob = new Blob([stamp(new Uint8Array(await blob.arrayBuffer()), meta)], { type }); } catch (e) { console.warn('telif yazılamadı', e); } }
-        files.push(new File([blob], names[i], { type }));
-      }
+      let names = fileNames(proof ? '{ad}_onay_{sira}' : (isGrid && outs.length > 1 ? (opt.nameTemplate || '{ad}_{sira}') + '-paylas' : opt.nameTemplate), doc.name, outs.length, e, new Date(), vars);
+      // profil yapbozu: dosya adı paylaşım sırası ve yeriyle başlar (01-ilk-paylas_sag_…)
+      if (isGrid && outs.length > 1 && !proof) { const ps = postingSteps(spec.cols, spec.rows); names = names.map((nm, i) => { const st = ps.find(x => x.post === outs[i]._tile?.post); return st ? `${st.file}_${nm.replace(/_?\d+-paylas(?=\.)/, '')}` : nm; }); }
+      const files = await encodeOuts(outs, names, { proof, pb });
       persistOpts();
-      if (opt.caption && !proof) { await copyText(opt.caption); }
-      const r = await shareOrDownload(files, { title: doc.name, text: opt.caption && !proof ? 'Açıklama panoya kopyalandı.' : '' });
-      if (r === 'shared') toast(opt.caption && !proof ? 'Kaydedildi. Açıklama panoda, Instagram’da yapıştırabilirsin.' : 'Tamam', { kind: 'ok', ms: 3500 });
-      if (!proof) { try { const { logExport } = await import('../core/report.js'); await kv.set('exportLog', logExport(await kv.get('exportLog').catch(() => []), { docId: doc.id, clientId: docIn.clientId || null, n: files.length, name: doc.name })); } catch (e) { console.warn(e); } }
-      if (opt.toDrive && !proof) await sendToDrive(files);
-      await kv.set('lastExport', { id: doc.id, at: Date.now() }).catch(() => {});
+      pb.close();
+      await deliver(files, { proof, zipName: !proof && opt.zip ? zipNameFor(doc.name, isGrid ? 'profil' : 'carousel') : null });
     } catch (err) { console.error(err); toast('Dışa aktarılamadı: ' + (err.message || err), { kind: 'bad' }); }
-    finally { busy = false; b && (b.disabled = false); }
+    finally { pb.close(); busy = false; b && (b.disabled = false); }
+  }
+  // Tüm Instagram boyutları: şablonlu tasarım şablondan yeniden dizilir, diğerleri akıllı yerleşimle uyarlanır
+  async function variantDoc(f) {
+    if (docIsFormat(doc, f)) return doc;
+    if (docIn.templateId) {
+      try {
+        const [{ tplById }, { instantiate, slotFillOf }, { hooks: th }, { SIZE_PRESETS, createDoc }] = await Promise.all([import('../core/templates.js'), import('../core/tplengine.js'), import('./tplhooks.js'), import('../core/doc.js')]);
+        const tpl = tplById(docIn.templateId);
+        const preset = tpl && SIZE_PRESETS.find(p => p.w === f.w && p.h === f.h && (tpl.sizes || []).includes(p.id));
+        if (preset) {
+          const nd = instantiate(tpl, { preset, client, fields: { ...(docIn.fields || {}) }, slotFill: slotFillOf(docIn), hooks: th, createDoc, look: docIn.look, name: doc.name });
+          return { ...nd, layers: nd.layers.filter(L => !(!L.assetId && (L.slot || (L.type === 'logo' && !L.wm)))) };
+        }
+      } catch (e) { console.warn('şablondan boyut kurulamadı', e); }
+    }
+    return adaptDoc(doc, f.w, f.h);
+  }
+  function allSizes() {
+    const cur = nearestIG(doc.w, doc.h);
+    openAllSizes({ current: cur.diff < 0.01 ? cur.fmt.id : null, isTemplate: !!docIn.templateId, onRun: async (fmts, { zip }) => {
+      if (busy) return; busy = true;
+      const pb = progressBox('Boyutlar hazırlanıyor…');
+      try {
+        const files = [];
+        for (let i = 0; i < fmts.length; i++) {
+          const f = fmts[i], span = 1 / fmts.length;
+          pb.set(i * span, `${f.label} hazırlanıyor (${i + 1}/${fmts.length})…`);
+          const src = await variantDoc(f);
+          const outs = await renderFinal({ src, onProgress: p => pb.set((i + p * 0.8) * span) });
+          files.push(...(await encodeOuts(outs, [batchName(doc.name, f, ext())], { from: 1 })));
+        }
+        persistOpts(); pb.close();
+        await deliver(files, { zipName: zip ? zipNameFor(doc.name, 'boyutlar') : null });
+      } catch (err) { console.error(err); toast('Dışa aktarılamadı: ' + (err.message || err), { kind: 'bad' }); }
+      finally { pb.close(); busy = false; }
+    } });
+  }
+  // %100 yakından bakış: yeni yöntem ile netleştirmesiz ya da eski yöntem yan yana (ilk parça)
+  function zoomView() {
+    const first = outs => (isGrid && outs.length > 1 ? outs.slice().sort((a, b) => a._tile.post - b._tile.post)[0] : outs[0]);
+    openZoom({ getCanvas: async kind => { const pb = progressBox('Tam boyutta hazırlanıyor…'); try { return first(await renderFinal({ kind, onProgress: p => pb.set(p) })); } finally { pb.close(); } } }).catch(err => { console.error(err); toast('Önizleme hazırlanamadı: ' + (err.message || err), { kind: 'bad' }); });
   }
   const estimate = debounce(async () => {
     try {
-      const { w, h: H } = outputSize(doc, opt.width);
+      let { w, h: H } = outputSize(doc, opt.width);
+      ({ w, h: H } = snapIG(w, H, countOut() > 1 ? spec.cols : 1, countOut() > 1 ? spec.rows : 1));
       const n = countOut();
       sizeInfo.textContent = `${n > 1 ? `${n} parça, her biri ${Math.round(w / spec.cols)}×${Math.round(H / spec.rows)}` : `${w}×${H} piksel`} · boyut hesaplanıyor…`;
       // küçük bir örnekten tahmin: alan oranıyla ölçekle
       const k = Math.min(1, 600 / Math.max(w, H));
       const c = renderToCanvas(doc, assetCache, Math.max(16, Math.round(w * k)), Math.max(16, Math.round(H * k)));
       const blob = await toBlob(c, opt.format === 'png' ? 'image/png' : 'image/jpeg', opt.quality);
-      const est = blob.size / (k * k) * (opt.format === 'png' ? 0.9 : 0.75);
-      sizeInfo.textContent = `${n > 1 ? `${n} parça, her biri ${Math.round(w / spec.cols)}×${Math.round(H / spec.rows)}` : `${w}×${H} piksel`} · yaklaşık ${formatBytes(est)}${n > 1 ? ' toplam' : ''}`;
+      // tam renk (4:4:4) JPEG, tarayıcının 4:2:0 çıktısından ~%20 büyük olur
+      let est = blob.size / (k * k) * (opt.format === 'png' ? 0.9 : 0.75 * (opt.chroma === '420' ? 1 : 1.2));
+      if (opt.format === 'jpeg' && opt.maxBytes) est = Math.min(est, opt.maxBytes * n);
+      sizeInfo.textContent = `${n > 1 ? `${n} parça, her biri ${Math.round(w / spec.cols)}×${Math.round(H / spec.rows)}` : `${w}×${H} piksel`} · yaklaşık ${formatBytes(est)}${n > 1 ? ' toplam' : ''}${opt.format === 'jpeg' && opt.maxBytes ? ` (dosya başı en fazla ${formatBytes(opt.maxBytes)})` : ''}`;
     } catch { sizeInfo.textContent = ''; }
   }, 250);
 

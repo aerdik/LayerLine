@@ -34,3 +34,16 @@ export async function wipeCloud({ fetch: f, projectId, uid, token, approvalIds =
   }
   return { deleted, approvals };
 }
+
+// Tek tek onay linklerini kapatır (müşteri kalıcı silinince onun linkleri de kapanır).
+export async function deleteApprovalDocs({ fetch: f, projectId, token, ids = [] }) {
+  if (!projectId) return 0;
+  const base = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/approvals/`;
+  let n = 0;
+  for (const id of ids) {
+    if (!/^[A-Za-z0-9_-]{6,64}$/.test(String(id))) continue;
+    const r = await f(base + id, { method: 'DELETE', headers: { Authorization: 'Bearer ' + (await token()) } });
+    if (r.ok || r.status === 404) n++;
+  }
+  return n;
+}

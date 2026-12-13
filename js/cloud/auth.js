@@ -141,6 +141,16 @@ export async function deleteAccount({ approvalIds = [], onProgress } = {}) {
   await idt('accounts:delete', { idToken: s.idToken });
   await signOut();
 }
+// Verilen onay linklerini buluttan siler (oturum yoksa ya da internet yoksa sessizce 0 döner)
+export async function closeApprovalLinks(ids = []) {
+  if (!ids.length || !authConfigured()) return 0;
+  let s = await getSession(); if (!s) return 0;
+  try {
+    s = await freshToken(s);
+    const { deleteApprovalDocs } = await import('./wipe.js');
+    return await deleteApprovalDocs({ fetch: (...a) => fetch(...a), projectId: cloudConfig().firebase.projectId, token: async () => (s = await freshToken(s)).idToken, ids });
+  } catch (e) { console.warn('onay linkleri kapatılamadı', e); return 0; }
+}
 export async function changePassword(newPassword) {
   if (String(newPassword || '').length < 8) throw Object.assign(new Error('Şifre en az 8 karakter olsun.'), { code: 'WEAK_PASSWORD' });
   let s = await freshToken(await getSession());

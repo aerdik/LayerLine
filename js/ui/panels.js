@@ -14,12 +14,14 @@ import { cache as assetCache } from './assets.js';
 import { fxSection } from './fxpanel.js';
 import { materialSection } from './materials.js';
 import { materialGroup } from '../core/materials.js';
+import { textSetSection } from './textsets.js';
+import { textSetGroup } from '../core/textsets.js';
 import { FONT_PAIRS, pairPatches, pairFamilies } from '../core/fontpairs.js';
 import { fontState, CATEGORIES, ensureFont, nearestWeight, getFavorites, toggleFavorite, getRecent, pushRecent, addCustomFont, turkishCheck } from './fonts.js';
 
 const SW = ['#ffffff', '#000000', '#1d1d1f', '#c8102e', '#012169', '#beaf87', '#e8a33d', '#2e7d5b', '#4f8cff', '#ff5d8f'];
 const WEIGHT_NAMES = { 100: 'İnce', 200: 'Çok hafif', 300: 'Hafif', 400: 'Normal', 500: 'Orta', 600: 'Yarı kalın', 700: 'Kalın', 800: 'Çok kalın', 900: 'Siyah' };
-const TYPE_LABEL = { image: 'Fotoğraf', logo: 'Logo', text: 'Yazı', shape: 'Şekil' };
+const TYPE_LABEL = { image: 'Fotoğraf', logo: 'Logo', text: 'Yazı', shape: 'Şekil', obj3d: '3D nesne' };
 const landscapeMQ = window.matchMedia('(orientation: landscape) and (min-width: 700px)');
 
 export function buildPanels(E, ed) {
@@ -87,16 +89,21 @@ export function buildPanels(E, ed) {
     } else {
       items.push(q('gear', 'Ayarlar', () => showTab('props', true), 'q-props'));
       if (L.type === 'text') { items.push(q('pen', 'Düzenle', () => editText(L))); items.push(q('text', 'Font', () => openFontSheet(L))); if (ed.doc.workspace === 'logo') items.push(q('shape', 'Şekle çevir', () => import('./vectortools.js').then(m => m.textToShape(ed, L)), 'q-outline')); }
+      if (L.type === 'obj3d') items.push(q('sparkle', '3D ayarları', () => import('./obj3d.js').then(m => m.open3D(ed, L.id)), 'q-3d'));
+      else if ((L.type === 'text' && String(L.text || '').trim()) || (L.type === 'logo' && L.assetId)) items.push(q('sparkle', '3D yap', () => import('./obj3d.js').then(m => m.add3D(ed, L.type === 'text' ? 'text' : 'logo')), 'q-make3d')); // step66
       if (L.type === 'shape' && L.kind === 'path' && L.pen) items.push(q('pen', 'Kalemle düzenle', () => import('./vectortools.js').then(m => m.openPen(ed, L.id)), 'q-pen'));
       if (L.fpGroup) items.push(q('grid', 'Planı düzenle', () => import('./floorplan.js').then(m => m.openFloorPlan(ed, L.id)), 'q-fp-edit'));
       if (L.parcel) items.push(q('shape', 'Parseli düzenle', () => import('./parcel.js').then(m => m.openParcel(ed, L.id)), 'q-parcel-edit'));
       if (L.type === 'image' && L.assetId) items.push(q('sun', 'Düzenle', () => openDevelop(ed, L.id), 'q-develop'));
       if (L.type === 'image' && L.assetId) if (L.drawing) items.push(q('pen', 'Çizimi düzenle', () => import('./draw.js').then(m => m.openDraw(ed, L.id)), 'q-draw'));
       if (L.type === 'image' && L.assetId && !L.drawing) items.push(q('brush', 'İleri', () => import('./advanced.js').then(m => m.openAdvanced(ed, L.id)), 'q-advanced'), q('moon', 'Gece', () => import('./night.js').then(m => m.openNight(ed, L.id)), 'q-night'), q('cloud', 'Hava', () => import('./weather.js').then(m => m.openWeather(ed, L.id)), 'q-weather'), q('behind', 'Arkaya yazı', () => import('./behind.js').then(m => m.openBehind(ed, L.id)), 'q-behind'), q('palette', 'Sanat', () => import('./advanced.js').then(m => m.openAdvanced(ed, L.id, 'art-sketch')), 'q-art'), q('shape', 'Parsel', () => import('./parcel.js').then(m => m.openParcel(ed, null)), 'q-parcel'), q('blur', 'Plaka', () => import('./plate.js').then(m => m.openPlate(ed)), 'q-plate'));
+      if (L.type === 'image' && L.assetId && !L.drawing) items.push(q('wand', 'Nesne sil', () => import('./fill.js').then(m => m.openSmartFill(ed, L.id)), 'q-smartfill'), q('frame', 'Genişlet', () => import('./fill.js').then(m => m.openExpand(ed, L.id)), 'q-expand'));
       if (L.type === 'image' || L.type === 'logo') items.push(q('image', L.assetId ? 'Değiştir' : L.type === 'logo' ? 'Logo koy' : 'Fotoğraf koy', () => ed.replaceImage(), 'q-replace'));
+      if (L.warp || !(L.type === 'image' && ed.doc.layers[0]?.id === L.id)) items.push(q('frame', L.warp ? 'Perspektifi düzenle' : 'Perspektif', () => import('./warp.js').then(m => m.openWarp(ed)), 'q-warp')); // perspektif aracı
       items.push(q('blend', 'Karışım', () => { showTab('props', true); setTimeout(() => focusLayerSetting('blend'), 260); }));
       items.push(q('fx', 'Efekt', () => { showTab('props', true); setTimeout(() => focusLayerSetting('effects'), 260); }, 'q-fx'));
       if (materialGroup(ed.doc, L)) items.push(q('star', 'Materyal', () => { showTab('props', true); setTimeout(() => focusLayerSetting('material'), 260); }, 'q-mat'));
+      if (L.link && (L.tset || L.ts) && textSetGroup(ed.doc, L)) items.push(q('text', 'Hazır yazı', () => { showTab('props', true); setTimeout(() => focusLayerSetting('textset'), 260); }, 'q-tset'));
       if (L.link) items.push(q('unlink', 'Ayır', () => ed.unlinkSel(), 'q-unlink'));
       if (L.type === 'text' && (L.tf || L.tk || L.row || L.iconBind)) items.push(q('unlink', 'Şablondan ayır', () => { ed.patch(L.id, { tf: null, tk: null, row: null, stack: null, iconBind: null, hideEmpty: false }); toast('Bu yazı artık kendiliğinden küçülüp büyümez'); refresh(); }, 'q-detach'));
       items.push(q('multi', 'Çoklu seç', () => ed.startMulti(), 'q-multi'));
@@ -164,13 +171,14 @@ export function buildPanels(E, ed) {
       toggle('İçeriği yeni boyuta göre ölçekle', scale, v => { scale = v; }),
       btn('Boyutu uygula', () => { const s = sanitizeSize(W.value, H.value); if (s.w === d.w && s.h === d.h) return; const ps = SIZE_PRESETS.find(x => x.id === sel.value), p = ps && ps.w === s.w && ps.h === s.h ? ps : SIZE_PRESETS.find(x => x.w === s.w && x.h === s.h); d.preset = p ? p.id : null; ed.resizeDoc(s.w, s.h, scale); toast(`Tuval ${s.w}×${s.h} oldu`); }, { cls: 'block' }));
     const sp = splitSpec(d);
-    if (sp.cols * sp.rows > 1 && sp.rows === 1) {
+    if (sp.cols * sp.rows > 1 && sp.rows === 1 && !sp.fit) {
       pane.append(h('h4', { id: 'set-parts' }, sp.mode === 'grid' ? 'Izgara parçaları' : 'Carousel parçaları'));
       const tw = d.w / sp.cols;
       pane.append(h('div', { class: 'hint' }, `${sp.cols} parça, her biri ${Math.round(tw)}×${d.h}. Parça eklersen tuval sağa doğru uzar; içerik yerinde kalır.`));
       const setCols = n => { n = clamp(n, 2, 10); if (n === sp.cols) return; const s = sanitizeSize(Math.round(tw * n), d.h); if (s.w !== Math.round(tw * n)) return toast('Bu kadar parça cihaz sınırını aşıyor'); d.split = { ...(d.split || { mode: 'swipe', ratio: Math.abs(tw / d.h - 0.8) < 0.02 ? '45' : Math.abs(tw / d.h - 1) < 0.02 ? '11' : '34' }), cols: n, rows: 1 }; ed.resizeDoc(s.w, s.h, false, 'left'); toast(`${n} parça`); refresh(); };
       pane.append(h('div', { class: 'btnrow' }, btn('Parça çıkar', () => setCols(sp.cols - 1), { icon: 'minus', cls: 'sm', id: 'set-parts-minus' }), h('b', { class: 'grow', style: { textAlign: 'center' } }, `${sp.cols} parça`), btn('Parça ekle', () => setCols(sp.cols + 1), { icon: 'plus', cls: 'sm', id: 'set-parts-plus' })));
     }
+    if (sp.cols * sp.rows > 1) pane.append(btn(sp.mode === 'grid' ? 'Profil yapbozu: görünüm ve paylaşım sırası' : 'Kaydırmalı gönderi stüdyosu', () => import('./commands.js').then(m => m.runCommand(sp.mode === 'grid' ? 'profile-puzzle' : 'carousel-studio')), { icon: sp.mode === 'grid' ? 'grid' : 'carousel', cls: 'block', id: 'set-studio' })); // kaydırmalı stüdyo / yapboz
     pane.append(h('h4', { id: 'set-bg' }, 'Arka plan'));
     const bgBox = h('div', { class: 'bgbox', id: 'bg-box' });
     const drawBg = () => {
@@ -204,6 +212,7 @@ export function buildPanels(E, ed) {
 
     // Materyal: renk, stil, biçim
     if (materialGroup(ed.doc, L)) { const ms = materialSection(ed, L, refresh); if (ms) pane.append(ms); }
+    if (L.link && (L.tset || L.ts) && textSetGroup(ed.doc, L)) { const ts = textSetSection(ed, L, refresh); if (ts) pane.append(ts); }
     // Türe özel
     if (L.type === 'text') textProps(pane, L, P, live);
     if (L.type === 'shape') shapeProps(pane, L, P, live);
@@ -261,6 +270,7 @@ export function buildPanels(E, ed) {
 
   function textProps(pane, L, P, live) {
     pane.append(btn('Yazıyı düzenle', () => editText(L), { icon: 'pen', cls: 'block primary' }));
+    pane.append(btn('Renkli kelime, yola yazı, şerit…', () => import('./textpro.js').then(m => m.openTextPro(ed, L)), { icon: 'sparkle', cls: 'block', id: 'set-textpro' })); // yazı/çizim motoru
     pane.append(h('h4', { id: 'set-font' }, 'Yazı tipi'));
     const fb = h('button', { class: 'frow on', type: 'button', onclick: () => openFontSheet(L) }, h('span', { class: 'fp', style: { fontFamily: `"${L.font}"`, fontWeight: L.weight } }, L.font, h('small', {}, 'Değiştirmek için dokun')), icon('right'));
     pane.append(fb);

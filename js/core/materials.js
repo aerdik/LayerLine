@@ -37,7 +37,7 @@ export const MAT_CATS = [
 export const MAT_STYLES = [
   { id: 'duz', label: 'Düz' }, { id: 'gecis', label: 'Geçişli' }, { id: 'cizgi', label: 'Çizgi' },
   { id: 'cikartma', label: 'Çıkartma' }, { id: 'golge', label: 'Sert gölge' }, { id: 'cam', label: 'Cam' },
-  { id: 'neon', label: 'Neon' }, { id: 'kenarli', label: 'Kenarlı' },
+  { id: 'neon', label: 'Neon' }, { id: 'kenarli', label: 'Kenarlı' }, { id: 'sivi', label: 'Sıvı cam' },
 ];
 // Renk seçenekleri: marka renkleri ya da sabit satış renkleri
 export const MAT_COLORS = [
@@ -375,7 +375,7 @@ export function palette(color, colors = {}) {
   return { main, acc, ink: inkOn(main), dark: shade(main, -0.14), deep: shade(main, -0.28), light: '#ffffff', black: '#16181d' };
 }
 function tokenColor(tok, pal, style) {
-  if (tok === 'ink') return style === 'cizgi' || style === 'neon' ? pal.main : style === 'cam' ? '#ffffff' : pal.ink;
+  if (tok === 'ink') return style === 'cizgi' || style === 'neon' ? pal.main : style === 'cam' || style === 'sivi' ? '#ffffff' : pal.ink;
   return pal[tok] || tok || pal.main;
 }
 
@@ -502,6 +502,7 @@ export function applyStyle(layers, anchor, pal) {
         if (st === 'golge') setFx(L, [['drop', { dx: Math.round(U * 0.06), dy: Math.round(U * 0.06), blur: 0, opacity: 100, color: shade(c, -0.32) }]]);
         if (st === 'neon') setFx(L, [['glow', { size: Math.round(U * 0.22), opacity: 85, color: c }]]);
         if (st === 'cam') setFx(L, [['drop', { dx: 0, dy: Math.round(U * 0.05), blur: Math.round(U * 0.14), opacity: 22, color: '#000000' }]]);
+        if (st === 'sivi') setFx(L, [['liquidGlass', { edge: Math.max(4, Math.round(U * 0.16)), tint: 14, color: c, shadow: 26 }]]); // cam ve ışık efektleri (glassfx.js)
       }
     } else if (st === 'cizgi' || st === 'neon' || st === 'cam') { // kıvrım/kuyruk: çizgi stilde ince kontur
       fill.on = st === 'cam'; if (st === 'cam') { fill.color = '#ffffff'; fill.alpha = 0.12; }
@@ -690,6 +691,25 @@ export function searchItems() {
 }
 export { clamp };
 
+// Şablondaki materyaller: alan yazısı değişince kutuya yeniden sığar, rengi müşteri/tarz renginden gelir
+export function fitTplMaterials(doc, colors = {}, layout = roughLayout) {
+  layout = layout || roughLayout;
+  for (const A of doc.layers) {
+    if (!A.mat || !A.tplBox) continue;
+    const g = materialGroup(doc, A); if (!g) continue;
+    if (A.visible === false) continue;
+    applyStyle(g.layers, A, palette(A.mat.color, colors));
+    const [bx, by, bw, bh, al] = A.tplBox;
+    A.h = (A.h < 0 ? -1 : 1) * A.tplH; if (A.mat.layout !== 'grow' && A.mat.layout !== 'chip') A.w = (A.w < 0 ? -1 : 1) * A.tplW;
+    fitMaterial(doc, A, layout);
+    let e = groupExtent(g.layers.filter(L => L.visible !== false));
+    const k = Math.min(1, bw / Math.max(1, e.w), bh / Math.max(1, e.h));
+    if (k < 0.985) { A.h *= k; A.w *= k; fitMaterial(doc, A, layout); e = groupExtent(g.layers.filter(L => L.visible !== false)); }
+    const cx = al === 'l' ? bx + e.w / 2 : al === 'r' ? bx + bw - e.w / 2 : bx + bw / 2, cy = by + bh / 2;
+    const dx = cx - (e.x0 + e.x1) / 2, dy = cy - (e.y0 + e.y1) / 2;
+    if (Number.isFinite(dx) && Number.isFinite(dy)) for (const L of g.layers) { L.x += dx; L.y += dy; }
+  }
+}
 // Önizleme ve ekleme için: materyali verilen kutuya sığacak ölçüde kur
 export function buildFitted(doc, item, opts = {}, boxW = doc.w * 0.8, boxH = doc.h * 0.6) {
   let ls = buildMaterial(doc, item, opts);

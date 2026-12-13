@@ -164,8 +164,8 @@ export async function renderStart(app) {
       if (w.id === 'photo') return newPhoto(app);
       if (w.id === 'night') return newPhoto(app, 'night');
       if (w.id === 'draw') return newFromPreset(app, w.size, 'draw').then(async () => { const { openDraw } = await import('./draw.js'); if (app.editor) openDraw(app.editor.api); });
-      if (w.id === 'carousel') return openSplitSetup(app, 'swipe');
-      if (w.id === 'grid') return openSplitSetup(app, 'grid');
+      if (w.id === 'carousel') return import('./carouselstudio.js').then(m => m.openCarouselSetup(app)); // kaydırmalı gönderi stüdyosu
+      if (w.id === 'grid') return import('./puzzle.js').then(m => m.openPuzzleSetup(app)); // profil yapbozu
       if (w.id === 'batch') return app.openBatch();
       if (w.id === 'logo') return import('./logo.js').then(m => m.openLogoStarter(app));
       newFromPreset(app, w.size, w.id);

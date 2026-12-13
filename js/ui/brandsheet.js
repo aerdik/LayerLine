@@ -16,10 +16,12 @@ import { applyLookToDoc } from '../core/tpllook.js';
 import { lookRow } from './lookui.js';
 
 const LOGO_LABELS = { color: 'Renkli', white: 'Beyaz', black: 'Siyah' };
+// Fotoğraftan şablonla kurulan çalışma: hazır şablonu yok, alan tanımları çalışmanın içinde (tplimport)
+const docDefsTpl = doc => (Array.isArray(doc.tplDefs) && doc.tplDefs.length ? { id: null, label: 'Şablon', fields: doc.tplDefs, sizes: [] } : null);
 
 export async function rebind(ed, client) {
   const doc = ed.doc;
-  const tpl = doc.templateId ? tplById(doc.templateId) : null;
+  const tpl = doc.templateId ? tplById(doc.templateId) : docDefsTpl(doc);
   await clientFonts(client, doc.look);
   if (client) await loadAssets(clientAssetIds(client));
   applyBinding(doc, { client, defs: tpl?.fields || [], hooks });
@@ -29,7 +31,7 @@ export async function rebind(ed, client) {
 
 export async function openBrandSheet(app, ed) {
   const doc = ed.doc;
-  const tpl = doc.templateId ? tplById(doc.templateId) : null;
+  const tpl = doc.templateId ? tplById(doc.templateId) : docDefsTpl(doc);
   let client = await getClient(doc.clientId);
   const clients = await listClients();
   if (client) await loadAssets(clientAssetIds(client));

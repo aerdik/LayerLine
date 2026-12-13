@@ -4,6 +4,7 @@ import { uid, clone } from './util.js';
 import { aabb } from './geometry.js';
 import { kv } from './store.js';
 import { expandIds, unionBox } from './arrange.js';
+import { transformWarp } from './warp.js'; // perspektifli parça: düzlem parçayla birlikte taşınır
 
 const KEY = 'userParts';
 export const USER_PART_LIMIT = 80;
@@ -13,7 +14,7 @@ export function makePart(doc, ids, { label, thumb = null } = {}) {
   const layers = doc.layers.filter(L => all.includes(L.id)); // belge sırası korunur
   if (!layers.length) return null;
   const box = unionBox(layers.map(aabb));
-  const rel = clone(layers).map(L => { const n = { ...L, x: L.x - box.cx, y: L.y - box.cy }; delete n.slot; delete n.tf; delete n.tk; delete n.row; delete n.iconBind; delete n.brandLogo; delete n.parcel; delete n.stack; delete n.hug; delete n.cbox; delete n.cutout; delete n.needCut; return n; });
+  const rel = clone(layers).map(L => { const n = { ...L, x: L.x - box.cx, y: L.y - box.cy }; if (n.warp) n.warp = transformWarp(n.warp, (x, y) => [x - box.cx, y - box.cy]); delete n.slot; delete n.tf; delete n.tk; delete n.row; delete n.iconBind; delete n.brandLogo; delete n.parcel; delete n.stack; delete n.hug; delete n.cbox; delete n.cutout; delete n.needCut; return n; });
   return {
     id: uid('part'),
     label: String(label || layers.find(L => L.type === 'text')?.text || layers[0].name || 'Parçam').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Parçam',
@@ -29,6 +30,7 @@ export function placePart(doc, part, { x = doc.w / 2, y = doc.h / 2, scale = nul
   const map = new Map();
   const out = clone(part.layers).map(L => {
     const n = { ...L, id: uid('ly'), x: x + L.x * k, y: y + L.y * k, w: L.w * k, h: L.h * k };
+    if (L.warp) n.warp = transformWarp(L.warp, (px, py) => [x + px * k, y + py * k]);
     if (L.type === 'text' && L.size) n.size = L.size * k;
     if (L.stroke?.width) n.stroke = { ...L.stroke, width: L.stroke.width * k };
     map.set(L.id, n.id);

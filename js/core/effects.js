@@ -4,6 +4,7 @@
 // Bulanıklık için tarayıcının kendi gölge bulanıklığı kullanılır (iPhone Safari dahil her yerde var).
 import { uid, clamp } from './util.js';
 import { isDraft } from './devcache.js';
+import { GLASS_FX, isGlassType, needsBackdrop, glassPad, composeGlass, drawGlassStage, backdropEnv, backdropCacheKey, clearGlassCache } from './glassfx.js';
 
 // p: [anahtar, etiket, min, max, birim, adım]
 export const FX = {
@@ -27,6 +28,7 @@ export const FX = {
     params: [['angle', 'Açı', -180, 180, '°'], ['length', 'Uzunluk', 10, 800, 'px'], ['opacity', 'Koyuluk', 0, 100, '%']], colors: ['color'] },
   rim: { label: 'Kenar ışığı', short: 'Kenar', def: { size: 6, angle: -45, opacity: 80, color: '#ffffff' },
     params: [['size', 'Kalınlık', 1, 40, 'px'], ['angle', 'Işık yönü', -180, 180, '°'], ['opacity', 'Güç', 0, 100, '%']], colors: ['color'] },
+  ...GLASS_FX, // cam ve ışık efektleri (glassfx.js)
 };
 export const FX_ORDER = ['longShadow', 'cast', 'ground', 'contact', 'reflect', 'drop', 'glow', 'stroke', '@art', 'innerGlow', 'rim'];
 
@@ -68,7 +70,7 @@ export function fxPad(L, bw = Math.abs(L.w), bh = Math.abs(L.h)) {
       case 'glow': p = Math.max(p, e.size * 1.6); break;
       case 'stroke': p = Math.max(p, e.width + e.width2 + 3); break;
       case 'longShadow': p = Math.max(p, e.length + 2); break;
-      default: break;
+      default: p = Math.max(p, glassPad(e, bw, bh)); break;
     }
   }
   return Math.ceil(p + 2);
@@ -115,15 +117,16 @@ export function alphaBounds(src, box) {
 }
 
 // art: katman tuvali (efekt payı dahil). box: katman kutusunun art içindeki yeri. k: belge→piksel ölçeği.
-export function composeFx(art, effects, k, box) {
+export function composeFx(art, effects, k, box, env = null) {
   const W = art.width, H = art.height;
+  const gl = effects.filter(e => isGlassType(e.type)), G = gl.length ? composeGlass(art, gl, k, box, env) : null;
   const out = mk(W, H), o = out.getContext('2d');
   const b = alphaBounds(art, box);
   const cw = b.x1 - b.x0, ch = b.y1 - b.y0, cx = (b.x0 + b.x1) / 2;
   const byType = {};
   for (const e of effects) (byType[e.type] = byType[e.type] || []).push(e);
   for (const t of FX_ORDER) {
-    if (t === '@art') { o.drawImage(art, 0, 0); continue; }
+    if (t === '@art') { if (G) drawGlassStage(o, G); else o.drawImage(art, 0, 0); continue; }
     for (const e of byType[t] || []) {
       const A = (e.opacity ?? 100) / 100;
       switch (t) {
@@ -216,7 +219,7 @@ export function composeFx(art, effects, k, box) {
 // Önbellek: konum değişince (sürükleme) yeniden hesaplanmaz.
 const cache = new Map();
 const MAX_SIDE = 4096;
-export function clearFxCache() { cache.clear(); }
+export function clearFxCache() { cache.clear(); clearGlassCache(); }
 
 // drawShape(ctx, L) katmanı (0,0) merkezde çizer. ctx'in o anki dönüşümü belge→piksel olmalı.
 export function drawWithEffects(ctx, L, assets, drawShape, contentBox = null) {
@@ -228,7 +231,10 @@ export function drawWithEffects(ctx, L, assets, drawShape, contentBox = null) {
   if (need * k > MAX_SIDE) k = MAX_SIDE / need;
   const a = assets && assets.get && assets.get(L.assetId);
   const { x: _x, y: _y, ...rest } = L;
-  const key = JSON.stringify(rest) + '|' + k.toFixed(4) + '|' + (a ? `${a.w}x${a.h}${a.img ? 1 : 0}` : '-') + '|' + (isDraft() ? 'd' : 'f') + '|' + bw + 'x' + bh;
+  let key = JSON.stringify(rest) + '|' + k.toFixed(4) + '|' + (a ? `${a.w}x${a.h}${a.img ? 1 : 0}` : '-') + '|' + (isDraft() ? 'd' : 'f') + '|' + bw + 'x' + bh;
+  // Cam efektleri altta çizilmiş olanı okur: konum ve alttakinin imzası anahtara girer
+  let env = null;
+  if (needsBackdrop(activeFx(L))) { env = backdropEnv(ctx, L, k, Math.ceil((bw + pad * 2) * k), Math.ceil((bh + pad * 2) * k)); key = backdropCacheKey(key, L, env.sig); }
   let hit = cache.get(key);
   if (!hit) {
     const W = Math.ceil((bw + pad * 2) * k), H = Math.ceil((bh + pad * 2) * k);
@@ -236,7 +242,7 @@ export function drawWithEffects(ctx, L, assets, drawShape, contentBox = null) {
     ax.setTransform(k, 0, 0, k, W / 2, H / 2);
     drawShape(ax, { ...L, x: 0, y: 0, rot: 0 }, assets);
     const box = { x0: pad * k, y0: pad * k, x1: W - pad * k, y1: H - pad * k };
-    hit = { canvas: composeFx(art, activeFx(L), k, box), k, W, H };
+    hit = { canvas: composeFx(art, activeFx(L), k, box, env), k, W, H };
     if (cache.size > 24) cache.delete(cache.keys().next().value);
     cache.set(key, hit);
   }

@@ -103,6 +103,7 @@ export function mirrorLayers(layers, W) {
     if (L.tf) L.tf.left = W - L.tf.left - L.tf.boxW;
     if (L.type === 'text') L.align = flipAlign(L.align);
     if (L.cbox) L.cbox = [W - L.cbox[0] - L.cbox[2], L.cbox[1], L.cbox[2], L.cbox[3]];
+    if (L.tplBox) { const [bx, by, bw, bh, al] = L.tplBox; L.tplBox = [W - bx - bw, by, bw, bh, al === 'l' ? 'r' : al === 'r' ? 'l' : al]; }
     if (L.logoBox) {
       const [bx, by, bw, bh] = L.logoBox.b;
       L.logoBox = { ...L.logoBox, b: [W - bx - bw, by, bw, bh], align: L.logoBox.align === 'l' ? 'r' : L.logoBox.align === 'r' ? 'l' : L.logoBox.align };

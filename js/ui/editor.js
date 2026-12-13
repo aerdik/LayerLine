@@ -14,8 +14,10 @@ import {
   hitTest, pointInLayer, handlePositions, hitHandle, resizeFromHandle, angleFrom, normAngle, snapAngle,
   screenToDoc, docToScreen, fitView, zoomAt, aabb, corners, HANDLES,
 } from '../core/geometry.js';
+import { slideInPlane } from '../core/warp.js'; // perspektifli katman düzlemde kayar
 import { snapTargets, snapBox, alignToCanvas } from '../core/snap.js';
 import { overlaysFor, zoneWarnings, ZONE_NOTE } from '../core/deadzones.js';
+import { drawSlideMarks } from './slidemarks.js'; // kaydırmalı gönderi: sayfa no, taşma; yapboz: paylaşım sırası
 import { saveProject, saveProjectDoc, saveProjectThumb, kv } from '../core/store.js';
 import { createSaver, histSnapshot, histRestore } from '../core/autosave.js';
 import { maybeAutoVersion } from '../core/versions.js';
@@ -29,6 +31,7 @@ import { registerCommands, unregisterCommands, runCommand } from './commands.js'
 import { detachOnPatch, fillSlot, refit, emptySlots, flowBoxes } from '../core/tplengine.js';
 import { linkedOf, followTransform, relink, unlink } from '../core/stickers.js';
 import { onMaterialPatch, afterMaterialEdit } from '../core/materials.js';
+import { onTextSetPatch, afterTextSetEdit } from '../core/textsets.js';
 import { expandIds, selectionBox, alignUnits, distributeUnits, matchSize, groupIds, ungroupIds, idsInRect } from '../core/arrange.js';
 
 const ROT_OFFSET_PX = 34; // döndürme tutamacının kutudan uzaklığı (ekran pikseli)
@@ -78,6 +81,7 @@ export async function openEditor(app, doc) {
     brand: () => openBrand(), layers: () => panels.showTab('layers', true), canvas: () => { select(null); panels.showTab('props', true); },
     develop: () => { const L = selected(); const img = L && L.type === 'image' && L.assetId ? L : E.doc.layers.slice().reverse().find(l => l.type === 'image' && l.assetId); if (!img) return toast('Önce bir fotoğraf koy'); import('./develop.js').then(m => m.openDevelop(api(), img.id)); },
     advanced: (tool) => { const L = selected(); const img = L && L.type === 'image' && L.assetId ? L : E.doc.layers.slice().reverse().find(l => l.type === 'image' && l.assetId); if (!img) return toast('Önce bir fotoğraf koy'); import('./advanced.js').then(m => m.openAdvanced(api(), img.id, typeof tool === 'string' ? tool : null)); },
+    face: () => { const L = selected(); const img = L && L.type === 'image' && L.assetId ? L : E.doc.layers.slice().reverse().find(l => l.type === 'image' && l.assetId); if (!img) return toast('Önce bir fotoğraf koy'); import('./face.js').then(m => m.openFace(api(), img.id)); },
     behind: () => { const L = selected(); const img = L && L.type === 'image' && L.assetId && !L.follow ? L : E.doc.layers.slice().reverse().find(l => l.type === 'image' && l.assetId && !l.follow); if (!img) return addPhoto().then(L => { if (L && L.type === 'image') return import('./behind.js').then(m => m.openBehind(api(), L.id)); }); import('./behind.js').then(m => m.openBehind(api(), img.id)); },
     weather: () => { const L = selected(); const img = L && L.type === 'image' && L.assetId ? L : E.doc.layers.slice().reverse().find(l => l.type === 'image' && l.assetId); if (!img) return toast('Önce bir fotoğraf koy'); import('./weather.js').then(m => m.openWeather(api(), img.id)); },
     night: () => { const L = selected(); const img = L && L.type === 'image' && L.assetId ? L : E.doc.layers.slice().reverse().find(l => l.type === 'image' && l.assetId); if (!img) return toast('Önce bir fotoğraf koy'); import('./night.js').then(m => m.openNight(api(), img.id)); },
@@ -95,6 +99,7 @@ export async function openEditor(app, doc) {
     const pins = pinnedCommands(app.settings);
     tools.replaceChildren(...[
       ...list.map(t => h('button', { class: 'tool', id: 'tool-' + t.id, type: 'button', title: t.label, onclick: toolFns[t.id] }, icon(t.icon), h('span', {}, t.label))),
+      E.doc.split && E.doc.split.cols * (E.doc.split.rows || 1) > 1 ? h('button', { class: 'tool', id: 'tool-slides', type: 'button', title: E.doc.split.mode === 'grid' ? 'Profil yapbozu' : 'Kaydırmalı gönderi stüdyosu', onclick: () => runCommand(E.doc.split?.mode === 'grid' ? 'profile-puzzle' : 'carousel-studio') }, icon(E.doc.split.mode === 'grid' ? 'grid' : 'carousel'), h('span', {}, E.doc.split.mode === 'grid' ? 'Yapboz' : 'Sayfalar')) : null, // kaydırmalı stüdyo / yapboz
       pins.length ? h('i', { class: 'tool-sep', 'aria-hidden': 'true' }) : null,
       ...pins.map(c => h('button', { class: 'tool pinned', id: 'pin-' + c.id, type: 'button', title: c.title, onclick: () => { if (!runCommand(c.id)) toast(c.where); } }, icon(c.icon || 'dot'), h('span', {}, shortLabel(c.title)))),
       h('button', { class: 'tool all', id: 'tool-all', type: 'button', title: 'Tüm araçlar', onclick: () => openAllTools(app, { hiddenDefault: DEFAULT_HIDDEN, onChange: drawTools, runTool: id => toolFns[id] && toolFns[id]() }) }, icon('tools'), h('span', {}, 'Tümü'))].filter(Boolean));
@@ -144,6 +149,7 @@ export async function openEditor(app, doc) {
     else fit();
   }
   window.addEventListener('layerline:sheet', onSheet);
+  const onRedraw3d = () => draw(); window.addEventListener('layerline:redraw', onRedraw3d); // 3D nesne hazır olunca yeniden çiz
   function draw() { if (!E.raf) E.raf = requestAnimationFrame(paint); }
   function paint() {
     E.raf = 0; if (E.destroyed) return;
@@ -217,6 +223,7 @@ export async function openEditor(app, doc) {
         ctx.strokeStyle = 'rgba(80,160,255,.9)'; ctx.lineWidth = px(1.5); ctx.beginPath(); ctx.arc(c.cx, c.cy, c.r, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
       }
       ctx.setLineDash([]);
+      drawSlideMarks(ctx, doc, E.view.zoom);
     }
     if (E.showGrid) {
       ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = px(1);
@@ -247,7 +254,7 @@ export async function openEditor(app, doc) {
       const c = corners(L);
       ctx.strokeStyle = L.locked ? '#f5b74e' : '#4f8cff'; ctx.lineWidth = px(1.6);
       ctx.beginPath(); c.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); ctx.stroke();
-      if (!L.locked && !E.act?.hideHandles) {
+      if (!L.locked && !E.act?.hideHandles && !L.warp) {
         const hp = handlePositions(L, px(ROT_OFFSET_PX));
         const top = hp.n;
         ctx.beginPath(); ctx.moveTo(top.x, top.y); ctx.lineTo(hp.rot.x, hp.rot.y); ctx.stroke();
@@ -275,6 +282,7 @@ export async function openEditor(app, doc) {
   }
   function docToScreenLabel(L) { const b = aabb(L); return { x: b.cx, y: b.y1 + px(22) }; }
   function visibleHandles(L) {
+    if (L.warp) return []; // perspektifli katman: köşeler Perspektif aracında düzenlenir
     if (L.type === 'text') return ['nw', 'ne', 'sw', 'se', 'e', 'w', 'rot'];
     if (L.type === 'shape' && L.kind === 'line') return ['e', 'w', 'rot'];
     return [...Object.keys(HANDLES), 'rot'];
@@ -337,10 +345,11 @@ export async function openEditor(app, doc) {
   }
   function undo() { if (!E.hist.canUndo) return; applyState(E.hist.undo()); toast('Geri alındı', { ms: 900 }); }
   function redo() { if (!E.hist.canRedo) return; applyState(E.hist.redo()); toast('Yinelendi', { ms: 900 }); }
-  function patch(id, p, key) { const old = { size: findLayer(E.doc, id)?.size }; detachOnPatch(findLayer(E.doc, id), p); updateLayer(E.doc, id, p); const L = findLayer(E.doc, id); if (L && L.type === 'text') { syncTextBox(L); reflow(); } if (L && L.fit && ('w' in p || 'h' in p || 'fit' in p)) refit(L); matPatch(L, p, old); commit(key, { refresh: false }); }
-  function livePatch(id, p) { const old = { size: findLayer(E.doc, id)?.size }; detachOnPatch(findLayer(E.doc, id), p); updateLayer(E.doc, id, p); const L = findLayer(E.doc, id); if (L && L.type === 'text') { syncTextBox(L); reflow(); } if (L && L.fit && ('w' in p || 'h' in p || 'fit' in p)) refit(L); matPatch(L, p, old); draw(); }
+  function patch(id, p, key) { const old = { size: findLayer(E.doc, id)?.size }; detachOnPatch(findLayer(E.doc, id), p); updateLayer(E.doc, id, p); const L = findLayer(E.doc, id); if (L && L.type === 'text') { syncTextBox(L); reflow(); } if (L && L.fit && ('w' in p || 'h' in p || 'fit' in p)) refit(L); matPatch(L, p, old); tsPatch(L, p); commit(key, { refresh: false }); }
+  function livePatch(id, p) { const old = { size: findLayer(E.doc, id)?.size }; detachOnPatch(findLayer(E.doc, id), p); updateLayer(E.doc, id, p); const L = findLayer(E.doc, id); if (L && L.type === 'text') { syncTextBox(L); reflow(); } if (L && L.fit && ('w' in p || 'h' in p || 'fit' in p)) refit(L); matPatch(L, p, old); tsPatch(L, p); draw(); }
   // Materyal (rozet, etiket, balon…): yazı değişince gövde büyür, renk markaya bağlı kalır
   function matPatch(L, p, old) { if (L && (L.mat || L.mt) && onMaterialPatch(E.doc, L, p, old, textLayout)) for (const o of E.doc.layers) if (o.link && o.link === L.link && o.type === 'text') syncMatText(o); }
+  function tsPatch(L, p) { if (L && L.link && (L.tset || L.ts) && onTextSetPatch(E.doc, L, p, textLayout)) invalidateTextCache(); }
   function syncMatText(o) { const lay = textLayout(o); o.h = Math.max(lay.height, o.size * 0.5); }
   // Şablondaki saran kutular ve alt alta dizilen yazılar: yazı değişince düzen kendini toplar
   function reflow() { if (E.doc.layers.some(L => L.hug || L.stack)) flowBoxes(E.doc, textLayout); }
@@ -360,6 +369,7 @@ export async function openEditor(app, doc) {
     }
     if (L.fit && L.assetId) refit(L);
     if ((L.mat || L.mt) && L.link && afterMaterialEdit(E.doc, L, kind, textLayout)) invalidateTextCache();
+    if ((L.tset || L.ts) && L.link && afterTextSetEdit(E.doc, L, kind, textLayout)) invalidateTextCache();
   }
   function syncTextBox(L) {
     if (L.autoW !== false) { // kutu yazıya sarılsın (tek tıkla eklenen başlıklar için)
@@ -628,8 +638,9 @@ export async function openEditor(app, doc) {
       a.moved = true;
       const L = findLayer(E.doc, a.id); if (!L) return;
       let nx = a.x0 + (d.x - a.d0.x), ny = a.y0 + (d.y - a.d0.y);
+      if (L.warp) ({ x: nx, y: ny } = slideInPlane(L.warp, a.x0, a.y0, d.x - a.d0.x, d.y - a.d0.y));
       E.guides = [];
-      if (E.snap && !e.altKey) {
+      if (E.snap && !e.altKey && !L.warp) {
         const b = a.multi && a.box0 ? (q => ({ x0: q.x0 + nx - a.x0, x1: q.x1 + nx - a.x0, cx: q.cx + nx - a.x0, y0: q.y0 + ny - a.y0, y1: q.y1 + ny - a.y0, cy: q.cy + ny - a.y0 }))(a.box0) : aabb({ ...L, x: nx, y: ny });
         const s = snapBox(b, a.targets, px(7));
         nx += s.dx; ny += s.dy; E.guides = s.guides;
@@ -806,7 +817,7 @@ export async function openEditor(app, doc) {
     if (E.destroyed) return;
     if (app._cleanup) app._cleanup = null;
     persist.flush(); saver.close();
-    E.destroyed = true; ro.disconnect(); setEyedropper(null); window.removeEventListener('layerline:sheet', onSheet);
+    E.destroyed = true; ro.disconnect(); setEyedropper(null); window.removeEventListener('layerline:sheet', onSheet); window.removeEventListener('layerline:redraw', onRedraw3d);
     document.querySelectorAll('.sheet-wrap.ed-sheet, #eyedrop-ov').forEach(w => w.remove()); document.body.classList.remove('eyedropping'); // açık panel eski çalışmaya bağlı kalmasın
     document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKeyUp); hideKeys(); document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', onHide);
     document.fonts?.removeEventListener?.('loadingdone', onFonts);
@@ -816,7 +827,7 @@ export async function openEditor(app, doc) {
 
   function api() {
     return {
-      get doc() { return E.doc; }, get view() { return { ...E.view, w: E.w, h: E.h, cover: { ...E.cover } }; }, selected, select, commit, patch, livePatch, draw, undo, redo, addText, addShape, addHide, addPhoto, duplicate, del, unlinkSel, openAdd: () => openAdd(), arrange, align, center: () => centerOfView(), openMaterials: o => import('./materials.js').then(m => m.openMaterials(api(), o)),
+      get doc() { return E.doc; }, get view() { return { ...E.view, w: E.w, h: E.h, cover: { ...E.cover } }; }, selected, select, commit, patch, livePatch, draw, undo, redo, addText, addShape, addHide, addPhoto, duplicate, del, unlinkSel, openAdd: () => openAdd(), arrange, align, center: () => centerOfView(), openMaterials: o => import('./materials.js').then(m => m.openMaterials(api(), o)), openTextSets: o => import('./textsets.js').then(m => m.openTextSets(api(), o)),
       get multi() { return E.msel ? multiIds() : null; }, startMulti, endMulti, selectAll, alignSel, distributeSel, matchSel, groupSel, ungroupSel, savePartSel, placePart: p => placePartById(p),
       syncTextBox, fit, openExport, rename, flush, refreshFonts: () => onFonts(), addPhotoFiles,
       replaceImage: async () => {
@@ -865,26 +876,30 @@ export async function openEditor(app, doc) {
       for (const L of E.doc.layers) if (L.type === 'text' && L.text) { const r = formatText(L.text); if (r.changes) { L.text = r.text; syncTextBox(L); n += r.changes; } }
       if (n) { invalidateTextCache(); commit('numfmt'); toast(`${n} yer düzeltildi`); } else toast('Biçimlenecek fiyat ya da ölçü bulunamadı');
     },
-    'add-menu': () => openAdd(), 'add-sticker': () => openAdd(), 'add-materials': () => import('./materials.js').then(m => m.openMaterials(api())), 'add-contact': () => openAdd(), 'unlink': () => unlinkSel(), 'add-rect': () => addShape('rect'), 'add-ellipse': () => addShape('ellipse'), 'add-line': () => addShape('line'), 'add-star': () => addShape('star'), 'add-arrow': () => addShape('arrow'), 'add-triangle': () => addShape('triangle'),
+    'add-menu': () => openAdd(), 'add-sticker': () => openAdd(), 'add-materials': () => import('./materials.js').then(m => m.openMaterials(api())), 'add-textsets': () => import('./textsets.js').then(m => m.openTextSets(api())), 'add-contact': () => openAdd(), 'unlink': () => unlinkSel(), 'add-rect': () => addShape('rect'), 'add-ellipse': () => addShape('ellipse'), 'add-line': () => addShape('line'), 'add-star': () => addShape('star'), 'add-arrow': () => addShape('arrow'), 'add-triangle': () => addShape('triangle'),
     'undo': () => undo(), 'redo': () => redo(), 'duplicate': () => duplicate(), 'delete': () => del(),
     'layers': () => panels.showTab('layers', true), 'canvas-size': () => { select(null); panels.showTab('props', true); panels.focus('canvas-size'); },
     'bg-color': () => { select(null); panels.showTab('props', true); panels.focus('bg'); },
     'zones': () => { zonesB.click(); }, 'grid': () => gridB.click(), 'fit': () => fit(), 'zen': () => zenB.click(),
     'export': () => openExport(), 'watermark': () => openExport(), 'rename': () => rename(),
+    'export-sizes': () => { openExport(); import('./exportpro.js').then(m => m.afterOpen('ex-allsizes')); }, 'export-zoom': () => { openExport(); import('./exportpro.js').then(m => m.afterOpen('ex-zoom')); }, 'export-sharpen': () => { openExport(); import('./exportpro.js').then(m => m.afterOpen('ex-sharp-h')); },
     'blend': () => panels.focusLayerSetting('blend'), 'opacity': () => panels.focusLayerSetting('opacity'),
     'font': () => panels.focusLayerSetting('font'), 'text-shadow': () => panels.focusLayerSetting('shadow'), 'text-stroke': () => panels.focusLayerSetting('stroke'), 'text-curve': () => panels.focusLayerSetting('font'),
     'align': () => panels.focusLayerSetting('align'), 'resize': () => panels.focusLayerSetting('size'), 'rotate': () => panels.focusLayerSetting('size'), 'flip': () => panels.focusLayerSetting('flip'), 'lock': () => panels.focusLayerSetting('lock'),
     'brand': () => openBrand(), 'other-sizes': () => openBrand().then(() => setTimeout(() => document.getElementById('brand-sizes')?.scrollIntoView({ behavior: 'smooth' }), 300)), 'fill-photo': () => E.api.fillEmptySlots(), 'save-template': async () => { const [{ saveAsTemplate }, { getClient }] = await Promise.all([import('./brandsheet.js'), import('../core/clients.js')]); saveAsTemplate(E.api, await getClient(E.doc.clientId)); },
+    ...Object.fromEntries([['rich-text', 'rich'], ['text-on-path', 'path'], ['text-pill', 'look'], ['text-mask', 'look'], ['text-multistroke', 'look'], ['text-fit', 'layout']].map(([c, t]) => [c, () => import('./textpro.js').then(m => m.runTextPro(api(), t))])), 'draw-shapes': () => toolFns.draw(), 'draw-symmetry': () => toolFns.draw(), 'draw-vector': () => toolFns.draw(), 'draw-brushes': () => toolFns.draw(), // yazı/çizim motoru
     'draw': () => toolFns.draw(), 'night': () => toolFns.night(), 'weather': () => toolFns.weather(), 'behind': () => toolFns.behind(), 'versions': () => toolFns.versions(), 'calendar': () => toolFns.calendar(),
-    'heal': () => toolFns.advanced('erase'), 'remove-bg': () => toolFns.advanced('cutout'), 'denoise': () => toolFns.advanced('denoise'), 'dehaze': () => toolFns.advanced('dehaze'),
-    'window-balance': () => toolFns.advanced('window'), 'grass': () => toolFns.advanced('grass'), 'recolor': () => toolFns.advanced('recolor'), 'upscale': () => toolFns.advanced('upscale'), 'sharpen': () => toolFns.advanced('sharpen'), 'spots': () => toolFns.advanced('spots'), 'art': () => toolFns.advanced('art-sketch'), 'sky': () => toolFns.advanced('sky'), 'skin': () => toolFns.advanced('skin'), 'glare': () => toolFns.advanced('glare'), 'moire': () => toolFns.advanced('moire'), 'hdr': () => toolFns.advanced('hdr'), 'focus': () => toolFns.advanced('focus'), 'screen': () => toolFns.advanced('screen'), 'liquify': () => toolFns.advanced('liquify'), 'colormatch': () => toolFns.advanced('colormatch'), 'wallclean': () => toolFns.advanced('wallclean'), 'perspective': () => toolFns.advanced('perspective'),
+    'heal': () => toolFns.advanced('erase'), 'smart-fill': () => import('./fill.js').then(m => m.openSmartFill(api())), 'expand-canvas': () => import('./fill.js').then(m => m.openExpand(api())), 'remove-bg': () => toolFns.advanced('cutout'), 'denoise': () => toolFns.advanced('denoise'), 'dehaze': () => toolFns.advanced('dehaze'),
+    'window-balance': () => toolFns.advanced('window'), 'grass': () => toolFns.advanced('grass'), 'recolor': () => toolFns.advanced('recolor'), 'upscale': () => toolFns.advanced('upscale'), 'sharpen': () => toolFns.advanced('sharpen'), 'spots': () => toolFns.advanced('spots'), 'art': () => toolFns.advanced('art-sketch'), 'sky': () => toolFns.advanced('sky'), 'skin': () => toolFns.advanced('skin'), 'face-retouch': () => toolFns.face(),'glare': () => toolFns.advanced('glare'), 'moire': () => toolFns.advanced('moire'), 'hdr': () => toolFns.advanced('hdr'), 'focus': () => toolFns.advanced('focus'), 'screen': () => toolFns.advanced('screen'), 'liquify': () => toolFns.advanced('liquify'), 'colormatch': () => toolFns.advanced('colormatch'), 'wallclean': () => toolFns.advanced('wallclean'), 'perspective': () => toolFns.advanced('perspective'),
     'add-icon': () => import('./logo.js').then(m => m.openIconPicker(api())), 'add-social': () => import('./social.js').then(m => m.openSocial(api())), 'add-qr': () => import('./qr.js').then(m => m.openQR(api())), 'vectorize': () => import('./logo.js').then(m => m.openVectorize(api())), 'logo-kit': () => import('./logo.js').then(m => m.openLogoKit(api())), 'logo-studio': () => toolFns.logostudio(), 'logo-starter': () => import('./logo.js').then(m => m.openLogoStarter(app, { clientId: E.doc.clientId })),
     'export-vector': () => import('./vexportui.js').then(m => m.openVectorExport(api())), 'logo-package': () => import('./logo.js').then(m => m.openLogoKit(api())),
     'text-to-shape': () => import('./vectortools.js').then(m => m.textToShape(api())), 'shape-combine': () => import('./vectortools.js').then(m => m.openCombine(api())),
-    'pen': () => import('./vectortools.js').then(m => m.openPen(api())), 'parcel': () => import('./parcel.js').then(m => m.openParcel(api(), null)), 'plate': () => import('./plate.js').then(m => m.openPlate(api())), 'floorplan': () => import('./floorplan.js').then(m => m.openFloorPlan(api())), 'collage': () => import('./collage.js').then(m => m.openCollage(api())), 'info-card': () => import('./infocard.js').then(m => m.openInfoCard(api())), 'before-after': () => import('./beforeafter.js').then(m => m.openBeforeAfter(api())), 'mockups': () => import('./mockups.js').then(m => m.openMockups(api())),
+    'pen': () => import('./vectortools.js').then(m => m.openPen(api())), 'parcel': () => import('./parcel.js').then(m => m.openParcel(api(), null)), 'plate': () => import('./plate.js').then(m => m.openPlate(api())), 'floorplan': () => import('./floorplan.js').then(m => m.openFloorPlan(api())), 'collage': () => import('./collage.js').then(m => m.openCollage(api())), 'info-card': () => import('./infocard.js').then(m => m.openInfoCard(api())), 'before-after': () => import('./beforeafter.js').then(m => m.openBeforeAfter(api())), 'mockups': () => import('./mockups.js').then(m => m.openMockups(api())), 'warp': () => import('./warp.js').then(m => m.openWarp(api())), 'persp-grid': () => import('./warp.js').then(m => m.openWarp(api(), { grid: true })),
     'hide-area': () => addHide('blur'), 'effects': () => panels.focusLayerSetting('effects'),
+    'glass': () => { if (!selected()) { panels.focusLayerSetting('effects'); return; } import('./glasspanel.js').then(m => m.openGlass(api())); },
     'multi-select': () => startMulti(), 'group': () => { if (!E.msel) startMulti(); else groupSel(); }, 'distribute': () => { if (!E.msel) startMulti(); else distributeSel('x'); }, 'save-part': () => savePartSel(), 'my-parts': () => openAdd(),
     'front': () => arrange('front'), 'back': () => arrange('back'), 'gradient-text': () => panels.focusLayerSetting('fill'),
+    '3d-text': () => import('./obj3d.js').then(m => m.add3D(api(), 'text')), '3d-logo': () => import('./obj3d.js').then(m => m.add3D(api(), 'logo')), '3d-shape': () => import('./obj3d.js').then(m => m.add3D(api(), 'shape')), // 3D nesne (step66)
   });
 
   if (!doc.desk) kv.set('session', { projectId: doc.id, clean: false }).catch(() => {});

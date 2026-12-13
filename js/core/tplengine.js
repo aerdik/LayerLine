@@ -6,6 +6,7 @@ import { hexToRgb, withAlpha, textOn, contrast, pickLogoVariant } from './brand.
 import { DEFAULT_COLORS, igHandle, webShort, personOf, sectorOf, cutoutOf } from './clients.js';
 import { iconById } from './vector.js';
 import { lookColors, lookFonts, normalizeLook, mirrorLayers, cornerLayers, guardContrast } from './tpllook.js';
+import { matById, buildFitted, fitTplMaterials } from './materials.js';
 
 // ——— Özellik satırı ikonları: şablonda her satırın ikonu seçilebilir; "Otomatik" yazıya bakar ———
 export const FEATURE_ICONS = [
@@ -106,21 +107,31 @@ export function bindData({ client, fields = {}, defs = [] }) {
     adres: c?.office.address || '', il: c?.office.il || '', ilce: c?.office.ilce || '', yer: clientPlace(c).yer, eposta: c?.office.email || '', saat: c?.office.hours || vals.saat || '', yasal: c?.legal || '', slogan: firstSnippet('slogan'),
     kisi: person?.name || '', 'kisi.unvan': person?.title || '', 'kisi.telefon': person?.phone || '',
   });
+  // alan değerindeki müşteri yer tutucuları ("{firma} hesabını takip et", "{adres|yer}") bir kez çözülür
+  for (const k of Object.keys(fields)) {
+    const v = vals[k];
+    if (typeof v === 'string' && v.includes('{')) vals[k] = v.replace(PH, (m, e) => e.split('|').some(x => x.trim().split(':')[0] === k) ? '' : lookup(e, vals)).replace(/^[\s·,]+|[\s·,]+$/g, '');
+  }
   return vals;
 }
 
 function lookup(expr, vals) {
   // {a|b} ilk dolu olan; {liste:madde} dönüşüm
   for (const alt of expr.split('|')) {
-    const [key, fn] = alt.trim().split(':');
+    const [key, fn0] = alt.trim().split(':');
     let v = vals[key];
     if (v == null) v = '';
     v = String(v);
-    if (fn === 'madde') v = bullets(v);
+    // sıra numaralı dönüşüm: {liste:satir2} 3. satır, {urunler:ad0} 1. ürünün adı, {urunler:fiyat1}…
+    const im = fn0 && fn0.match(/^(satir|ad|fiyat|sol|sag)(\d+)$/);
+    const fn = im ? im[1] : fn0;
+    if (fn === 'satir') v = v.split('\n').map(x => x.trim()).filter(Boolean).join('\n');
+    else if (fn === 'madde') v = bullets(v);
     else if (fn === 'ad') v = splitMenu(v).map(r => r.name).join('\n');
     else if (fn === 'fiyat') v = splitMenu(v).map(r => r.price).join('\n');
     else if (fn === 'sol' || fn === 'sag') v = splitPair(v).map(r => fn === 'sol' ? r[0] : r[1]).join('\n');
     else if (fn === 'buyuk') v = v.toLocaleUpperCase('tr-TR');
+    if (im) v = (v.split('\n')[Number(im[2])] || '').replace(/^[-•*·]\s*/, '').trim();
     if (v.trim()) return v;
   }
   return '';
@@ -184,6 +195,8 @@ function extra(L, o) {
   return L;
 }
 
+// Materyal rengi: marka rolleri materyal kütüphanesinin renk adlarına (marka/marka2) döner, diğerleri sabit renk olur
+const matColor = (tok, colors) => !tok ? null : tok === 'primary' || tok === 'marka' ? 'marka' : tok === 'secondary' || tok === 'accent' || tok === 'marka2' ? 'marka2' : resolveColor(tok, colors).slice(0, 7);
 export function makeKit(ctx) {
   const { colors, fonts } = ctx;
   const col = t => resolveColor(t, colors);
@@ -238,6 +251,24 @@ export function makeKit(ctx) {
       if (o.pick) L.iconBind = { key: o.pick, text: o.textKey || null };
       return L;
     },
+    // Materyal (rozet, fiyat etiketi, kurdele…): kutuya sığar, yazıları alana bağlanır (texts sırayla)
+    mat(id, b, o = {}) {
+      const item = matById(id); if (!item) return [];
+      const fake = { w: ctx.W, h: ctx.H, layers: [] };
+      const ls = buildFitted(fake, item, { colors, fonts: { heading: fonts.heading, body: fonts.body, script: fonts.script }, x: b[0] + b[2] / 2, y: b[1] + b[3] / 2, color: matColor(o.color, colors), style: o.style || null }, b[2], b[3]);
+      const A = ls.find(L => L.mat);
+      A.tplBox = [...b, o.align || 'c']; A.tplH = Math.abs(A.h); A.tplW = Math.abs(A.w);
+      if (o.rot) A.rot = o.rot;
+      let i = 0;
+      for (const L of ls) {
+        if (o.showIf) L.showIf = o.showIf;
+        if (!L.mt) continue;
+        L.fontRole = L.font === fonts.body && fonts.body !== fonts.heading ? 'body' : 'heading'; L.weightRole = null;
+        const t = o.texts?.[i++];
+        if (t != null) { L.bind = t; L.hideEmpty = false; }
+      }
+      return ls;
+    },
     logo(b, bg = 'photo', o = {}) {
       return { ...BASE(), type: 'logo', name: 'Logo', assetId: null, natW: 0, natH: 0, ...C(b), crop: { x: 0, y: 0, w: 1, h: 1 }, adjust: {}, logoBg: bg, logoBox: { b, align: o.align || 'c' }, brandLogo: true };
     },
@@ -259,6 +290,7 @@ export function shiftLayers(layers, dx) {
     if (L.tf) L.tf.left += dx;
     if (L.logoBox) L.logoBox = { ...L.logoBox, b: [L.logoBox.b[0] + dx, L.logoBox.b[1], L.logoBox.b[2], L.logoBox.b[3]] };
     if (L.cbox) L.cbox = [L.cbox[0] + dx, L.cbox[1], L.cbox[2], L.cbox[3]];
+    if (L.tplBox) L.tplBox = [L.tplBox[0] + dx, ...L.tplBox.slice(1)];
   }
   return layers;
 }
@@ -300,10 +332,10 @@ export function buildTemplate(tpl, { W, H, client, fields = {}, preset = null })
   const kit = makeKit(ctx);
   if (tpl.series) {
     ctx.n = seriesPages(tpl, fields); ctx.TW = W; ctx.WT = W * ctx.n;
-    ctx.at = (i, arr) => shiftLayers(arr.filter(Boolean), i * W);
+    ctx.at = (i, arr) => shiftLayers(arr.flat().filter(Boolean), i * W);
   }
   const out = tpl.build(ctx, kit);
-  const layers = out.layers.filter(Boolean);
+  const layers = out.layers.flat().filter(Boolean);
   if (tpl.series) layers.push(...seriesChrome(tpl, ctx, kit));
   if (safe) {
     const eps = 1;
@@ -316,6 +348,7 @@ export function buildTemplate(tpl, { W, H, client, fields = {}, preset = null })
       L.y = (nt + nb) / 2; L.h = nb - nt;
       if (L.tf) L.tf.top += top;
       if (L.cbox) L.cbox = [L.cbox[0], L.cbox[1] + top, L.cbox[2], L.cbox[3]];
+      if (L.tplBox) L.tplBox = [L.tplBox[0], L.tplBox[1] + top, ...L.tplBox.slice(2)];
       if (L.logoBox) L.logoBox = { ...L.logoBox, b: [L.logoBox.b[0], L.logoBox.b[1] + top, L.logoBox.b[2], L.logoBox.b[3]] };
     }
   }
@@ -336,10 +369,13 @@ export function fillPlace(text, client) {
 
 export function defaultFields(tpl, client) {
   const f = {};
+  let cv = null;
   for (const d of tpl.fields || []) {
     if (d.type === 'person') { f[d.key] = client?.people?.[0]?.id || ''; continue; }
     const sd = d.bySector && client?.sector && d.bySector[client.sector];
     f[d.key] = fillPlace(sd ?? d.def ?? '', client);
+    // müşteri seçiliyse "{firma}" gibi yer tutucular formda gerçek bilgiyle görünür
+    if (client && typeof f[d.key] === 'string' && f[d.key].includes('{')) { cv ||= bindData({ client }); f[d.key] = f[d.key].replace(PH, (m, e) => lookup(e, cv) || m); }
   }
   return f;
 }
@@ -397,6 +433,7 @@ export function applyBinding(doc, { client, defs = [], hooks = {} }) {
   }
   packRows(doc, vals);
   if (hooks.layout) fitAll(doc, hooks.layout);
+  if (doc.layers.some(L => L.tplBox)) fitTplMaterials(doc, colors, hooks.layout);
   // tarz seçiliyse okunmayan yazı okunaklı renge döner; seçili değilse yalnız neredeyse görünmeyenler
   guardContrast(doc, doc.look && (doc.look.tone || doc.look.rot) ? 2.6 : 2.0);
   return doc;
@@ -553,6 +590,7 @@ export function detachOnPatch(L, p) {
   if (('x' in p || 'y' in p || 'w' in p || 'h' in p) && L.rowBox) L.rowBox = null;
   if (('x' in p || 'y' in p) && L.stack) L.stack = null;
   if (('x' in p || 'y' in p || 'w' in p || 'h' in p) && L.hug) L.hug = null;
+  if (('x' in p || 'y' in p || 'w' in p || 'h' in p || 'rot' in p) && L.tplBox) L.tplBox = null;
   // kesik kutusu: taşımada kutu da aynı kadar kayar, boyutlandırmada yeni kutu katmanın kendisi olur
   if (L.cbox && ('w' in p || 'h' in p)) L.cbox = [(p.x ?? L.x) - (p.w ?? L.w) / 2, (p.y ?? L.y) - (p.h ?? L.h) / 2, p.w ?? L.w, p.h ?? L.h];
   else if (L.cbox && ('x' in p || 'y' in p)) L.cbox = [L.cbox[0] + (p.x ?? L.x) - L.x, L.cbox[1] + (p.y ?? L.y) - L.y, L.cbox[2], L.cbox[3]];
@@ -571,7 +609,8 @@ export function instantiate(tpl, { preset, client = null, fields = null, photos 
   const built = buildTemplate(tpl, { W, H, client, fields: f, preset });
   const n = tpl.series ? seriesPages(tpl, f) : 1;
   const doc = createDoc({ w: W * n, h: H, name: name || tpl.label, workspace: preset.id === 'story' ? 'story' : 'post', preset: preset.id });
-  if (n > 1) doc.split = { cols: n, rows: 1, mode: 'swipe', ratio: preset.id === 'post11' ? '11' : preset.id === 'post34' ? '34' : '45' };
+  if (n > 1) doc.split = { cols: n, rows: 1, mode: tpl.series?.grid ? 'grid' : 'swipe', ratio: preset.id === 'post11' ? '11' : preset.id === 'post34' ? '34' : '45' };
+  if (n > 1 && tpl.series?.grid) doc.workspace = 'grid'; // profil yapbozu şablonu: ayrı gönderiler
   doc.layers = built.layers;
   const lk = normalizeLook(look);
   if (lk) {

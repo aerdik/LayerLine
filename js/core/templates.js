@@ -6,6 +6,10 @@ import { SPECIAL_TPLS } from './tplspecial.js';
 import { PACK1 } from './tplpack1.js';
 import { PACK2 } from './tplpack2.js';
 import { PACK4 } from './tplpack4.js';
+import { CAROUSEL_PACK } from './tplcarousel.js'; // kaydırmalı gönderi stüdyosu başlangıçları
+import { PACK3 } from './tplpack3.js';
+import { SECTOR_PACK } from './tplsector.js';
+import { MAT_TPLS } from './tplmat.js';
 
 export const KINDS = { gonderi: 'Gönderi', story: 'Story', profil: 'Profil' };
 
@@ -1339,11 +1343,15 @@ export const TEMPLATES = [
   ...PACK1,
   ...PACK2,
   ...PACK4,
+  ...CAROUSEL_PACK,
+  ...PACK3,
+  ...MAT_TPLS,
+  ...SECTOR_PACK,
 ];
 
 // Kütüphane grupları (şablon ekranındaki çipler)
 // Şablon kütüphanesindeki gruplar (sıra ekrandaki sıradır)
-export const TPL_GROUPS = { kampanyaseti: 'Kampanya seti', ozelgun: 'Özel gün', ilan: 'İlan', ticari: 'Ticari / arsa', urun: 'Ürün / menü', kampanya: 'Kampanya / indirim', carousel: 'Kaydırmalı', duyuru: 'Satıldı / duyuru', tanitim: 'Tanıtım', profil: 'Profil' };
+export const TPL_GROUPS = { kampanyaseti: 'Kampanya seti', ozelgun: 'Özel gün', ilan: 'İlan', ticari: 'Ticari / arsa', urun: 'Ürün / menü', kampanya: 'Kampanya / indirim', carousel: 'Kaydırmalı', duyuru: 'Satıldı / duyuru', tanitim: 'Tanıtım', bilgi: 'Bilgi / ipucu', yorum: 'Yorum / güven', profil: 'Profil' };
 // Grup adı müşterinin sektörüne göre değişir (yemekçi için "Menü / ürün", galeri için "Araç ilanı"…)
 const GROUP_BY_SECTOR = {
   ilan: { galeri: 'Araç ilanı' },

@@ -1,5 +1,6 @@
 // Döndürülmüş katman geometrisi: köşe, isabet, tutamaçla boyutlama, döndürme.
 import { deg2rad, rad2deg } from './util.js';
+import { hasWarp, warpPoint, unwarpPoint } from './warp.js'; // perspektifli katman: köşeler ve isabet düzlemde
 
 export function toLocal(L, px, py) {
   const a = -deg2rad(L.rot || 0), dx = px - L.x, dy = py - L.y;
@@ -11,7 +12,8 @@ export function toDoc(L, lx, ly) {
 }
 export function corners(L) {
   const w = L.w / 2, h = L.h / 2;
-  return [toDoc(L, -w, -h), toDoc(L, w, -h), toDoc(L, w, h), toDoc(L, -w, h)];
+  const c = [toDoc(L, -w, -h), toDoc(L, w, -h), toDoc(L, w, h), toDoc(L, -w, h)];
+  return hasWarp(L) ? c.map(p => warpPoint(L.warp, p.x, p.y) || p) : c;
 }
 export function aabb(L) {
   const c = corners(L);
@@ -20,6 +22,7 @@ export function aabb(L) {
   return { x0, y0, x1, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
 }
 export function pointInLayer(L, px, py, pad = 0) {
+  if (hasWarp(L)) { const u = unwarpPoint(L.warp, px, py); if (!u) return false; px = u.x; py = u.y; }
   const q = toLocal(L, px, py);
   const hw = Math.abs(L.w) / 2 + pad, hh = Math.max(Math.abs(L.h) / 2, L.type === 'shape' && L.kind === 'line' ? 12 : 0) + pad;
   return Math.abs(q.x) <= hw && Math.abs(q.y) <= hh;

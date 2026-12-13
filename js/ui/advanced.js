@@ -281,6 +281,8 @@ export async function openAdvanced(ed, layerId, startTool = null) {
   function drawControls() {
     const t = ADVANCED_TOOLS.find(x => x.id === tool);
     controls.replaceChildren(h('div', { class: 'hint' }, t.hint));
+    // yüz rötuşu: yüzü bulup leke, cilt, göz ve dişi ayrı ayrı düzelten ayrıntılı ekran
+    if (tool === 'skin') controls.append(btn('Yüz rötuşu (leke, cilt, göz, diş)', () => { s.close(); import('./face.js').then(m => m.openFace(ed, layerId)); }, { icon: 'wand', cls: 'sm', id: 'adv-open-face' }));
     if (tool === 'erase') {
       controls.append(...[
         ai && opts.pick === 'tap' ? null : h('div', { class: 'tiny' }, 'Silmek istediğin şeyin üstünü parmağınla boya, sonra "Sil"e dokun. Küçük ve orta boy nesnelerde en iyi sonucu verir.'),
@@ -512,7 +514,7 @@ export async function openAdvanced(ed, layerId, startTool = null) {
       if (!src) throw new Error('Fotoğrafın aslı bulunamadı');
       let out;
       if (useModelCut()) out = await cutoutFull(src, subj, subjMask, PW, PH, (opts.feather ?? 40) / 100);
-      else if (tool === 'erase') out = await eraseFull(src, mask, PW, PH);
+      else if (tool === 'erase') out = await (await import('./fill.js')).eraseFullRes(src, mask, PW, PH, p => { busyTag.textContent = `Tam çözünürlükte dolduruluyor… %${Math.round(p * 100)}`; }); // yeni doldurma motoru (eski eraseFull yedek)
       else if (tool === 'upscale') {
         const full = getData(src), z = upscaleSize(full.width, full.height, Number(opts.factor) || 2);
         busyTag.textContent = `Büyütülüyor (${z.W} × ${z.H})…`;

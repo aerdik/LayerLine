@@ -1,6 +1,22 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.33.0';
+export const VERSION = '0.34.0';
 export const CHANGES = [
+  {
+    v: '0.34.0', date: '2026-12-13', title: 'Büyük paket: sektör şablonları, nesne silme, yüz rötuşu, cam efektleri ve daha fazlası',
+    items: [
+      'Şablonlar: 26 meslek dalının her birine 54–62 yeni şablon (toplam 1.767 şablon); bilgi/ipucu ve yorum grupları. Liste artık kaydırdıkça çizilir, takılmaz',
+      'Ekle › Hazır yazılar: başlık, fiyat, kampanya, menü, tebrik ve efektli yazılardan 178 hazır yazı',
+      'Müşteriyi sil: 30 gün boyunca Silinenler içinden geri getirilebilir',
+      'Fotoğrafı seç › Nesne sil: istemediğin şeyi fırçayla boya, çevresine uygun şekilde doldurulur. Genişlet: fotoğrafı 4:5, hikâye ya da kare boyuta kenarlarını üreterek büyütür',
+      'Yüz rötuşu: leke, cilt pürüzsüzleştirme (doku korunur), göz altı, göz parlatma, diş beyazlatma',
+      'Yazı: tek yazıda farklı renkli kelime, yola yazı, satır şeridi, harflerin içinde fotoğraf, çoklu kontur, kutuya sığdırma',
+      'Çizim: yeni fırçalar (sprey, suluboya, tebeşir, kaligrafi, fosforlu), çizip bekleyince temiz daire/kare/ok, simetrik çizim, vektör çizgi',
+      'Perspektife yerleştir: logo, yazı ya da şekli dört köşesinden tutup duvara, tabelaya, ekrana oturt; perspektif ızgarası',
+      'Cam ve ışık efektleri: liquid glass, buzlu cam, neon, krom, holografik ve diğerleri; saydamlık, renk, bulanıklık ayarlanır, ön ayar kaydedilir',
+      'Kaydırmalı gönderi stüdyosu: kesintisiz tasarım, telefonda kaydırarak önizleme, hazır başlangıçlar. Profil yapbozu (3, 6, 9 gönderi) ve ızgara planlayıcı, paylaşım sırası numaralı',
+      'Dışa aktar: daha net küçültme ve ekran için netlik, tüm Instagram boyutlarında tek seferde kaydetme, %100 yakından bakma, 2 MB altı seçeneği',
+    ],
+  },
   {
     v: '0.33.0', date: '2026-12-13', title: 'Materyaller: 624 rozet, etiket ve süs',
     items: [
