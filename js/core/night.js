@@ -2,13 +2,14 @@
 // Yapay zeka yok: gökyüzü kenardan taşma ile bulunur, pencereler dikdörtgen koyu cam alanlarından önerilir,
 // ışıklar fiziksel olarak düşen (mesafenin karesiyle azalan) parıltı + "screen" karışımıyla eklenir.
 import { lowBlur, gaussBlur } from './develop.js';
+import { seeded, detectWindows, glassMask, maskToB64, kelvinHex } from './windows.js';
 
 const mk = (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
 const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
 const lumOf = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 const hex = c => { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); const n = m ? parseInt(m[1], 16) : 0xffcf86; return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
 
-export const NIGHT_DEFAULTS = { strength: 80, sky: 85, dusk: 30, stars: 0, glow: 60 };
+export const NIGHT_DEFAULTS = { strength: 80, sky: 85, dusk: 30, stars: 0, glow: 60, lit: 80, temp: 3000, variety: 50, curtains: 35 };
 
 export const LIGHT_KINDS = [
   { id: 'window', label: 'Pencere', color: '#ffc97a', intensity: 80, size: 50, hint: 'Pencerenin içi yanar, çevresine ışık taşar' },
@@ -146,57 +147,9 @@ export function nightGrade(img, o = {}) {
   return out;
 }
 
-// ——— pencere önerisi: çevresinden koyu, dolu dikdörtgen bölgeler ———
-export function findWindows(img, max = 30) {
-  const { width: W, height: H, data: d } = img; const N = W * H;
-  const Y = new Float32Array(N); for (let i = 0, p = 0; i < N; i++, p += 4) Y[i] = lumOf(d[p], d[p + 1], d[p + 2]) / 255;
-  const local = lowBlur(Y, W, H, Math.max(6, Math.min(W, H) / 22));
-  const { mask: sky } = skyMask(img);
-  const c = new Uint8Array(N);
-  for (let i = 0; i < N; i++) if (sky[i] < 0.3 && Y[i] < local[i] - 0.07) c[i] = 1;
-  const lab = new Int32Array(N), st = new Int32Array(N); const comps = []; let n = 0;
-  const minA = (Math.min(W, H) / 60) ** 2, maxA = N / 18;
-  for (let s0 = 0; s0 < N; s0++) {
-    if (!c[s0] || lab[s0]) continue;
-    n++; let sp = 0; st[sp++] = s0; lab[s0] = n;
-    let cnt = 0, x0 = W, y0 = H, x1 = 0, y1 = 0, dark = 0;
-    while (sp) {
-      const i = st[--sp], x = i % W, y = (i / W) | 0; cnt++; dark += local[i] - Y[i];
-      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-      if (x > 0 && c[i - 1] && !lab[i - 1]) { lab[i - 1] = n; st[sp++] = i - 1; }
-      if (x < W - 1 && c[i + 1] && !lab[i + 1]) { lab[i + 1] = n; st[sp++] = i + 1; }
-      if (y > 0 && c[i - W] && !lab[i - W]) { lab[i - W] = n; st[sp++] = i - W; }
-      if (y < H - 1 && c[i + W] && !lab[i + W]) { lab[i + W] = n; st[sp++] = i + W; }
-    }
-    if (cnt >= minA / 6) comps.push({ x0, y0, x1, y1, cnt, dark, s0 });
-  }
-  // kayıtlarla (çerçeve çıtaları) bölünmüş camları tek pencerede birleştir
-  if (comps.length > 500) { comps.sort((a, b) => b.cnt - a.cnt); comps.length = 500; }
-  const gap = Math.max(2, Math.round(Math.min(W, H) / 70));
-  let merged = true;
-  while (merged) {
-    merged = false;
-    for (let i = 0; i < comps.length && !merged; i++) for (let j = i + 1; j < comps.length; j++) {
-      const a = comps[i], b = comps[j];
-      if (a.x0 - gap > b.x1 || b.x0 - gap > a.x1 || a.y0 - gap > b.y1 || b.y0 - gap > a.y1) continue;
-      const u = { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1), cnt: a.cnt + b.cnt, dark: a.dark + b.dark };
-      if (u.cnt / ((u.x1 - u.x0 + 1) * (u.y1 - u.y0 + 1)) < 0.6) continue;
-      comps[i] = u; comps.splice(j, 1); merged = true; break;
-    }
-  }
-  const out = [];
-  for (const k of comps) {
-    const bw = k.x1 - k.x0 + 1, bh = k.y1 - k.y0 + 1, area = bw * bh, fill = k.cnt / area, asp = bw / bh;
-    if (area < minA || area > maxA || fill < 0.55 || asp < 0.22 || asp > 4.5) continue;
-    if (k.x0 <= 0 || k.y0 <= 0 || k.x1 >= W - 1 || k.y1 >= H - 1) continue; // kadrajın kenarına değen: pencere değil
-    // yeşil ve doygun (yaprak, çit) olanlar pencere sayılmaz
-    let r = 0, g = 0, b = 0, m = 0;
-    for (let y = k.y0; y <= k.y1; y += 2) for (let x = k.x0; x <= k.x1; x += 2) { const p = (y * W + x) * 4; r += d[p]; g += d[p + 1]; b += d[p + 2]; m++; }
-    if (m && g > r * 1.08 && g > b * 1.08) continue;
-    out.push({ x: (k.x0 + bw / 2) / W, y: (k.y0 + bh / 2) / H, w: bw / W, h: bh / H, score: fill * (k.dark / k.cnt) * Math.sqrt(area) });
-  }
-  out.sort((a, b) => b.score - a.score);
-  return out.slice(0, max).map(({ score, ...r }) => r);
+// ——— pencere önerisi: yeni pencere motoru (windows.js) ———
+export function findWindows(img, max = 40) {
+  return detectWindows(img, { max }).map(({ x, y, w, h }) => ({ x, y, w, h }));
 }
 
 // ——— ışıkları ekle (screen karışımı; ışık yalnızca etki alanında hesaplanır) ———
@@ -228,62 +181,19 @@ export function addLights(nightImg, dayImg, lights, o = {}) {
     q[p + 2] = toG(L8[q[p + 2]] + (ab * e + halo) * cb);
   };
   for (const L of lights || []) {
-    if (!L.on) continue;
+    if (!L.on) { if (L.kind === 'window' && o.unlit !== false) darkWindow(q, dd, W, H, L); continue; }
     const I = clamp01((L.intensity ?? 70) / 100), sz = (L.size ?? 50) / 100;
     let [cr, cg, cb] = lin3(hex(L.color));
     const cx = L.x * W, cy = L.y * H;
     // her pencere birebir aynı yanmasın: kimliğe bağlı küçük sıcaklık ve parlaklık farkı (yalnız otomatik önerilenlerde)
     let vary = 1;
     if (L.kind === 'window' && L.auto) {
-      let h = 2166136261; for (const ch of String(L.id || '')) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-      const u = ((h >>> 0) % 1000) / 1000, v = ((h >>> 10) % 1000) / 1000;
-      vary = 0.72 + 0.4 * v; const t = (u - 0.5) * 0.5; cg = Math.max(0.05, cg * (1 + t * 0.35)); cb = Math.max(0.01, cb * (1 + t));
+      const vary0 = (o.variety ?? 50) / 100, rnd = seeded(L.id);
+      const u = rnd(), v = rnd();
+      vary = 1 - vary0 * 0.5 + vary0 * 0.7 * v; const t = (u - 0.5) * vary0; cg = Math.max(0.05, cg * (1 + t * 0.35)); cb = Math.max(0.01, cb * (1 + t));
     }
     const cl = Math.max(cr, cg, cb) || 1; cr /= cl; cg /= cl; cb /= cl;
-    if (L.kind === 'window') {
-      const ww = Math.max(2, L.w * W), wh = Math.max(2, L.h * H), x0 = cx - ww / 2, y0 = cy - wh / 2, x1 = x0 + ww, y1 = y0 + wh;
-      const mk2 = windowMask(L), mAt = mk2 ? (x, y) => { const mx = Math.min(mk2.w - 1, Math.max(0, ((x - x0 + 0.5) / ww * mk2.w) | 0)), my = Math.min(mk2.h - 1, Math.max(0, ((y - y0 + 0.5) / wh * mk2.h) | 0)); return mk2.v[my * mk2.w + mx] / 255; } : () => 1;
-      const Ie = I * vary;
-      // gündüz camın ortalama parlaklığı: çerçeve/kayıt (açık) ile cam (koyu) ayrımı için
-      let mean = 0, cnt = 0;
-      const ix0 = Math.max(0, Math.floor(x0)), ix1 = Math.min(W, Math.ceil(x1)), iy0 = Math.max(0, Math.floor(y0)), iy1 = Math.min(H, Math.ceil(y1));
-      if (dd) for (let y = iy0; y < iy1; y++) for (let x = ix0; x < ix1; x++) { if (mAt(x, y) < 0.5) continue; const p = (y * W + x) * 4; mean += lumOf(dd[p], dd[p + 1], dd[p + 2]) / 255; cnt++; }
-      mean = cnt ? mean / cnt : 0.4;
-      const soft = Math.max(0.8, Math.min(ww, wh) * 0.06);
-      // 1) camın içi: sıcak oda ışığı; tavan tarafı biraz daha parlak, ortası dolu, kenarlar hafif koyu
-      for (let y = iy0; y < iy1; y++) for (let x = ix0; x < ix1; x++) {
-        const mw = mAt(x, y); if (mw <= 0.01) continue;
-        const edge = clamp01(Math.min(x + 0.5 - x0, x1 - x - 0.5, y + 0.5 - y0, y1 - y - 0.5) / soft + 0.5);
-        const p = (y * W + x) * 4;
-        const dl = dd ? lumOf(dd[p], dd[p + 1], dd[p + 2]) / 255 : mean;
-        const glass = clamp01(0.95 + (mean - dl) * 2.6); // gündüz açık görünen çıta karanlık silüet kalır
-        const vy = (y + 0.5 - y0) / wh, vx = Math.abs((x + 0.5 - x0) / ww - 0.5) * 2;
-        const room = 0.5 + 0.5 * (1 - vy) ** 1.3 - 0.2 * vx * vx; // tavan ışığı yukarıda
-        const tex = dd ? 0.85 + 0.3 * clamp01(0.5 + (dl - mean) * 1.5) : 1; // içerideki perde/eşya dokusu
-        const em = Math.min(0.97, Ie * 1.1 * room * tex);
-        const a = clamp01(glass * mw * edge);
-        const nr = L8[q[p]], ng = L8[q[p + 1]], nb = L8[q[p + 2]];
-        q[p] = toG(nr + (em * cr - nr) * a); q[p + 1] = toG(ng + (em * cg - ng) * a); q[p + 2] = toG(nb + (em * cb - nb) * a);
-      }
-      // 2) etrafa taşan ışık: aşağı doğru genişleyen yansıma (pervaz, duvar, zemin) + havada hafif parıltı
-      const R = Math.max(ww, wh) * (0.6 + 1.6 * sz) * (0.4 + glowK);
-      const down = wh * (0.9 + 2.2 * sz) * (0.4 + glowK);
-      const gx0 = Math.max(0, Math.floor(x0 - R)), gx1 = Math.min(W - 1, Math.ceil(x1 + R)), gy0 = Math.max(0, Math.floor(y0 - R * 0.6)), gy1 = Math.min(H - 1, Math.ceil(y1 + down));
-      const spillK = Ie * glowK * 0.38, haloK = Ie * glowK * 0.1, hr = Math.max(ww, wh) * 0.45;
-      for (let y = gy0; y <= gy1; y++) for (let x = gx0; x <= gx1; x++) {
-        const inside = x >= x0 && x < x1 && y >= y0 && y < y1;
-        if (inside && mAt(x, y) > 0.5) continue;
-        const dx = x < x0 ? x0 - x : x >= x1 ? x - x1 + 1 : 0, dyU = y < y0 ? y0 - y : 0, dyD = y >= y1 ? y - y1 + 1 : 0;
-        // aşağıda: pencere genişliğinden başlayıp açılan yamuk
-        let e = 0;
-        if (dyD > 0) { const sp = ww * 0.45 + dyD * 0.55; e = Math.exp(-dyD / down * 2.2) * Math.exp(-(dx * dx) / (sp * sp)); }
-        const d = Math.hypot(dx, dyU + dyD * 0.7);
-        e = Math.max(e, Math.exp(-d / (R * 0.35)) * 0.45);
-        const halo = Math.exp(-(d * d) / (hr * hr));
-        light((y * W + x) * 4, cr, cg, cb, e * spillK, halo * haloK);
-      }
-      continue;
-    }
+    if (L.kind === 'window') { litWindow(q, dd, W, H, L, cr, cg, cb, I * vary, sz, glowK, light, o.curtains ?? 35); continue; }
     // nokta ışıklar: kaynak (parlak çekirdek) + yüzeylere düşen ışık (uzaklıkla azalır) + havada hale
     const base = { lamp: 0.06, street: 0.13, candle: 0.022, pool: 0.14 }[L.kind] || 0.06;
     const R = S * base * (0.35 + 1.3 * sz) * (0.5 + glowK);
@@ -306,13 +216,136 @@ export function addLights(nightImg, dayImg, lights, o = {}) {
   return out;
 }
 
+
+// ——— pencere ışığı (yeni motor) ———
+// Camın içi: odanın tavan ışığı (üstte parlak), içerideki eşyanın gölgesi (altta koyu), perde ya da jaluzi;
+// kayıt ve çerçeve koyu siluet kalır, kenarına ince ışık vurur; camın üstüne hafif soğuk gök yansıması düşer.
+// Dışarı: pencere boşluğunun yan yüzleri ve denizlik parlar, duvara aşağı doğru açılan ışık düşer, havada hafif hale olur.
+const STYLES = ['room', 'room', 'curtain', 'blind', 'room', 'curtain'];
+export function windowStyle(L, curtains = 35) {
+  if (L.style && L.style !== 'auto') return L.style;
+  const r = seeded(L.id + 's'); const u = r();
+  if (u < curtains / 100 * 0.75) return 'curtain';
+  if (u < curtains / 100) return 'blind';
+  return STYLES[(r() * 2) | 0] === 'room' ? 'room' : 'room';
+}
+function winGeom(L, W, H) {
+  const ww = Math.max(2, L.w * W), wh = Math.max(2, L.h * H), x0 = L.x * W - ww / 2, y0 = L.y * H - wh / 2;
+  const mk2 = windowMask(L);
+  const mAt = mk2 ? (x, y) => { const mx = Math.min(mk2.w - 1, Math.max(0, ((x - x0 + 0.5) / ww * mk2.w) | 0)), my = Math.min(mk2.h - 1, Math.max(0, ((y - y0 + 0.5) / wh * mk2.h) | 0)); return mk2.v[my * mk2.w + mx] / 255; } : () => 1;
+  return { ww, wh, x0, y0, x1: x0 + ww, y1: y0 + wh, mAt, ix0: Math.max(0, Math.floor(x0)), ix1: Math.min(W, Math.ceil(x0 + ww)), iy0: Math.max(0, Math.floor(y0)), iy1: Math.min(H, Math.ceil(y0 + wh)) };
+}
+// yanmayan pencere: cam koyu, üstünde gecenin soğuk yansıması
+function darkWindow(q, dd, W, H, L) {
+  const g = winGeom(L, W, H);
+  for (let y = g.iy0; y < g.iy1; y++) for (let x = g.ix0; x < g.ix1; x++) {
+    const mw = g.mAt(x, y); if (mw <= 0.01) continue;
+    const p = (y * W + x) * 4, vy = (y + 0.5 - g.y0) / g.wh;
+    const refl = 0.003 + 0.009 * (1 - vy) ** 2; // üstte gök yansıması
+    const a = mw * 0.75;
+    const r = L8[q[p]], gg = L8[q[p + 1]], b = L8[q[p + 2]];
+    q[p] = toG(r + (r * 0.35 + refl * 0.55 - r) * a); q[p + 1] = toG(gg + (gg * 0.35 + refl * 0.75 - gg) * a); q[p + 2] = toG(b + (b * 0.4 + refl * 1.15 - b) * a);
+  }
+}
+function litWindow(q, dd, W, H, L, cr, cg, cb, Ie, sz, glowK, light, curtains = 35) {
+  const g = winGeom(L, W, H), { ww, wh, x0, y0, x1, y1, mAt, ix0, ix1, iy0, iy1 } = g;
+  const style = windowStyle(L, L.curtains ?? curtains), rnd = seeded(L.id + 'r');
+  // gündüz camın ortalama parlaklığı (çerçeve/kayıt ile camı ayırmak için, maske yoksa)
+  let mean = 0, cnt = 0;
+  if (dd) for (let y = iy0; y < iy1; y++) for (let x = ix0; x < ix1; x++) { if (mAt(x, y) < 0.5) continue; const p = (y * W + x) * 4; mean += lumOf(dd[p], dd[p + 1], dd[p + 2]) / 255; cnt++; }
+  mean = cnt ? mean / cnt : 0.4;
+  const hasMask = !!L.m;
+  const soft = Math.max(0.8, Math.min(ww, wh) * 0.05);
+  // perde rengi: sıcak krem ya da hafif renkli; jaluzi aralığı
+  const ct = rnd(), curt = [1, 0.93 - ct * 0.1, 0.8 - ct * 0.15], slat = Math.max(2, wh / (9 + rnd() * 6));
+  const fold = 3 + ((rnd() * 4) | 0), phase = rnd() * 6.28;
+  const lampX = 0.3 + rnd() * 0.4; // tavan lambası yatayda biraz yana kayabilir
+  for (let y = iy0; y < iy1; y++) for (let x = ix0; x < ix1; x++) {
+    const mw = mAt(x, y); if (mw <= 0.01) continue;
+    const edge = clamp01(Math.min(x + 0.5 - x0, x1 - x - 0.5, y + 0.5 - y0, y1 - y - 0.5) / soft + 0.5);
+    const p = (y * W + x) * 4;
+    const dl = dd ? lumOf(dd[p], dd[p + 1], dd[p + 2]) / 255 : mean;
+    const glass = hasMask ? 1 : clamp01(0.95 + (mean - dl) * 2.6);
+    const vy = (y + 0.5 - y0) / wh, vx = (x + 0.5 - x0) / ww;
+    let em, tr = cr, tg2 = cg, tb = cb;
+    if (style === 'curtain') {
+      // ışık perdenin arkasından süzülür: düz, yumuşak, dikey kıvrımlar
+      const f = 0.9 + 0.1 * Math.sin(vx * fold * 6.283 + phase);
+      em = Ie * 0.95 * f * (0.8 + 0.2 * (1 - vy));
+      tr = cr * curt[0]; tg2 = cg * curt[1]; tb = cb * curt[2];
+    } else if (style === 'blind') {
+      const ph = ((y + 0.5 - y0) % slat) / slat;
+      const sl = 0.62 + 0.3 * Math.cos(ph * 6.283) ** 2; // ışık çıtaların arasından, yumuşak geçişle
+      em = Ie * 1.0 * sl * (0.65 + 0.35 * (1 - vy));
+    } else {
+      // oda: tavandaki lamba üstte parlak, aşağıda eşya ve zemin daha koyu; yanlara doğru azalır
+      const dx = vx - lampX, top = Math.exp(-(dx * dx) / 0.18) * (1 - vy) ** 1.2;
+      const floor = vy > 0.72 ? 0.62 + 0.38 * (1 - (vy - 0.72) / 0.28) : 1;
+      const tex = dd ? 0.82 + 0.36 * clamp01(0.5 + (dl - mean) * 1.6) : 1; // içerideki perde/eşya izi
+      em = Ie * (0.42 + 0.7 * top) * floor * tex;
+    }
+    em = Math.min(0.97, em * 1.12);
+    // soğuk gök yansıması camın üst kısmında (Fresnel), ışığı az olan camda daha belirgin
+    const refl = (0.035 + 0.05 * (1 - vy) ** 3) * (1 - Math.min(1, em * 1.4));
+    const a = clamp01(glass * mw * edge);
+    const nr = L8[q[p]], ng = L8[q[p + 1]], nb = L8[q[p + 2]];
+    q[p] = toG(nr + (em * tr + refl * 0.5 - nr) * a); q[p + 1] = toG(ng + (em * tg2 + refl * 0.7 - ng) * a); q[p + 2] = toG(nb + (em * tb + refl * 1.1 - nb) * a);
+  }
+  // kayıt ve çerçevenin cama bakan kenarına ince ışık (iç kenar parlaması)
+  if (hasMask) for (let y = iy0 + 1; y < iy1 - 1; y++) for (let x = ix0 + 1; x < ix1 - 1; x++) {
+    if (mAt(x, y) > 0.5) continue;
+    const nb = mAt(x - 1, y) + mAt(x + 1, y) + mAt(x, y - 1) + mAt(x, y + 1); if (nb < 0.5) continue;
+    light((y * W + x) * 4, cr, cg, cb, Ie * 0.35, Ie * 0.05);
+  }
+  // dışarı taşan ışık
+  const R = Math.max(ww, wh) * (0.6 + 1.6 * sz) * (0.4 + glowK);
+  const down = wh * (0.9 + 2.2 * sz) * (0.4 + glowK);
+  const gx0 = Math.max(0, Math.floor(x0 - R)), gx1 = Math.min(W - 1, Math.ceil(x1 + R)), gy0 = Math.max(0, Math.floor(y0 - R * 0.6)), gy1 = Math.min(H - 1, Math.ceil(y1 + down));
+  const dim = style === 'curtain' ? 0.85 : style === 'blind' ? 0.7 : 1;
+  const spillK = Ie * glowK * 0.38 * dim, haloK = Ie * glowK * 0.1 * dim, hr = Math.max(ww, wh) * 0.45;
+  const sillH = Math.max(1.5, wh * 0.06), reveal = Math.max(1.5, Math.min(ww, wh) * 0.07);
+  for (let y = gy0; y <= gy1; y++) for (let x = gx0; x <= gx1; x++) {
+    const inside = x >= x0 && x < x1 && y >= y0 && y < y1;
+    if (inside && mAt(x, y) > 0.5) continue;
+    const dx = x < x0 ? x0 - x : x >= x1 ? x - x1 + 1 : 0, dyU = y < y0 ? y0 - y : 0, dyD = y >= y1 ? y - y1 + 1 : 0;
+    let e = 0;
+    if (dyD > 0) { const sp = ww * 0.45 + dyD * 0.55; e = Math.exp(-dyD / down * 2.2) * Math.exp(-(dx * dx) / (sp * sp)); }
+    const d = Math.hypot(dx, dyU + dyD * 0.7);
+    e = Math.max(e, Math.exp(-d / (R * 0.35)) * 0.45);
+    // pencere boşluğunun yan yüzleri (söve) ve denizlik: pencereye bitişik ince bant güçlü aydınlanır
+    if (!inside && d < reveal) e += (1 - d / reveal) * 1.1;
+    if (dyD > 0 && dyD < sillH && dx < ww * 0.05) e += 1.4 * (1 - dyD / sillH);
+    const halo = Math.exp(-(d * d) / (hr * hr));
+    light((y * W + x) * 4, cr, cg, cb, e * spillK, halo * haloK);
+  }
+}
+
 // tek çağrıda: gece + ışıklar (iş parçacığında çalışır)
 export function nightRender(img, o = {}) {
   const n = nightGrade(img, o.grade || {});
   return addLights(n, img, o.lights || [], o.grade || {});
 }
-export function suggestLights(img) {
-  const wins = findWindows(img);
-  // gece her oda yanmaz: çok pencereli cephede yaklaşık her dördüncüsü kapalı başlar (dokunarak yakılabilir)
-  return wins.map((r, i) => makeLight('window', r.x, r.y, { w: r.w * 1.02, h: r.h * 1.02, auto: true, on: wins.length < 8 || ((i * 7 + 3) % 4) !== 0 }));
+// pencereleri bul ve yak: her pencerenin camı çerçeveden ayrılır (kayıtlar koyu kalır),
+// gece her oda yanmaz: "lit" oranı kadarı yanar (hangi pencerelerin yanacağı kimliğe bağlı, her açılışta aynı)
+export function suggestLights(img, o = {}) {
+  const lit = o.lit ?? 80, temp = o.temp ?? 3000;
+  const W = img.width, H = img.height;
+  const wins = detectWindows(img, { max: o.max ?? 40 });
+  return wins.map((r, i) => {
+    const box = { x0: Math.round((r.x - r.w / 2) * W), y0: Math.round((r.y - r.h / 2) * H), x1: Math.round((r.x + r.w / 2) * W) - 1, y1: Math.round((r.y + r.h / 2) * H) - 1 };
+    const m = maskToB64(glassMask(img, box));
+    const L = makeLight('window', r.x, r.y, { w: r.w, h: r.h, auto: true, m, temp, color: kelvinHex(temp), glass: r.glass });
+    L.on = (wins.length < 4 && lit >= 50) || seeded(L.id + 'on')() * 100 < lit || (i === 0 && lit > 0);
+    return L;
+  });
 }
+// "Yanan pencere oranı" kaydırıcısı: otomatik bulunan pencerelerden hangilerinin yanacağı (her pencerenin kendi sabit zarı)
+export function applyLit(lights, lit) {
+  for (const L of lights) if (L.kind === 'window' && L.auto) L.on = seeded(L.id + 'on')() * 100 < lit;
+  return lights;
+}
+// pencere ışığının sıcaklığı (Kelvin): renk de buna göre ayarlanır
+export function setTemp(L, K) { L.temp = Math.round(K); L.color = kelvinHex(K); return L; }
+export const WINDOW_STYLES = [
+  { id: 'auto', label: 'Karışık' }, { id: 'room', label: 'Oda' }, { id: 'curtain', label: 'Perde' }, { id: 'blind', label: 'Jaluzi' },
+];

@@ -1,7 +1,8 @@
 // Gece stüdyosu ekranı: gündüz fotoğrafını tek tuşla geceye çevir, pencereleri bul, her ışığı tek tek yak/söndür.
 // Her zaman gündüz aslından yeniden hesaplanır: ayarlar ve ışıklar katmanda saklanır, sonradan tekrar açılıp değiştirilebilir.
-import { h, btn, toast, sheet, slider, toggle, colorField } from './dom.js';
-import { NIGHT_DEFAULTS, LIGHT_KINDS, kindOf, makeLight, suggestLights, addLights } from '../core/night.js';
+import { h, btn, toast, sheet, slider, toggle, colorField, segmented } from './dom.js';
+import { NIGHT_DEFAULTS, LIGHT_KINDS, kindOf, makeLight, suggestLights, addLights, applyLit, setTemp, WINDOW_STYLES } from '../core/night.js';
+import { windowAt, glassMask, maskToB64 } from '../core/windows.js';
 import { runAsync } from './advanced.js';
 import { cache as assetCache, assetCanvas, importCanvasAsset, downscale, loadAssets } from './assets.js';
 import { getAsset } from '../core/store.js';
@@ -78,6 +79,16 @@ export async function openNight(ed, layerId) {
       return true;
     } catch (e) { console.warn('pencere şekli', e); return false; }
   }
+  // modelsiz: dokunulan pencereyi renkten büyütüp kenarlara oturt, kayıtları (çıtaları) çıkar
+  function localFit(l, x, y) {
+    try {
+      const r = windowAt(day, x, y); if (!r) return false;
+      Object.assign(l, { x: r.x, y: r.y, w: r.w, h: r.h, glass: r.glass });
+      const box = { x0: Math.round((r.x - r.w / 2) * PW), y0: Math.round((r.y - r.h / 2) * PH), x1: Math.round((r.x + r.w / 2) * PW) - 1, y1: Math.round((r.y + r.h / 2) * PH) - 1 };
+      l.m = maskToB64(glassMask(day, box));
+      return true;
+    } catch (e) { console.warn('pencere oturtma', e); return false; }
+  }
   async function regrade() {
     clearTimeout(gtimer); busy = true; busyTag.classList.remove('hidden');
     try { nightBase = await runAsync('nightgrade', day, grade); }
@@ -102,6 +113,7 @@ export async function openNight(ed, layerId) {
     if (hit) { sel = hit.id; drag = { id: hit.id, dx: x - hit.x, dy: y - hit.y, moved: false }; ov.setPointerCapture?.(e.pointerId); }
     else {
       const l = makeLight(kind, clamp(x, 0, 1), clamp(y, 0, 1)); lights.push(l); sel = l.id;
+      if (l.kind === 'window') { setTemp(l, grade.temp); localFit(l, x, y); }
       if (l.kind === 'window' && aiReady()) { busyTag.textContent = 'Pencere şekli bulunuyor…'; busyTag.classList.remove('hidden');
         fitShape(l).then(ok => { busyTag.classList.add('hidden'); busyTag.textContent = 'Hesaplanıyor…'; if (ok) { drawList(); paint(); } }); }
     }
@@ -136,6 +148,9 @@ export async function openNight(ed, layerId) {
         slider({ label: 'Yayılma', value: l.size, min: 0, max: 100, unit: '%', onInput: v => { l.size = v; paint(); } }),
         l.kind === 'window' ? slider({ label: 'Genişlik', value: Math.round(l.w * 100), min: 1, max: 60, unit: '%', onInput: v => { l.w = v / 100; paint(); } }) : null,
         l.kind === 'window' ? slider({ label: 'Yükseklik', value: Math.round(l.h * 100), min: 1, max: 60, unit: '%', onInput: v => { l.h = v / 100; paint(); } }) : null,
+        l.kind === 'window' ? slider({ label: 'Sıcaklık', value: l.temp || grade.temp, min: 2200, max: 6500, step: 100, unit: 'K', onInput: v => { setTemp(l, v); paint(); }, onChange: () => drawList() }) : null,
+        l.kind === 'window' ? h('div', { class: 'tiny' }, 'İçerisi:') : null,
+        l.kind === 'window' ? segmented(WINDOW_STYLES.map(st => ({ value: st.id, label: st.label })), l.style || 'auto', v => { l.style = v; paint(); }, { cls: 'night-style' }) : null,
         colorField('Işık rengi', l.color, v => { l.color = v; paint(); }, v => { l.color = v; paint(); }),
         l.kind === 'window' ? h('div', { class: 'btnrow' },
           aiReady() ? btn(l.m ? 'Şekli yeniden bul' : 'Şeklini bul', async () => { const ok = await fitShape(l); toast(ok ? 'Pencerenin şekli bulundu' : 'Şekil bulunamadı, dikdörtgen kaldı', { ms: 1600 }); drawList(); paint(); }, { icon: 'wand', cls: 'sm', id: 'night-fit' }) : null,
@@ -151,7 +166,7 @@ export async function openNight(ed, layerId) {
   }
   const findBtn = btn('Pencereleri bul', async () => {
     if (busy) return;
-    const found = suggestLights(day).filter(n => !lights.some(l => l.kind === 'window' && Math.abs(l.x - n.x) < 0.02 && Math.abs(l.y - n.y) < 0.02));
+    const found = suggestLights(day, { lit: grade.lit, temp: grade.temp }).filter(n => !lights.some(l => l.kind === 'window' && Math.abs(l.x - n.x) < 0.02 && Math.abs(l.y - n.y) < 0.02));
     lights.push(...found); drawList(); paint();
     // tanıma modeli varsa her pencerenin gerçek şeklini çıkar (kemer, çerçeve, yamuk açı)
     let shaped = 0;
@@ -171,7 +186,7 @@ export async function openNight(ed, layerId) {
     toast(found.length ? `${found.length} pencere bulundu ve yakıldı${shaped ? `, ${shaped} tanesinin tam şekli çıkarıldı` : ''}. Yanlış olanlara dokunup söndürebilirsin.` : 'Yeni pencere bulunamadı; pencerelere dokunarak kendin ekleyebilirsin.', { ms: 2800 });
   }, { icon: 'wand', cls: 'sm', id: 'night-find' });
   const aiHint = h('div', { class: 'tiny', id: 'night-ai-hint' });
-  checkAI().then(st => { aiHint.textContent = st.base ? 'Tanıma modeli hazır: dokunduğun pencere tam şekliyle yanar.' : 'Tanıma modeli inince pencereler tam şekliyle seçilir (Ayarlar > Tanıma modeli).'; }).catch(() => {});
+  checkAI().then(st => { aiHint.textContent = st.base ? 'Tanıma modeli hazır: dokunduğun pencere tam şekliyle yanar.' : 'Dokunduğun pencere kenarlarına oturur. Tanıma modeli inince kemerli ve yamuk pencereler de tam şekliyle seçilir.'; }).catch(() => {});
 
   const gradeBox = h('div', { class: 'col' },
     slider({ label: 'Gece', value: grade.strength, min: 0, max: 100, unit: '%', onInput: v => { grade.strength = v; soon(); }, onChange: v => { grade.strength = v; soon(0); } }),
@@ -179,6 +194,14 @@ export async function openNight(ed, layerId) {
     slider({ label: 'Akşam tonu', value: grade.dusk, min: 0, max: 100, unit: '%', onInput: v => { grade.dusk = v; soon(); }, onChange: v => { grade.dusk = v; soon(0); } }),
     slider({ label: 'Yıldız', value: grade.stars, min: 0, max: 100, unit: '%', onInput: v => { grade.stars = v; soon(); }, onChange: v => { grade.stars = v; soon(0); } }),
     slider({ label: 'Işık taşması', value: grade.glow, min: 0, max: 100, unit: '%', onInput: v => { grade.glow = v; paint(); } }));
+
+  const winBox = h('div', { class: 'col', id: 'night-winbox' },
+    h('b', {}, 'Pencere ışıkları'),
+    slider({ label: 'Yanan pencere oranı', value: grade.lit, min: 0, max: 100, unit: '%', onInput: v => { grade.lit = v; applyLit(lights, v); paint(); }, onChange: () => drawList() }),
+    slider({ label: 'Işık sıcaklığı', value: grade.temp, min: 2200, max: 6500, step: 100, unit: 'K', onInput: v => { grade.temp = v; lights.forEach(l => l.kind === 'window' && setTemp(l, v)); paint(); }, onChange: () => drawList() }),
+    slider({ label: 'Çeşitlilik', value: grade.variety, min: 0, max: 100, unit: '%', onInput: v => { grade.variety = v; paint(); } }),
+    slider({ label: 'Perde ve jaluzi', value: grade.curtains, min: 0, max: 100, unit: '%', onInput: v => { grade.curtains = v; paint(); } }),
+    h('div', { class: 'tiny' }, 'Düşük sıcaklık (2700 K) ev lambası gibi sarı, yüksek sıcaklık (5000 K üstü) ofis ışığı gibi beyazdır.'));
 
   const holdBtn = btn('Gündüz', () => {}, { icon: 'eye', cls: 'sm', id: 'night-before' });
   holdBtn.addEventListener('pointerdown', () => { before = true; paint(); });
@@ -220,7 +243,7 @@ export async function openNight(ed, layerId) {
     h('div', { class: 'btnrow adv-actions' }, holdBtn, backBtn, applyBtn),
     h('div', { class: 'col adv-controls' },
       h('div', { class: 'hint' }, 'Gündüz fotoğrafını geceye çevirir. Işığa dokununca yanar ya da söner, sürükleyince yeri değişir.'),
-      gradeBox, h('div', { class: 'btnrow' }, findBtn), aiHint, h('div', { class: 'tiny' }, 'Yeni ışık türü (seçip fotoğrafa dokun):'), kinds, list,
+      gradeBox, h('div', { class: 'btnrow' }, findBtn), winBox, aiHint, h('div', { class: 'tiny' }, 'Yeni ışık türü (seçip fotoğrafa dokun):'), kinds, list,
       h('div', { class: 'tiny warn' }, 'Bu fotoğraftaki gerçeği değiştirir. Dışa aktarmada "Temsili görseldir" yazısını eklemeyi hatırlatırım.')));
   const s = sheet({ title: 'Gece stüdyosu', cls: 'adv-sheet', full: true, body });
   paint(); regrade();

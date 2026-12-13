@@ -1,6 +1,20 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.24.0';
+export const VERSION = '0.25.0';
 export const CHANGES = [
+  {
+    v: '0.25.0', date: '2026-12-13', title: 'Gece stüdyosu: yeni pencere ışığı motoru',
+    items: [
+      'Pencereleri bul baştan yazıldı: cephedeki pencere sıralarını tanır, sıradaki eksik pencereleri de tamamlar; gökyüzü, ağaç dalı ve gölge şeritleri pencere sayılmaz',
+      'Pencere bölmeleri tek pencerede birleşir; kayıt ve çıtalar karanlık kalır, ışık yalnız camdan gelir',
+      'Her pencerenin içi farklı yanar: tavan lambalı oda, perde arkası yumuşak ışık ya da jaluzi aralığından süzülen ışık',
+      'Işık pencere boşluğunun yanlarına ve denizliğe vurur, duvara aşağı doğru yayılır; camın üstünde gecenin soğuk yansıması olur',
+      'Gece her oda yanmaz: “Yanan pencere oranı” kaydırıcısıyla kaçının yanacağını seçersin, hangi pencerelerin yandığı her açılışta aynı kalır',
+      'Sönük pencereler artık gündüz rengiyle kalmaz, gece camı gibi koyulaşır',
+      '“Işık sıcaklığı” (Kelvin): 2700 K ev lambası sarısı, 5000 K üstü ofis beyazı; her pencereye ayrı da verilebilir',
+      '“Çeşitlilik” ve “Perde ve jaluzi” kaydırıcıları; her pencerede Oda / Perde / Jaluzi seçimi',
+      'Tanıma modeli inmemiş olsa da dokunduğun pencere kenarlarına kendiliğinden oturur',
+    ],
+  },
   {
     v: '0.24.0', date: '2026-12-13', title: 'Yeni renk ve ışık motoru: karanlık yerinde açılır, renk kayması düzelir',
     items: [
