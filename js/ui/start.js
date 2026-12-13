@@ -119,6 +119,7 @@ export async function renderStart(app) {
   const clients = await listClients().catch(() => []);
   const tplLast = (await kv.get('tplLast').catch(() => null)) || {};
   const last = { clientName: clients.find(c => c.id === tplLast.clientId)?.name || '' };
+  const apNew = await import('./approval.js').then(m => m.approvalUnseen()).catch(() => 0);
   const cal = await import('./calendar.js').then(m => m.calendarSummary()).catch(() => ({ total: 0, today: 0, late: 0, upcoming: 0 }));
   const brandGrid = h('div', { class: 'grid' },
     h('button', { class: 'tile accent', type: 'button', id: 'ws-templates', onclick: () => app.openTemplates({}) }, icon('stack'), h('b', {}, 'Şablondan başla'), h('small', {}, 'Yeni ilan, satıldı, menü, kampanya… müşterinin logosu ve renkleriyle')),
@@ -127,7 +128,7 @@ export async function renderStart(app) {
     h('button', { class: 'tile' + (cal.today || cal.late ? ' accent' : ''), type: 'button', id: 'ws-calendar', onclick: () => app.openCalendar() }, icon('clock'), h('b', {}, 'İçerik takvimi'),
       h('small', {}, cal.today ? `Bugün ${cal.today} gönderi paylaşılacak` : cal.late ? `${cal.late} gönderinin tarihi geçti` : cal.upcoming ? `${cal.upcoming} planlı gönderi` : 'Kime, ne zaman, ne paylaşılacak')),
     h('button', { class: 'tile', type: 'button', id: 'ws-floorplan', onclick: () => newFromPreset(app, 'post45').then(async () => { const { openFloorPlan } = await import('./floorplan.js'); if (app.editor) openFloorPlan(app.editor.api); }) }, icon('grid'), h('b', {}, 'Kat planı'), h('small', {}, 'Oda adı ve ölçüsünü yaz, m²’li plan gönderisi hazır')),
-    h('button', { class: 'tile', type: 'button', id: 'ws-approval', onclick: () => import('./approval.js').then(m => m.openApproval(app)) }, icon('share'), h('b', {}, 'Onay linki'), h('small', {}, 'Müşteri hesap açmadan onaylar ya da düzeltme ister')),
+    h('button', { class: 'tile' + (apNew ? ' accent' : ''), type: 'button', id: 'ws-approval', onclick: () => import('./approval.js').then(m => m.openApproval(app)) }, icon('share'), h('b', {}, 'Onay linki'), h('small', {}, apNew ? `${apNew} linke yeni yanıt geldi` : 'Müşteri hesap açmadan onaylar ya da düzeltme ister'), apNew ? h('span', { class: 'badge-dot', id: 'ws-approval-badge' }, String(apNew)) : null),
     h('button', { class: 'tile', type: 'button', id: 'ws-special', onclick: () => import('./specialdays.js').then(m => m.openSpecialDays(app)) }, icon('gift'), h('b', {}, 'Özel günler'), h('small', {}, 'Bayram, kandil, anneler günü… yaklaşanları hazırla, takvime koy')),
     h('button', { class: 'tile', type: 'button', id: 'ws-shots', onclick: () => import('./shotlist.js').then(m => m.openShotList(app)) }, icon('camera'), h('b', {}, 'Çekim yardımcısı'), h('small', {}, 'Mesleğe göre çekim listesi, altın saat ve cephe saati')),
     h('button', { class: 'tile', type: 'button', id: 'ws-report', onclick: () => import('./report.js').then(m => m.openReport(app)) }, icon('report'), h('b', {}, 'Aylık rapor'), h('small', {}, 'Müşteriye o ay yaptığın işler ve paylaşımlar, tek PDF')),

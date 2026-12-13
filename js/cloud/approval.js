@@ -33,6 +33,13 @@ export function approvalApi({ fetch: f = (...a) => fetch(...a), projectId, apiKe
       const j = await req(f, `${B}/${id}?key=${encodeURIComponent(apiKey)}`, { method: 'GET' });
       return fromFields(j?.fields || {});
     },
+    // Sahip tarafı yenileme: yalnız yanıtlar ve süre (tasarım görselleri her seferinde indirilmez)
+    async answers(id) {
+      if (!validId(id)) throw new ApprovalError('Bu onay linki geçersiz.', 'missing');
+      const m = ['answers', 'answeredAt', 'exp'].map(k => 'mask.fieldPaths=' + k).join('&');
+      const j = await req(f, `${B}/${id}?${m}&key=${encodeURIComponent(apiKey)}`, { method: 'GET' });
+      return fromFields(j?.fields || {});
+    },
     // Müşteri yanıtı: yalnız answers ve answeredAt değişir
     async answer(id, patch) {
       if (!validId(id)) throw new ApprovalError('Bu onay linki geçersiz.', 'missing');

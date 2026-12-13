@@ -891,3 +891,21 @@ html.ap-mode #app{position:static;height:auto;overflow:visible}
 .start-b, .cl-edit { width: 100%; box-sizing: border-box; min-width: 0; }
 .cl-edit .cl-sec, .cl-edit .field, .cl-edit .col, .cl-edit .grid2 > * { min-width: 0; }
 .cl-edit .cl-sec { overflow-wrap: anywhere; }
+/* Bildirim kartları (onay yanıtları vb.) */
+#notices { position: fixed; top: calc(60px + var(--safe-t)); right: 12px; z-index: 85; display: flex; flex-direction: column; gap: 8px; width: min(380px, calc(100vw - 24px)); pointer-events: none; }
+.notice { pointer-events: auto; display: flex; gap: 8px; align-items: flex-start; background: #23262d; border: 1px solid var(--line2); border-left: 3px solid var(--acc, #4f8cff); border-radius: 12px; padding: 10px 8px 10px 12px; box-shadow: 0 10px 28px #000a; animation: ntIn .2s ease-out; }
+.notice.fix { border-left-color: #ffb84d; } .notice.ok { border-left-color: var(--ok); }
+.notice.out { opacity: 0; transform: translateY(-6px); transition: .18s; }
+.notice .nt-body { flex: 1; min-width: 0; } .notice .nt-body b { display: block; font-size: 14px; }
+.notice .nt-body p { margin: 4px 0 0; font-size: 13px; color: var(--tx2); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7.5em; overflow: auto; }
+.notice .nt-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.notice .nt-x { background: none; border: 0; color: inherit; opacity: .6; padding: 4px; cursor: pointer; } .notice .nt-x .ic { width: 18px; height: 18px; }
+@keyframes ntIn { from { opacity: 0; transform: translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) { .notice { animation: none; } }
+.tile .badge-dot { position: absolute; top: 8px; right: 8px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #ffb84d; color: #1b1b1b; font: 700 12px/20px system-ui; text-align: center; }
+.ap-client { display: flex; flex-direction: column; gap: 8px; }
+.ap-client .ap-c-row { display: flex; gap: 10px; align-items: center; padding: 8px; border: 1px solid var(--line2); border-radius: 10px; }
+.ap-client .ap-c-row img { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; }
+.ap-client small.fix, .ap-dec small.fix { color: #ffcf85; } .ap-client small.ok, .ap-dec small.ok { color: var(--ok); }
+.ap-sent.new { outline: 2px solid #ffb84d; }
+.badge.new { background: #ffb84d; color: #1b1b1b; border-color: #ffb84d; margin-right: 6px; }

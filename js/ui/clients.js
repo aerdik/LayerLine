@@ -133,6 +133,7 @@ export async function openClientEditor(app, id, { fresh = false } = {}) {
     btn('Onay linki', async () => { await flush(); (await import('./approval.js')).openApproval(app, { clientId: c.id }); }, { icon: 'share', cls: 'block', id: 'cl-approval' }));
 
   const sec = (title, idAttr, ...kids) => h('section', { class: 'cl-sec', id: idAttr }, h('h2', {}, title), ...kids);
+  const apBlock = await import('./approval.js').then(m => m.clientApprovalBlock(app, c.id, flush)).catch(() => null);
 
   // Genel
   const nameI = h('input', { class: 'inp', value: c.name, id: 'cl-name', oninput: () => { c.name = nameI.value.trim() || 'Adsız müşteri'; titleEl.textContent = c.name; save(); } });
@@ -300,7 +301,7 @@ export async function openClientEditor(app, id, { fresh = false } = {}) {
     c.archivedAt ? btn('Arşivden çıkar', async () => { await flush(); await archiveClient(c.id, false); toast('Müşteri geri geldi'); openClients(app); }, { icon: 'restore' })
       : btn('Arşive kaldır', async () => { if (!(await confirmBox('Arşive kaldırılsın mı?', 'Müşteri listeden kalkar, bilgileri ve çalışmaları silinmez. Arşivden geri getirebilirsin.', { ok: 'Arşive kaldır' }))) return; await flush(); await archiveClient(c.id, true); toast('Arşive kaldırıldı'); openClients(app); }, { icon: 'folder', cls: 'ghost' }));
 
-  body.append(goTpl, general, logoSec, colorSec, fontSec, peopleSec, officeSec, snipSec, textSec, pastSec, foot);
+  body.append(...[goTpl, apBlock ? sec('Onay yanıtları', 'cl-ap-sec', apBlock) : null, general, logoSec, colorSec, fontSec, peopleSec, officeSec, snipSec, textSec, pastSec, foot].filter(Boolean));
   registerCommands('client', { 'client-trade': () => { general.scrollIntoView({ behavior: 'smooth' }); pickTrade(); }, 'client-logo': () => { logoSec.scrollIntoView({ behavior: 'smooth' }); }, 'client-colors': () => colorSec.scrollIntoView({ behavior: 'smooth' }) });
   const onHide = () => { if (document.visibilityState === 'hidden') flush(); };
   document.addEventListener('visibilitychange', onHide);

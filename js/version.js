@@ -1,6 +1,17 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.21.0';
+export const VERSION = '0.21.1';
 export const CHANGES = [
+  {
+    v: '0.21.1', date: '2026-12-13', title: 'Müşterinin onay ve düzeltme notu artık uygulamaya kendiliğinden geliyor',
+    items: [
+      'Müşteri onay linkinde “Düzeltme istiyorum” deyip not yazınca, uygulamayı açtığında üstte bildirim çıkar: hangi tasarım, ne istendi, kim yazdı',
+      'Uygulama açıkken de birkaç dakikada bir ve uygulamaya geri döndüğünde yanıtlar kontrol edilir; önce onaylayıp sonra fikrini değiştiren müşteri de kaçmaz',
+      'Çalışma masasındaki Onay linki kutusunda yeni yanıt sayısı rozetle görünür',
+      'Müşteri kartında “Onay yanıtları” bölümü: her tasarımın onay ya da düzeltme notu, tek dokunuşla tasarıma git',
+      'Düzeltme istenen tasarımı açınca not üstte durur; düzeltince “Düzelttim”e dokun, not kapanır',
+      'Yanıt kontrolü artık görselleri yeniden indirmez, yalnız yanıtları okur (daha hızlı, daha az internet)',
+    ],
+  },
   {
     v: '0.21.0', date: '2026-12-13', title: 'Yeni şablon paketi: pazar raporu, ödeme planı, ilan listesi, SSS ve süreç serileri',
     items: [

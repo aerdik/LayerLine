@@ -40,6 +40,7 @@ const app = {
     await saveProject(doc).catch(() => {});
     const { openEditor } = await import('./ui/editor.js');
     this.editor = await openEditor(this, doc);
+    if (!doc.desk) import('./ui/approval.js').then(m => m.noticeForDoc(this, doc)).catch(() => {});
   },
   async openExport(doc, hooks) { const { openExport } = await import('./ui/exportview.js'); return openExport(this, doc, hooks); },
   async openSettings(section) { const { openSettings } = await import('./ui/settings.js'); return openSettings(this, section); },
@@ -136,7 +137,12 @@ async function boot() {
     clients: () => app.openClients(), templates: () => app.openTemplates({}), 'my-templates': () => app.openTemplates({ group: 'mine' }), 'client-new': () => app.openClients().then(() => document.getElementById('cl-new')?.click()), 'client-trade': () => { app.openClients(); toast('Müşteriye dokun, Genel bölümünde Meslek dalı’nı seç', { ms: 3500 }); },
   });
   try { syncMod?.startSync(); } catch (e) { logError('eşitleme: ' + (e && e.message)); }
-  setTimeout(() => import('./ui/approval.js').then(m => m.checkApprovalsQuietly()).catch(() => {}), 4000);
+  // Onay linki yanıtları: açılışta, uygulamaya geri dönünce ve açıkken 3 dakikada bir denetlenir (yalnız yanıt alanları, az veri)
+  const apCheck = force => import('./ui/approval.js').then(m => m.checkApprovalsQuietly({ force, app })).catch(() => {});
+  setTimeout(() => apCheck(true), 3000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') apCheck(false); });
+  window.addEventListener('online', () => apCheck(false));
+  setInterval(() => { if (document.visibilityState === 'visible') apCheck(false); }, 3 * 60 * 1000);
   // "?p=id" ile doğrudan açılış (kestirme / ana ekran kısayolu için)
   const params = new URLSearchParams(location.search);
   if (params.get('new')) { const { quickNew } = await import('./ui/start.js'); return quickNew(app, params.get('new')); }

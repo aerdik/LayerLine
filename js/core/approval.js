@@ -86,3 +86,43 @@ export async function fitJpeg(render, budget, { sizes = [1080, 900, 720, 560], q
   }
   return last;
 }
+
+// ——— Sahip tarafı: yanıtların uygulamaya dönmesi ———
+const KEEP_AFTER_EXP = 7 * 24 * 3600 * 1000;
+// Sunucudan yenilenecek mi: silinmemiş ve süresi dolalı bir haftadan az olmuş her link (onaylanmış olsa da müşteri yanıtını değiştirebilir)
+export const shouldRefresh = (it, now = Date.now()) => !!it && !it.gone && !(it.exp && now > it.exp + KEEP_AFTER_EXP);
+// Eski kayıtlar: "unseen" bayrağından görülme zamanına geçiş
+export function normalizeItem(it) {
+  if (it.seenAt == null) it.seenAt = it.unseen ? 0 : (it.answeredAt || 0);
+  if (!it.done || typeof it.done !== 'object') it.done = {};
+  delete it.unseen;
+  return it;
+}
+export const isUnseen = it => (it.answeredAt || 0) > (it.seenAt || 0);
+export const unseenCount = list => list.filter(isUnseen).length;
+// Sunucudan gelen veriyi kayda işle; yeni yanıt geldiyse true
+export function mergeRemote(it, d, now = Date.now()) {
+  normalizeItem(it);
+  const beforeN = (it.answers || []).length, beforeAt = it.answeredAt || 0;
+  it.answers = d.answers || []; it.answeredAt = d.answeredAt || 0;
+  it.status = approvalStatus({ ...d, imgs: d.imgs || (it.names || []).map(() => ({})) }, now); it.checkedAt = now;
+  return it.answers.length > beforeN || it.answeredAt > beforeAt;
+}
+// Her tasarımın (proje kimliği) en yeni müşteri kararı; birden çok linkte varsa en yenisi
+export function projectDecisions(list) {
+  const out = new Map();
+  for (const it of list) {
+    const dec = latestDecisions({ imgs: it.names || [], answers: it.answers || [] });
+    (it.projectIds || []).forEach((pid, i) => {
+      const d = dec[i]; if (!pid || !d) return;
+      const cur = out.get(pid);
+      if (cur && cur.at >= d.at) return;
+      out.set(pid, { s: d.s, note: d.note || '', name: d.name || '', at: d.at, aid: it.id, title: it.title || '', client: it.client || '', clientId: it.clientId || null, design: (it.names || [])[i] || '', done: (it.done?.[pid] || 0) >= d.at });
+    });
+  }
+  return out;
+}
+// Bir müşterinin linkleri ve tasarım kararları (müşteri kartında gösterilir)
+export function clientApprovals(list, clientId) {
+  return list.filter(it => it.clientId === clientId).map(it => ({ it, dec: latestDecisions({ imgs: it.names || [], answers: it.answers || [] }) }));
+}

@@ -6,7 +6,7 @@ import { renderToCanvas } from '../core/render.js';
 import { assetIdsOf } from '../core/doc.js';
 import { loadAssets, cache as assetCache } from './assets.js';
 import { ensureDocFonts } from './fonts.js';
-import { newApprovalId, buildApproval, fitJpeg, DOC_BUDGET, MAX_IMGS, approvalStatus, STATUS_TEXT, latestDecisions, approvalBytes } from '../core/approval.js';
+import { newApprovalId, buildApproval, fitJpeg, DOC_BUDGET, MAX_IMGS, STATUS_TEXT, latestDecisions, approvalBytes, shouldRefresh, normalizeItem, isUnseen, unseenCount, mergeRemote, projectDecisions, clientApprovals } from '../core/approval.js';
 import { approvalApi } from '../cloud/approval.js';
 import { cloudConfig, getSession, freshToken, appUrl } from '../cloud/auth.js';
 import { formatDateTR } from '../core/util.js';
@@ -19,8 +19,9 @@ export function api() {
   });
 }
 export const approvalLink = id => `${appUrl()}?onay=${id}`;
-export async function listApprovals() { return ((await kv.get('approvals').catch(() => null)) || []).filter(a => a && a.id); }
-async function saveList(list) { await kv.set('approvals', list.slice(0, 100)).catch(() => {}); }
+export async function listApprovals() { return ((await kv.get('approvals').catch(() => null)) || []).filter(a => a && a.id).map(normalizeItem); }
+async function saveList(list) { await kv.set('approvals', list.slice(0, 100)).catch(() => {}); window.dispatchEvent(new CustomEvent('ll-approvals')); }
+export async function approvalUnseen() { return unseenCount(await listApprovals()); }
 
 // Bir tasarımı bütçeye sığan JPEG'e çevirir
 export async function designJpeg(doc, budget) {
@@ -33,35 +34,117 @@ export async function designJpeg(doc, budget) {
   }, budget);
 }
 
-// Yanıtları sunucudan yeniler; yeni yanıt gelenleri döndürür
+// Yanıtları sunucudan yeniler; yeni yanıt gelenleri döndürür. Onaylanmış linkler de denetlenir (müşteri yanıtını değiştirebilir).
+// Yalnız yanıt alanları indirilir, tasarım görselleri her seferinde gelmez.
 export async function refreshApprovals({ ids = null } = {}) {
-  const list = await listApprovals(); const a = api(); const fresh = [];
+  const list = await listApprovals(); const a = api(); const fresh = []; let changed = false, firstErr = null;
   for (const it of list) {
-    if (ids && !ids.includes(it.id)) continue;
-    if (!ids && (it.status === 'onaylandi' || it.status === 'suresi-doldu' || it.gone)) continue;
+    if (ids ? !ids.includes(it.id) : !shouldRefresh(it)) continue;
     try {
-      const d = await a.get(it.id);
-      const before = it.answeredAt || 0;
-      it.answers = d.answers || []; it.answeredAt = d.answeredAt || 0; it.status = approvalStatus({ ...d, imgs: d.imgs || [] }); it.checkedAt = Date.now();
-      if (it.answeredAt > before) { it.unseen = true; fresh.push(it); }
-    } catch (e) { if (e.code === 'missing') { it.gone = true; it.status = 'suresi-doldu'; } else if (ids) throw e; }
+      const d = await a.answers(it.id);
+      if (mergeRemote(it, d)) fresh.push(it);
+      changed = true;
+    } catch (e) {
+      if (e.code === 'missing') { it.gone = true; it.status = 'suresi-doldu'; changed = true; }
+      else if (!firstErr) firstErr = e;
+    }
   }
-  await saveList(list);
+  if (changed) await saveList(list);
+  if (ids && firstErr && !changed) throw firstErr;
   return fresh;
 }
-// Uygulama açılınca arada bir: yeni yanıt varsa haber ver
-export async function checkApprovalsQuietly() {
-  const last = (await kv.get('approvalCheck').catch(() => 0)) || 0;
-  if (Date.now() - last < 10 * 60 * 1000 || navigator.onLine === false) return [];
-  await kv.set('approvalCheck', Date.now()).catch(() => {});
+let lastCheck = 0, checking = null;
+// Açılışta, uygulamaya geri dönünce ve açıkken birkaç dakikada bir: yeni yanıt varsa ekranın üstünde haber verir
+export async function checkApprovalsQuietly({ force = false, app = null } = {}) {
+  if (checking) return checking;
+  if (!force && Date.now() - lastCheck < 90 * 1000) return [];
+  if (navigator.onLine === false) return [];
+  lastCheck = Date.now();
+  checking = (async () => {
+    const list = await listApprovals();
+    if (!list.some(it => shouldRefresh(it))) return [];
+    const fresh = await refreshApprovals().catch(() => []);
+    if (fresh.length) announce(app || window.layerline, fresh);
+    else if (force) remindUnseen(app || window.layerline);
+    return fresh;
+  })().finally(() => { checking = null; });
+  return checking;
+}
+function summary(it) {
+  const dec = latestDecisions({ imgs: it.names || [], answers: it.answers || [] });
+  const fixes = dec.map((d, i) => d && d.s === 'fix' ? `${it.names?.[i] || (i + 1) + '. tasarım'}: ${d.note || 'düzeltme istendi'}` : null).filter(Boolean);
+  const oks = dec.filter(d => d && d.s === 'ok').length;
+  const who = (it.answers || []).at(-1)?.name;
+  return { fixes, oks, who };
+}
+function announce(app, fresh) {
+  for (const it of fresh.slice(0, 3)) {
+    const { fixes, oks, who } = summary(it);
+    const name = it.client || who || 'Müşterin';
+    showApprovalNotice(app, it, fixes.length
+      ? { title: `${name} düzeltme istedi`, text: fixes.join('\n') + (oks ? `\n${oks} tasarım onaylandı.` : ''), kind: 'fix' }
+      : { title: `${name} onayladı`, text: `${it.title}: ${oks} tasarım onaylandı.`, kind: 'ok' });
+  }
+  if (fresh.length > 3) toast(`${fresh.length} onay linkine yanıt geldi`, { kind: 'ok', ms: 4000 });
+}
+async function showApprovalNotice(app, it, { title, text, kind }) {
+  const { showNotice } = await import('./notice.js');
+  const pid = (it.projectIds || [])[latestDecisions({ imgs: it.names || [], answers: it.answers || [] }).findIndex(d => d && d.s === 'fix')];
+  showNotice({ id: 'ap-' + it.id, title, text, kind, actions: [
+    pid ? { label: 'Tasarımı aç', primary: true, fn: async () => { await markSeen([it.id]); app?.openEditor?.(pid); } } : null,
+    { label: 'Yanıtları gör', primary: !pid, fn: () => openApproval(app) },
+  ].filter(Boolean), onClose: () => markSeen([it.id]) });
+}
+// Açılışta görülmemiş yanıt kaldıysa bir kez daha hatırlat
+async function remindUnseen(app) {
+  const list = (await listApprovals()).filter(isUnseen);
+  for (const it of list.slice(0, 2)) { const { fixes, oks, who } = summary(it); const name = it.client || who || 'Müşterin';
+    showApprovalNotice(app, it, fixes.length ? { title: `${name} düzeltme istedi`, text: fixes.join('\n'), kind: 'fix' } : { title: `${name} onayladı`, text: `${it.title}: ${oks} tasarım onaylandı.`, kind: 'ok' }); }
+}
+export async function markSeen(ids) {
+  const list = await listApprovals(); let ch = false;
+  for (const it of list) if ((!ids || ids.includes(it.id)) && isUnseen(it)) { it.seenAt = it.answeredAt; ch = true; }
+  if (ch) await saveList(list);
+}
+// Tasarım açılınca: müşteri bu tasarım için düzeltme istediyse notu ekranın üstünde göster
+export async function noticeForDoc(app, doc) {
+  if (!doc?.id) return;
   const list = await listApprovals();
-  if (!list.some(a => a.status !== 'onaylandi' && !a.gone)) return [];
-  const fresh = await refreshApprovals().catch(() => []);
-  if (fresh.length) toast(`${fresh.map(a => a.client || a.title).join(', ')} onay linkine yanıt verdi. Başlangıç › Onay linkleri`, { kind: 'ok', ms: 6000 });
-  return fresh;
+  const d = projectDecisions(list).get(doc.id);
+  if (!d || d.done) return;
+  const { showNotice } = await import('./notice.js');
+  const when = formatDateTR(d.at);
+  if (d.s === 'fix') showNotice({ id: 'doc-' + doc.id, kind: 'fix', title: `${d.client || d.name || 'Müşteri'} bu tasarım için düzeltme istedi`, text: `${d.note || '(not yazılmamış)'}\n${d.name ? d.name + ' · ' : ''}${when}`,
+    actions: [{ label: 'Düzelttim', primary: true, fn: () => markDone(doc.id, d) }, { label: 'Yanıtları gör', fn: () => openApproval(app, { projectIds: [doc.id] }) }] });
+  else if (list.find(x => x.id === d.aid && isUnseen(x))) showNotice({ id: 'doc-' + doc.id, kind: 'ok', title: `${d.client || d.name || 'Müşteri'} bu tasarımı onayladı`, text: when, actions: [{ label: 'Tamam', primary: true, fn: () => markDone(doc.id, d) }] });
+}
+async function markDone(pid, d) {
+  const list = await listApprovals(); const it = list.find(x => x.id === d.aid); if (!it) return;
+  it.done = { ...(it.done || {}), [pid]: d.at };
+  if (isUnseen(it)) it.seenAt = it.answeredAt;
+  await saveList(list);
+}
+// Müşteri kartı: bu müşteriye gönderilen linkler ve her tasarımın son durumu
+export async function clientApprovalBlock(app, clientId, onBefore = async () => {}) {
+  const box = h('div', { class: 'ap-client', id: 'cl-approvals' });
+  const draw = async () => {
+    const rows = clientApprovals(await listApprovals(), clientId);
+    if (!rows.length) return box.replaceChildren(h('p', { class: 'tiny' }, 'Bu müşteriye henüz onay linki gönderilmedi. Gönderdiğin linklere gelen onay ve düzeltme notları burada görünür.'));
+    box.replaceChildren(...rows.slice(0, 8).flatMap(({ it, dec }) => [
+      h('small', { class: 'tiny' }, `${it.title} · ${formatDateTR(it.created)} · ${STATUS_TEXT[it.status] || STATUS_TEXT.bekliyor}${isUnseen(it) ? ' · yeni yanıt' : ''}`),
+      ...(it.names || []).map((n, i) => h('div', { class: 'ap-c-row', id: `cl-ap-${it.id}-${i}` },
+        it.thumbs?.[i] ? h('img', { src: it.thumbs[i], alt: '' }) : null,
+        h('span', { class: 'grow' }, h('b', {}, n), dec[i] ? h('small', { class: dec[i].s === 'ok' ? 'ok' : 'fix' }, (dec[i].s === 'ok' ? ' Onaylandı' : ' Düzeltme: ' + (dec[i].note || '')) + (dec[i].name ? ` (${dec[i].name})` : '')) : h('small', {}, ' Yanıt yok')),
+        it.projectIds?.[i] ? btn('', async () => { await onBefore(); await markSeen([it.id]); app.openEditor(it.projectIds[i]); }, { icon: 'right', cls: 'icon sm ghost', title: 'Tasarımı aç' }) : null)),
+    ]), btn('Yanıtları yenile', async () => { try { const f = await refreshApprovals({ ids: rows.map(r => r.it.id) }); toast(f.length ? `${f.length} yeni yanıt` : 'Yeni yanıt yok', { kind: 'ok' }); draw(); } catch (e) { toast(e.message, { kind: 'bad' }); } }, { icon: 'restore', cls: 'sm', id: 'cl-ap-refresh' }));
+  };
+  await draw();
+  if (navigator.onLine !== false) refreshApprovals({ ids: clientApprovals(await listApprovals(), clientId).map(r => r.it.id) }).then(f => { if (f.length) draw(); }).catch(() => {});
+  return box;
 }
 
 export async function openApproval(app, { projectIds = [], clientId = null } = {}) {
+  import('./notice.js').then(m => m.hideNotices('ap-')).catch(() => {});
   const clients = await listClients().catch(() => []);
   const prefs = (await kv.get('approvalPrefs').catch(() => null)) || {};
   const st = { clientId: clientId || null, picked: new Set(projectIds), from: prefs.from || '', note: '', title: '' };
@@ -138,8 +221,8 @@ export async function openApproval(app, { projectIds = [], clientId = null } = {
     sentBox.replaceChildren(h('h4', {}, 'Gönderilen onay linkleri'),
       ...(list.length ? list.slice(0, 30).map(it => {
         const dec = latestDecisions({ imgs: it.names || [], answers: it.answers || [] });
-        return h('div', { class: 'ap-sent st-' + (it.status || 'bekliyor'), id: 'ap-s-' + it.id },
-          h('div', { class: 'row' }, h('b', { class: 'grow' }, it.title), h('span', { class: 'badge' }, STATUS_TEXT[it.status] || STATUS_TEXT.bekliyor)),
+        return h('div', { class: 'ap-sent st-' + (it.status || 'bekliyor') + (isUnseen(it) ? ' new' : ''), id: 'ap-s-' + it.id },
+          h('div', { class: 'row' }, h('b', { class: 'grow' }, it.title), isUnseen(it) ? h('span', { class: 'badge new' }, 'Yeni yanıt') : null, h('span', { class: 'badge' }, STATUS_TEXT[it.status] || STATUS_TEXT.bekliyor)),
           h('small', {}, `${it.client ? it.client + ' · ' : ''}${formatDateTR(it.created)}${it.answeredAt ? ' · son yanıt ' + formatDateTR(it.answeredAt) : ''}`),
           h('div', { class: 'ap-dec' }, ...(it.names || []).map((n, i) => h('div', { class: 'ap-dec-row' },
             it.thumbs?.[i] ? h('img', { src: it.thumbs[i], alt: '' }) : null,
@@ -157,8 +240,9 @@ export async function openApproval(app, { projectIds = [], clientId = null } = {
         try { const ids = (await listApprovals()).map(x => x.id); const fresh = await refreshApprovals({ ids }); toast(fresh.length ? `${fresh.length} yeni yanıt` : 'Yeni yanıt yok', { kind: 'ok' }); drawSent(); }
         catch (e) { toast(e.message, { kind: 'bad' }); }
       }, { icon: 'restore', cls: 'block', id: 'ap-refresh' }) : null);
-    const l2 = await listApprovals(); if (l2.some(x => x.unseen)) { l2.forEach(x => { x.unseen = false; }); saveList(l2); }
+    seenLater = true;
   }
+  let seenLater = false;
   const cSel = h('select', { class: 'inp', id: 'ap-client', onchange: () => { st.clientId = cSel.value || null; drawPick(); } },
     h('option', { value: '' }, 'Bütün çalışmalar'), clients.map(c => h('option', { value: c.id, selected: st.clientId === c.id }, c.name)));
   const s = sheet({
@@ -170,7 +254,10 @@ export async function openApproval(app, { projectIds = [], clientId = null } = {
       result, sentBox),
   });
   drawPick(); drawSent();
-  return { create, close: () => s.close(), refresh: drawSent };
+  // açılınca sunucudan yenile: yeni yanıt varsa liste kendiliğinden güncellenir
+  const auto = navigator.onLine === false ? Promise.resolve([]) : refreshApprovals({ ids: (await listApprovals()).filter(it => shouldRefresh(it)).map(it => it.id) }).catch(() => []);
+  auto.then(async () => { await drawSent(); if (seenLater) setTimeout(() => markSeen(null), 2500); });
+  return { create, close: () => s.close(), refresh: drawSent, ready: auto };
 }
 function thumbOf(src) {
   // listede göstermek için çok küçük kopya (eşitlemede yer tutmasın)
