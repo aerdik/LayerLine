@@ -430,6 +430,11 @@ function withAlpha(img, alpha) {
 }
 // Tam çözünürlük: önizlemede bulunan konunun çevresine yakından yeniden bakılır, kenarlar daha net çıkar
 export async function cutoutFull(src, subj, pm, PW, PH, feather) {
+  const { alpha, img } = await subjectAlphaFull(src, subj, pm, PW, PH, feather);
+  return alphaCanvas(img, alpha);
+}
+// Konunun tam çözünürlükte saydamlığı (önizlemedeki maskenin çevresine yakından yeniden bakılır) ve fotoğrafın pikselleri
+export async function subjectAlphaFull(src, subj, pm, PW, PH, feather) {
   const W = src.width, H = src.height;
   const pa = alphaFromMask(pm, PW, PH, 0);
   let x0 = PW, y0 = PH, x1 = -1, y1 = -1;
@@ -442,7 +447,12 @@ export async function cutoutFull(src, subj, pm, PW, PH, feather) {
   if (subj?.type === 'person') m = await personMask(src, { region });
   else m = await selectAt(src, subj?.nx ?? 0.5, subj?.ny ?? 0.5, { region });
   const alpha = alphaFromMask(m, W, H, feather);
-  const x = src.getContext('2d', { willReadFrequently: true }); const id = x.getImageData(0, 0, W, H);
+  const img = src.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H);
+  return { alpha, img };
+}
+// Piksellere saydamlığı uygulayıp tuval yap
+export function alphaCanvas(img, alpha) {
+  const W = img.width, H = img.height, id = new ImageData(new Uint8ClampedArray(img.data), W, H);
   for (let i = 0; i < alpha.length; i++) id.data[i * 4 + 3] = Math.min(id.data[i * 4 + 3], alpha[i]);
   const out = document.createElement('canvas'); out.width = W; out.height = H; out.getContext('2d').putImageData(id, 0, 0);
   return out;

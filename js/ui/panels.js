@@ -90,7 +90,7 @@ export function buildPanels(E, ed) {
       if (L.parcel) items.push(q('shape', 'Parseli düzenle', () => import('./parcel.js').then(m => m.openParcel(ed, L.id)), 'q-parcel-edit'));
       if (L.type === 'image' && L.assetId) items.push(q('sun', 'Düzenle', () => openDevelop(ed, L.id), 'q-develop'));
       if (L.type === 'image' && L.assetId) if (L.drawing) items.push(q('pen', 'Çizimi düzenle', () => import('./draw.js').then(m => m.openDraw(ed, L.id)), 'q-draw'));
-      if (L.type === 'image' && L.assetId && !L.drawing) items.push(q('brush', 'İleri', () => import('./advanced.js').then(m => m.openAdvanced(ed, L.id)), 'q-advanced'), q('moon', 'Gece', () => import('./night.js').then(m => m.openNight(ed, L.id)), 'q-night'), q('text', 'Arkaya yazı', () => import('./behind.js').then(m => m.openBehind(ed, L.id)), 'q-behind'), q('palette', 'Sanat', () => import('./advanced.js').then(m => m.openAdvanced(ed, L.id, 'art-sketch')), 'q-art'), q('shape', 'Parsel', () => import('./parcel.js').then(m => m.openParcel(ed, null)), 'q-parcel'), q('blur', 'Plaka', () => import('./plate.js').then(m => m.openPlate(ed)), 'q-plate'));
+      if (L.type === 'image' && L.assetId && !L.drawing) items.push(q('brush', 'İleri', () => import('./advanced.js').then(m => m.openAdvanced(ed, L.id)), 'q-advanced'), q('moon', 'Gece', () => import('./night.js').then(m => m.openNight(ed, L.id)), 'q-night'), q('behind', 'Arkaya yazı', () => import('./behind.js').then(m => m.openBehind(ed, L.id)), 'q-behind'), q('palette', 'Sanat', () => import('./advanced.js').then(m => m.openAdvanced(ed, L.id, 'art-sketch')), 'q-art'), q('shape', 'Parsel', () => import('./parcel.js').then(m => m.openParcel(ed, null)), 'q-parcel'), q('blur', 'Plaka', () => import('./plate.js').then(m => m.openPlate(ed)), 'q-plate'));
       if (L.type === 'image' || L.type === 'logo') items.push(q('image', L.assetId ? 'Değiştir' : L.type === 'logo' ? 'Logo koy' : 'Fotoğraf koy', () => ed.replaceImage(), 'q-replace'));
       items.push(q('blend', 'Karışım', () => { showTab('props', true); setTimeout(() => focusLayerSetting('blend'), 260); }));
       items.push(q('fx', 'Efekt', () => { showTab('props', true); setTimeout(() => focusLayerSetting('effects'), 260); }, 'q-fx'));
@@ -382,7 +382,7 @@ export function buildPanels(E, ed) {
         h('div', { class: 'btnrow' }, btn('İleri araçlar', () => import('./advanced.js').then(m => m.openAdvanced(ed, L.id)), { icon: 'brush', id: 'set-advanced-open' }),
           btn('Sil', () => import('./advanced.js').then(m => m.openAdvanced(ed, L.id, 'erase')), { icon: 'wand', cls: 'sm' }),
           btn('Gece stüdyosu', () => import('./night.js').then(m => m.openNight(ed, L.id)), { icon: 'moon', cls: 'sm', id: 'set-night-open' }),
-          btn('Yazıyı konunun arkasına al', () => import('./behind.js').then(m => m.openBehind(ed, L.id)), { icon: 'text', cls: 'sm', id: 'set-behind-open' })),
+          btn('Yazıyı arkaya al', () => import('./behind.js').then(m => m.openBehind(ed, L.id)), { icon: 'behind', cls: 'sm', id: 'set-behind-open' })),
         L.edits && L.edits.length ? h('div', { class: 'tiny' + (L.altered ? ' warn' : '') }, `Bu fotoğrafa ${L.edits.length} ileri düzenleme yapıldı${L.altered ? '; gerçeği değiştiren düzenleme var, dışa aktarmada "Temsili görseldir" yazısı önerilir' : ''}. Orijinal saklı.`) : null);
     }
     if (L.fit) {

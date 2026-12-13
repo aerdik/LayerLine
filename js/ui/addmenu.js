@@ -48,6 +48,7 @@ export async function openAddMenu(ed) {
     tile('text', 'text', 'Yazı', 'Düz yazı', () => ed.addText({ font: body, weight: nearestWeight(body, 600) })),
     tile('title', 'text', 'Başlık', 'Büyük, kalın', () => ed.addText({ text: 'BAŞLIK', font: heading, weight: nearestWeight(heading, 800), size: Math.round(m * 0.1) })),
     tile('photo', 'image', 'Fotoğraf', 'Üstüne ya da yanına', () => ed.addPhoto()),
+    tile('behind', 'behind', 'Yazıyı arkaya al', 'Arabanın, binanın arkasına', () => import('./commands.js').then(x => x.runCommand('behind'))),
     client?.logos?.color || client?.logos?.white || client?.logos?.original
       ? tile('client-logo', 'logo', 'Müşteri logosu', client.name, () => addClientLogo(ed, client))
       : tile('logo', 'logo', 'Logo', 'Dosyadan', () => ed.addPhoto('logo')),

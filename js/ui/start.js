@@ -1,4 +1,5 @@
 // Başlangıç ekranı: çalışma alanları, hazır boyutlar, özel boyut, son çalışmalar.
+import { topStatus } from './topstatus.js';
 import { h, icon, btn, iconBtn, toast, promptBox, confirmBox, sheet, pickFiles, field, segmented } from './dom.js';
 import { splitSize, autoPartsFor, TILE_RATIOS } from '../core/split.js';
 import { WORKSPACES, SIZE_PRESETS, PRESET_GROUPS, presetGroup, createDoc, createImageLayer, addLayer, sanitizeSize } from '../core/doc.js';
@@ -96,6 +97,7 @@ export async function renderStart(app) {
 
   const top = h('header', { class: 'top' },
     h('h1', { class: 'title' }, h('img', { src: 'icons/icon-192.png', alt: '' }), 'Layerline'),
+    topStatus(app),
     iconBtn('search', 'Nerede bulurum?', () => app.openFinder()),
     iconBtn('gear', 'Ayarlar', () => app.openSettings()));
   const body = h('main', { class: 'start-b' });
@@ -148,6 +150,7 @@ export async function renderStart(app) {
 
   // Fotoğraf işleri: toplu akıllı düzenleme, karttan aktarma
   const photoGrid = h('div', { class: 'grid' },
+    h('button', { class: 'tile', type: 'button', id: 'ws-behind', onclick: async () => { const fs = await pickFiles({ accept: 'image/*' }); if (fs.length) (await import('./behind.js')).behindFromStart(app, fs); } }, icon('behind'), h('b', {}, 'Yazıyı arkaya al'), h('small', {}, 'Yazı arabanın, evin arkasına ya da gökyüzüne, binanın arkasına')),
     h('button', { class: 'tile', type: 'button', id: 'ws-batch', onclick: () => app.openBatch() }, icon('wand'), h('b', {}, 'Toplu akıllı düzenleme'), h('small', {}, 'Çok sayıda fotoğrafı tek tuşla, her birini kendine göre düzelt')),
     h('button', { class: 'tile', type: 'button', id: 'ws-sd', onclick: () => app.openImport() }, icon('sd'), h('b', {}, 'Karttan aktar'), h('small', {}, 'SD kart, RAW dosyaları, otomatik eleme')),
     h('button', { class: 'tile', type: 'button', id: 'ws-pano', onclick: () => app.openPanorama() }, icon('pano'), h('b', {}, 'Panorama birleştirme'), h('small', {}, 'Yan yana çekilmiş kareleri tek geniş fotoğraf yap, istersen kaydırmalı gönderiye böl')),

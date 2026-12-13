@@ -1,6 +1,19 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.21.1';
+export const VERSION = '0.22.0';
 export const CHANGES = [
+  {
+    v: '0.22.0', date: '2026-12-13', title: 'Yazıyı arabanın, binanın arkasına alma ve üst çubukta canlı saat ile bildirimler',
+    items: [
+      'Üst çubukta canlı saat ve tarih: rakamlar değişirken kayarak gelir, gün değişince tarih de yumuşakça yenilenir',
+      'Bildirim zili: onay yanıtları, yaklaşan özel günler ve yeni sürüm tek yerde; okunmamış sayısı rozette görünür',
+      '“Yazıyı arkaya al” yenilendi. Gökyüzü modu: gökyüzünü binadan ayırır, yazı gökyüzünde ama binanın arkasında durur',
+      'Nesne modu: öndeki arabayı, eşyayı ya da evi bulup arka plandan ayırır, yazı nesnenin arkasında, arka planın önünde durur',
+      'Fotoğrafa bakıp uygun modu kendisi önerir; tek dokunuşla öbür moda geçebilirsin',
+      'Düzeltme fırçası: “Öne al” ile kaçan parçayı öne, “Arkaya at” ile fazla alınanı arkaya at; fırça boyu ve kenar yumuşaklığı ayarlanır',
+      '“Sonucu gör” ile yazının arkada nasıl duracağını uygulamadan önce görürsün; yazı yoksa SATILIK başlığı uygun yere kendiliğinden konur',
+      'Kolay bulunur: Ekle menüsünde ve Çalışma masasında “Yazıyı arkaya al”; fotoğraf yoksa önce fotoğraf seçtirir',
+    ],
+  },
   {
     v: '0.21.1', date: '2026-12-13', title: 'Müşterinin onay ve düzeltme notu artık uygulamaya kendiliğinden geliyor',
     items: [

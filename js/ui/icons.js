@@ -98,6 +98,8 @@ export const ICONS = {
   shuffle: p('M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3'),
   watermark: p('M4 18l4-12 4 9 4-9 4 12') ,
   feed: '<rect x="4" y="3" width="16" height="18" rx="2"/><rect x="7" y="7" width="10" height="8" rx="1"/>' + p('M7 18h6'),
+  behind: p('M3 5h13M9.5 5v6') + p('M11 14.5l5-4.5 5 4.5') + p('M12.6 13.1V20h6.8v-6.9'),
+  bell: p('M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2H4.5zM10 20.5a2 2 0 0 0 4 0'),
   clock: '<circle cx="12" cy="12" r="8.5"/>' + p('M12 7.5V12l3 2'),
   menu: p('M4 7h16M4 12h16M4 17h16'),
   gift: '<rect x="4" y="10" width="16" height="10.5" rx="1.5"/><rect x="3" y="7" width="18" height="3.5" rx="1"/>' + p('M12 7v13.5M12 7c-1.5-3.5-5.5-3.5-5.5-1S10 7 12 7zM12 7c1.5-3.5 5.5-3.5 5.5-1S14 7 12 7z'),

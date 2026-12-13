@@ -1,4 +1,5 @@
 // Katmanlı editör: tuval, dokunmatik hareketler, seçim tutamaçları, geri al, otomatik kayıt.
+import { topStatus } from './topstatus.js';
 import { fingerTapAction, maxDrift } from '../core/gestures.js';
 import { phraseSector } from '../core/trades.js';
 import { h, $, icon, btn, iconBtn, toast, confirmBox, promptBox, pickFiles, segmented, setEyedropper } from './dom.js';
@@ -55,6 +56,7 @@ export async function openEditor(app, doc) {
   const top = h('header', { class: 'top' },
     iconBtn('home', 'Başlangıç ekranı', () => close()),
     undoB, redoB, nameEl,
+    topStatus(app, { compact: true }),
     iconBtn('search', 'Nerede bulurum?', () => app.openFinder(), 'finder-btn'),
     iconBtn('gear', 'Ayarlar', () => app.openSettings()),
     btn('Dışa aktar', () => openExport(), { icon: 'share', cls: 'primary', id: 'cmd-export' }));
@@ -75,7 +77,7 @@ export async function openEditor(app, doc) {
     brand: () => openBrand(), layers: () => panels.showTab('layers', true), canvas: () => { select(null); panels.showTab('props', true); },
     develop: () => { const L = selected(); const img = L && L.type === 'image' && L.assetId ? L : E.doc.layers.slice().reverse().find(l => l.type === 'image' && l.assetId); if (!img) return toast('Önce bir fotoğraf koy'); import('./develop.js').then(m => m.openDevelop(api(), img.id)); },
     advanced: (tool) => { const L = selected(); const img = L && L.type === 'image' && L.assetId ? L : E.doc.layers.slice().reverse().find(l => l.type === 'image' && l.assetId); if (!img) return toast('Önce bir fotoğraf koy'); import('./advanced.js').then(m => m.openAdvanced(api(), img.id, typeof tool === 'string' ? tool : null)); },
-    behind: () => { const L = selected(); const img = L && L.type === 'image' && L.assetId && !L.follow ? L : E.doc.layers.slice().reverse().find(l => l.type === 'image' && l.assetId && !l.follow); if (!img) return toast('Önce bir fotoğraf koy'); import('./behind.js').then(m => m.openBehind(api(), img.id)); },
+    behind: () => { const L = selected(); const img = L && L.type === 'image' && L.assetId && !L.follow ? L : E.doc.layers.slice().reverse().find(l => l.type === 'image' && l.assetId && !l.follow); if (!img) return addPhoto().then(L => { if (L && L.type === 'image') return import('./behind.js').then(m => m.openBehind(api(), L.id)); }); import('./behind.js').then(m => m.openBehind(api(), img.id)); },
     night: () => { const L = selected(); const img = L && L.type === 'image' && L.assetId ? L : E.doc.layers.slice().reverse().find(l => l.type === 'image' && l.assetId); if (!img) return toast('Önce bir fotoğraf koy'); import('./night.js').then(m => m.openNight(api(), img.id)); },
     logostudio: () => import('./logo.js').then(m => m.openLogoStudio(app, api())),
     draw: () => { const L = selected(); import('./draw.js').then(m => m.openDraw(api(), L && L.drawing ? L.id : null)); },

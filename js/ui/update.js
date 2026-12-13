@@ -15,7 +15,7 @@ export function initUpdates(app) {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloading) return; reloading = true; location.reload(); });
   navigator.serviceWorker.register('sw.js').then(reg => {
     upd.reg = reg;
-    const consider = w => { if (w && navigator.serviceWorker.controller) { upd.waiting = w; showBanner(app, w); } };
+    const consider = w => { if (w && navigator.serviceWorker.controller) { upd.waiting = w; showBanner(app, w); window.dispatchEvent(new CustomEvent('ll-update')); } };
     if (reg.waiting) consider(reg.waiting);
     reg.addEventListener('updatefound', () => {
       const w = reg.installing; if (!w) return;

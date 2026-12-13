@@ -909,3 +909,45 @@ html.ap-mode #app{position:static;height:auto;overflow:visible}
 .ap-client small.fix, .ap-dec small.fix { color: #ffcf85; } .ap-client small.ok, .ap-dec small.ok { color: var(--ok); }
 .ap-sent.new { outline: 2px solid #ffb84d; }
 .badge.new { background: #ffb84d; color: #1b1b1b; border-color: #ffb84d; margin-right: 6px; }
+/* Üst çubuk: canlı saat + tarih ve bildirim zili */
+.tstat { display: flex; align-items: center; gap: 6px; flex: none; }
+.tclock { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 1px; background: none; border: 0; color: var(--tx); padding: 2px 6px; border-radius: 8px; cursor: pointer; font: inherit; line-height: 1; }
+.tclock:active { background: var(--panel2); }
+.tc-time { display: flex; align-items: center; font: 600 17px/1 ui-rounded, system-ui, -apple-system, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: .01em; }
+.tc-colon { padding: 0 1px; opacity: .55; animation: tcBlink 2s steps(1) infinite; }
+.dg { display: inline-flex; flex-direction: column; height: 1em; overflow: hidden; width: .62em; }
+.dg i { font-style: normal; display: block; height: 1em; text-align: center; }
+.dg.roll i { transform: translateY(-100%); transition: transform .45s cubic-bezier(.2, .8, .2, 1); }
+.dg.intro i { animation: dgIn .5s cubic-bezier(.2, .8, .2, 1) backwards; animation-delay: calc(var(--i) * 60ms); }
+.tc-date { display: block; height: 1.1em; overflow: hidden; font-size: 11px; color: var(--tx2); white-space: nowrap; }
+.tc-date span { display: block; } .tc-date span.in { animation: tdIn .5s ease-out; }
+@keyframes tcBlink { 50% { opacity: .15; } }
+@keyframes dgIn { from { transform: translateY(70%); opacity: 0; } }
+@keyframes tdIn { from { transform: translateY(80%); opacity: 0; } }
+.bell { position: relative; }
+.bell .bell-badge { position: absolute; top: 3px; right: 2px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: #ffb84d; color: #1b1b1b; font: 700 10.5px/17px system-ui; text-align: center; box-shadow: 0 0 0 2px var(--bg2); }
+.bell.has .ic { animation: bellRing 1.2s ease-in-out 1; transform-origin: 50% 15%; }
+@keyframes bellRing { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(8deg); } 60% { transform: rotate(-5deg); } 75% { transform: rotate(2deg); } }
+/* dar telefon: önce tarih, sonra uygulama adı küçülür; düzenleyicide telefonda gizli, iPad'de görünür */
+@media (max-width: 359px) { .tc-date { display: none; } .top h1.title { font-size: 0; gap: 0; } }
+.ed .tstat.compact { display: none; }
+@media (min-width: 700px) { .ed .tstat.compact { display: flex; } }
+@media (max-width: 899px) { .ed .tstat.compact .tclock { display: none; } }
+@media (prefers-reduced-motion: reduce) { .tc-colon, .dg.intro i, .tc-date span.in, .bell.has .ic { animation: none; } .dg.roll i { transition: none; } }
+/* bildirim merkezi */
+.nc-list { display: flex; flex-direction: column; gap: 8px; }
+.nc-item { display: flex; gap: 10px; padding: 10px; border: 1px solid var(--line2); border-radius: 12px; background: var(--panel); }
+.nc-item.unread { border-color: #ffb84d88; background: #ffb84d0d; }
+.nc-item .nc-ic { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--panel2); color: var(--tx2); }
+.nc-item.fix .nc-ic { color: #ffb84d; } .nc-item.ok .nc-ic { color: var(--ok); } .nc-item.update .nc-ic { color: var(--acc); } .nc-item.sync .nc-ic { color: var(--bad); } .nc-item.special .nc-ic { color: #e08bd8; }
+.nc-body { flex: 1; min-width: 0; } .nc-body b { display: block; font-size: 14px; }
+.nc-body p { margin: 3px 0 0; font-size: 13px; color: var(--tx2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.nc-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .nc-acts:empty { display: none; }
+.nc-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 24px 12px; color: var(--tx2); }
+.nc-empty .ic { width: 34px; height: 34px; opacity: .6; } .nc-empty small { max-width: 320px; }
+.nc-sync { margin-top: 6px; }
+/* Yazıyı arkaya al: mod düğmeleri */
+#bh-modes button { flex-direction: column; gap: 0; min-height: 44px; line-height: 1.15; }
+#bh-modes .bh-sug { font-size: 10px; color: var(--acc); font-weight: 600; letter-spacing: .02em; }
+#bh-modes button.dim { opacity: .45; }
+#bh-tools button { min-height: 38px; }
