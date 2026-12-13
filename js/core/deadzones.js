@@ -28,7 +28,11 @@ export function overlaysFor(doc) {
   out.lines.push(...splitLines(doc));
   // Bölünmüş tasarımda profilde görünen parçalar (kapak ya da ızgaranın tamamı) 3:4 kırpılır
   const sp = splitSpec(doc);
-  if (sp.cols * sp.rows > 1) {
+  if (sp.fit) { // kesintisiz profil yapbozu: yalnız en dış kenar payları profilde hiç görünmez
+    const m = sp.fit.m * w;
+    out.rects.push({ x: 0, y: 0, w: m, h, label: 'Profilde görünmez (gönderi açılınca görünür)', kind: 'crop' });
+    out.rects.push({ x: w - m, y: 0, w: m, h, label: 'Profilde görünmez (gönderi açılınca görünür)', kind: 'crop' });
+  } else if (sp.cols * sp.rows > 1) {
     const tw = w / sp.cols, th = h / sp.rows, gw = th * 0.75;
     if (gw < tw - 1) {
       const side = (tw - gw) / 2;

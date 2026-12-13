@@ -1,6 +1,6 @@
 // Müşteri kartları: bir müşterinin bilgileri bir kere girilir, her şablon kendiliğinden dolar.
 import { uid, clone, normTR } from './util.js';
-import { store } from './store.js';
+import { store, gcAssets } from './store.js';
 import { tradeLabel } from './trades.js';
 
 export const SECTORS = [
@@ -53,13 +53,39 @@ export function migrateClient(c) {
 }
 
 export async function listClients({ archived = false } = {}) {
-  const all = (await store.all('clients').catch(() => [])).map(migrateClient).filter(c => !!c.archivedAt === archived);
+  const all = (await store.all('clients').catch(() => [])).map(migrateClient).filter(c => !c.deletedAt && !!c.archivedAt === archived);
   return all.sort((a, b) => a.name.localeCompare(b.name, 'tr'));
 }
 export async function getClient(id) { if (!id) return null; const c = await store.get('clients', id).catch(() => null); return c ? migrateClient(c) : null; }
 export async function saveClient(c) { c.updatedAt = Date.now(); await store.put('clients', clone(c)); return c; }
 // Silme yerine arşiv: veri kaybolmaz, Arşivden geri getirilir.
 export async function archiveClient(id, on = true) { const c = await getClient(id); if (!c) return; c.archivedAt = on ? Date.now() : null; await saveClient(c); }
+
+// Müşteri silme: önce "Silinen müşteriler"e taşınır (30 gün geri getirilebilir, eşitlemeyle diğer cihazlara da gider),
+// kalıcı silme kaydı bu cihazdan ve buluttaki yedekten siler.
+export const CLIENT_TRASH_DAYS = 30;
+export async function trashClient(id, now = Date.now()) { const c = await getClient(id); if (!c) return null; c.deletedAt = now; await saveClient(c); return c; }
+export async function restoreClient(id) { const c = await getClient(id); if (!c) return null; c.deletedAt = null; await saveClient(c); return c; }
+export async function listTrashedClients() {
+  const all = (await store.all('clients').catch(() => [])).map(migrateClient).filter(c => !!c.deletedAt);
+  return all.sort((a, b) => b.deletedAt - a.deletedAt);
+}
+export const clientDaysLeft = (c, now = Date.now()) => Math.max(0, Math.ceil((c.deletedAt + CLIENT_TRASH_DAYS * 864e5 - now) / 864e5));
+// Kalıcı silme: kart gider (eşitleme silme kaydı buluttaki kopyayı da siler); çalışmalardaki müşteri bağı çözülür, çalışmalar kalır.
+export async function purgeClient(id) {
+  await store.del('clients', id);
+  for (const p of await store.all('projects').catch(() => [])) {
+    if (p?.doc?.clientId === id) { p.doc.clientId = null; p.updatedAt = Date.now(); await store.put('projects', p); }
+  }
+  await gcAssets().catch(() => 0);
+  return true;
+}
+// Süresi dolan silinmiş müşterileri kalıcı siler (açılışta)
+export async function purgeOldClients(now = Date.now()) {
+  let n = 0;
+  for (const c of await listTrashedClients()) if (now - c.deletedAt > CLIENT_TRASH_DAYS * 864e5) { await purgeClient(c.id); n++; }
+  return n;
+}
 
 export function clientAssetIds(c) {
   const ids = [];

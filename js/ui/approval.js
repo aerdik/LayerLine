@@ -21,6 +21,16 @@ export function api() {
 export const approvalLink = id => `${appUrl()}?onay=${id}`;
 export async function listApprovals() { return ((await kv.get('approvals').catch(() => null)) || []).filter(a => a && a.id).map(normalizeItem); }
 async function saveList(list) { await kv.set('approvals', list.slice(0, 100)).catch(() => {}); window.dispatchEvent(new CustomEvent('ll-approvals')); }
+// Müşteri kalıcı silinince: onun onay linkleri listeden çıkar ve buluttan kapatılır
+export async function dropClientApprovals(clientId) {
+  const all = await listApprovals();
+  const mine = all.filter(a => a.clientId === clientId);
+  if (!mine.length) return 0;
+  await saveList(all.filter(a => a.clientId !== clientId));
+  const { closeApprovalLinks } = await import('../cloud/auth.js');
+  closeApprovalLinks(mine.map(a => a.id)).catch(() => {});
+  return mine.length;
+}
 export async function approvalUnseen() { return unseenCount(await listApprovals()); }
 
 // Bir tasarımı bütçeye sığan JPEG'e çevirir

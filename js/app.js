@@ -134,12 +134,16 @@ async function boot() {
     'special-days': () => import('./ui/specialdays.js').then(m => m.openSpecialDays(app)),
     'shot-list': () => import('./ui/shotlist.js').then(m => m.openShotList(app)),
     'monthly-report': () => import('./ui/report.js').then(m => m.openReport(app)),
-    clients: () => app.openClients(), templates: () => app.openTemplates({}), 'my-templates': () => app.openTemplates({ group: 'mine' }), 'client-new': () => app.openClients().then(() => document.getElementById('cl-new')?.click()), 'client-trade': () => { app.openClients(); toast('Müşteriye dokun, Genel bölümünde Meslek dalı’nı seç', { ms: 3500 }); },
+    'carousel-studio': () => import('./ui/carouselstudio.js').then(m => m.carouselStudioCommand(app)), split: () => import('./ui/carouselstudio.js').then(m => m.carouselStudioCommand(app)), 'carousel-starters': () => app.openTemplates({ group: 'carousel' }), 'carousel-preview': () => import('./ui/carouselstudio.js').then(m => m.carouselPreviewCommand(app)), 'profile-puzzle': () => import('./ui/puzzle.js').then(m => m.puzzleCommand(app)), profile: () => import('./ui/puzzle.js').then(m => m.puzzleCommand(app)), 'grid-planner': () => import('./ui/gridplanner.js').then(m => m.openGridPlanner(app, { doc: app.editor && !app.editor.destroyed ? app.editor.doc : null })),
+    'tpl-from-photo': () => import('./ui/tplimport.js').then(m => m.openTplImport(app)),
+    clients: () => app.openClients(), templates: () => app.openTemplates({}), 'my-templates': () => app.openTemplates({ group: 'mine' }), 'client-new': () => app.openClients().then(() => document.getElementById('cl-new')?.click()), 'client-delete': () => { app.openClients(); toast('Müşteriye dokun, kartın en altındaki Müşteriyi sil’e bas', { ms: 3500 }); }, 'clients-trash': async () => { app.editor = null; (await import('./ui/clients.js')).openTrashedClients(app); }, 'client-trade': () => { app.openClients(); toast('Müşteriye dokun, Genel bölümünde Meslek dalı’nı seç', { ms: 3500 }); },
   });
   try { syncMod?.startSync(); } catch (e) { logError('eşitleme: ' + (e && e.message)); }
   // Onay linki yanıtları: açılışta, uygulamaya geri dönünce ve açıkken 3 dakikada bir denetlenir (yalnız yanıt alanları, az veri)
   const apCheck = force => import('./ui/approval.js').then(m => m.checkApprovalsQuietly({ force, app })).catch(() => {});
   setTimeout(() => apCheck(true), 3000);
+  // 30 günü dolan silinmiş müşteriler kalıcı silinir
+  setTimeout(() => import('./core/clients.js').then(m => m.purgeOldClients()).catch(() => {}), 6000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') apCheck(false); });
   window.addEventListener('online', () => apCheck(false));
   setInterval(() => { if (document.visibilityState === 'visible') apCheck(false); }, 3 * 60 * 1000);

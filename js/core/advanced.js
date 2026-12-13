@@ -14,6 +14,7 @@ import { skinRetouch, glareReduce, moireRemove, warpField, placeScreen } from '.
 import { focusStack } from './stack.js';
 import { hdrFuse } from './hdr.js';
 import { colorMatch, wallClean } from './colormatch.js';
+import { fillImage } from './fill.js'; // yeni doldurma motoru (silme ve toz/leke)
 
 const mk = (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
 const copy = img => ({ width: img.width, height: img.height, data: new Uint8ClampedArray(img.data) });
@@ -426,8 +427,8 @@ export function runTool(id, img, o = {}) {
     case 'recolor': return colorReplace(img, o.from || '#808080', o.to || '#ffffff', p('tolerance'), o.mask || null);
     case 'sharpen': return smartSharpen(img, { mode: o.mode || 'detail', amount: p('amount'), radius: (o.radius ?? 30) / 100, noise: p('noise'), halo: (o.halo ?? 70) / 100, fullSide: o.fullSide, pxScale: o.pxScale });
     case 'upscale': return upscale(img, { factor: o.factor, W: o.W, H: o.H, sharpen: o.sharpen, smooth: o.smooth, texture: o.texture });
-    case 'spots': { const { mask, count } = findSpots(img, p('amount')); return count ? inpaint(img, mask) : copy(img); }
-    case 'erase': return inpaint(img, o.mask);
+    case 'spots': { const { mask, count } = findSpots(img, p('amount')); return count ? fillImage(img, mask, { feather: 1, lines: false }) : copy(img); }
+    case 'erase': return fillImage(img, o.mask, { feather: o.feather ?? 1.5 });
     case 'cutout': return cutout(img, p('tolerance'), p('feather'));
     case 'night': return nightRender(img, o);
     case 'weather': return applyWeather(img, o);

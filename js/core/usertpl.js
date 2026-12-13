@@ -23,6 +23,8 @@ export function makeUserTemplate(doc, { label, thumb = null, sector = null } = {
     layers: clone(doc.layers || []),
     photos: photoSlots(doc.layers || []).length,
     thumb,
+    // fotoğraftan şablon: hazır şablonu olmayan kayıtların kendi alan tanımları (tplimport)
+    ...(Array.isArray(doc.tplDefs) && doc.tplDefs.length ? { defs: clone(doc.tplDefs) } : {}),
   };
 }
 
@@ -52,6 +54,8 @@ export function instantiateUser(rec, { client = null, photos = [], createDoc, ho
   doc.bg = clone(rec.bg) || doc.bg; if (rec.bgRole) doc.bgRole = rec.bgRole;
   const base = rec.baseId ? tplById(rec.baseId) : null;
   if (base) doc.templateId = base.id;
+  else if (Array.isArray(rec.defs) && rec.defs.length) doc.tplDefs = clone(rec.defs);
+  const defs = base?.fields || doc.tplDefs || [];
   doc.userTemplateId = rec.id;
   doc.clientId = client?.id || null;
   doc.fields = { ...(base ? defaultFields(base, client) : {}), ...clone(rec.fields || {}) };
@@ -65,7 +69,7 @@ export function instantiateUser(rec, { client = null, photos = [], createDoc, ho
     L.fit = { ...(L.fit || {}), zoom: 1, px: 0.5, py: 0.5 };
     fillSlot(L, a);
   });
-  applyBinding(doc, { client, defs: base?.fields || [], hooks });
+  applyBinding(doc, { client, defs, hooks });
   return doc;
 }
 

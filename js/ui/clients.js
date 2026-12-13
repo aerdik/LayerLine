@@ -3,7 +3,7 @@
 import { h, icon, btn, iconBtn, toast, confirmBox, sheet, toggle, colorField, field, pickFiles } from './dom.js';
 import { placePicker } from './placepicker.js';
 import { onHideFlush } from '../core/autosave.js';
-import { sectorOf, createClient, listClients, getClient, saveClient, archiveClient, clientAssetIds, searchClients, normalizeHashtags, igHandle } from '../core/clients.js';
+import { sectorOf, createClient, listClients, getClient, saveClient, trashClient, restoreClient, purgeClient, listTrashedClients, clientDaysLeft, CLIENT_TRASH_DAYS, clientAssetIds, searchClients, normalizeHashtags, igHandle } from '../core/clients.js';
 import { removeFlatBackground, recolor, hasTransparency, averageOpaque, extractColors, paletteRoles, alphaBounds, logoSolid } from '../core/brand.js';
 import { listProjects } from '../core/store.js';
 import { importImage, importCanvasAsset, assetCanvas, loadAssets, cache as assetCache } from './assets.js';
@@ -73,6 +73,46 @@ function personAvatar(p, size = 44) {
 }
 
 // ——— Liste ekranı ———
+// Müşteriyi sil: onay sorulur, kart "Silinen müşteriler"e gider; bildirimdeki Geri al ya da Silinenler'den geri gelir.
+export async function askDeleteClient(app, c, flush = async () => {}) {
+  const ok = await confirmBox(`${c.name} silinsin mi?`, `Müşteri kartı (logo, renkler, kişiler, ofis bilgileri) bütün cihazlarından kalkar. ${CLIENT_TRASH_DAYS} gün boyunca Müşteriler › Silinenler'den geri getirebilirsin, sonra kalıcı silinir. Bu müşteriyle yaptığın çalışmalar silinmez.`, { ok: 'Sil', danger: true });
+  if (!ok) return false;
+  // Kart açıkken kapanışta kendi kopyasını kaydeder: silme işareti o kopyaya da konur ki geri yazılmasın
+  c.deletedAt = Date.now();
+  await flush();
+  await trashClient(c.id, c.deletedAt);
+  openClients(app);
+  toast(`${c.name} silindi`, { action: { label: 'Geri al', id: 'cl-undo', fn: async () => { await restoreClient(c.id); toast('Müşteri geri geldi', { kind: 'ok' }); openClients(app); } } });
+  return true;
+}
+
+export async function openTrashedClients(app) {
+  const list = h('div', { class: 'cl-list', id: 'cl-trash-list' });
+  const draw = async () => {
+    const all = await listTrashedClients();
+    for (const c of all) await loadAssets(clientAssetIds(c).filter(id => id !== c.logos?.original?.assetId)).catch(() => {});
+    if (!all.length) { list.replaceChildren(h('div', { class: 'empty' }, 'Silinen müşteri yok.')); return; }
+    list.replaceChildren(...all.map(c => h('div', { class: 'cl-card', id: 'cl-tr-' + c.id },
+      logoPreview(c.logos.color || c.logos.black, false),
+      h('div', { class: 'grow' }, h('b', {}, c.name), h('small', {}, `${clientDaysLeft(c)} gün sonra kalıcı silinecek`)),
+      btn('Geri getir', async () => { await restoreClient(c.id); toast('Müşteri geri geldi', { kind: 'ok' }); draw(); }, { icon: 'restore', cls: 'ghost', id: 'cl-tr-back-' + c.id }),
+      btn('Kalıcı sil', async () => {
+        if (!(await confirmBox('Kalıcı silinsin mi?', `${c.name} bu cihazdan ve buluttaki yedekten tamamen silinir, onay linkleri kapanır. Bu geri alınamaz. Çalışmalar kalır.`, { ok: 'Kalıcı sil', danger: true }))) return;
+        await purgeClient(c.id);
+        await import('./approval.js').then(m => m.dropClientApprovals(c.id)).catch(() => {});
+        toast('Kalıcı silindi'); draw();
+      }, { icon: 'trash', cls: 'ghost danger-t', id: 'cl-tr-del-' + c.id }))));
+  };
+  await draw();
+  const top = h('header', { class: 'top' },
+    iconBtn('back', 'Müşterilere dön', () => openClients(app)),
+    h('h1', { class: 'title' }, 'Silinen müşteriler'),
+    iconBtn('gear', 'Ayarlar', () => app.openSettings()));
+  const body = h('main', { class: 'start-b' },
+    h('p', { class: 'muted' }, `Silinen müşteriler ${CLIENT_TRASH_DAYS} gün burada kalır, sonra kendiliğinden kalıcı silinir.`), list);
+  app.mount(h('div', { class: 'view' }, top, body));
+}
+
 export async function openClients(app, { archived = false } = {}) {
   const all = await listClients({ archived });
   for (const c of all) await loadAssets(clientAssetIds(c).filter(id => id !== c.logos?.original?.assetId));
@@ -98,6 +138,7 @@ export async function openClients(app, { archived = false } = {}) {
     list,
     h('div', { class: 'btnrow', style: { justifyContent: 'center' } },
       archived ? btn('Müşterilere dön', () => openClients(app), { icon: 'back', cls: 'ghost' }) : btn('Arşivdekiler', () => openClients(app, { archived: true }), { icon: 'folder', cls: 'ghost' }),
+      archived ? null : btn('Silinenler', () => openTrashedClients(app), { icon: 'trash', cls: 'ghost', id: 'cl-trash' }),
       btn('Şablondan başla', () => app.openTemplates({}), { icon: 'stack', cls: 'ghost' })));
   registerCommands('clients', { 'client-new': () => newClient(app) });
   app.mount(h('div', { class: 'view' }, top, body));
@@ -304,8 +345,9 @@ export async function openClientEditor(app, id, { fresh = false } = {}) {
   const pastSec = sec('Geçmiş işler', 'cl-past', pastBox);
 
   const foot = h('div', { class: 'btnrow', style: { justifyContent: 'center' } },
-    c.archivedAt ? btn('Arşivden çıkar', async () => { await flush(); await archiveClient(c.id, false); toast('Müşteri geri geldi'); openClients(app); }, { icon: 'restore' })
-      : btn('Arşive kaldır', async () => { if (!(await confirmBox('Arşive kaldırılsın mı?', 'Müşteri listeden kalkar, bilgileri ve çalışmaları silinmez. Arşivden geri getirebilirsin.', { ok: 'Arşive kaldır' }))) return; await flush(); await archiveClient(c.id, true); toast('Arşive kaldırıldı'); openClients(app); }, { icon: 'folder', cls: 'ghost' }));
+    c.archivedAt ? btn('Arşivden çıkar', async () => { c.archivedAt = null; await flush(); toast('Müşteri geri geldi'); openClients(app); }, { icon: 'restore' })
+      : btn('Arşive kaldır', async () => { if (!(await confirmBox('Arşive kaldırılsın mı?', 'Müşteri listeden kalkar, bilgileri ve çalışmaları silinmez. Arşivden geri getirebilirsin.', { ok: 'Arşive kaldır' }))) return; c.archivedAt = Date.now(); await flush(); toast('Arşive kaldırıldı'); openClients(app); }, { icon: 'folder', cls: 'ghost' }),
+    btn('Müşteriyi sil', () => askDeleteClient(app, c, flush), { icon: 'trash', cls: 'ghost danger-t', id: 'cl-delete' }));
 
   body.append(...[goTpl, apBlock ? sec('Onay yanıtları', 'cl-ap-sec', apBlock) : null, general, logoSec, colorSec, fontSec, peopleSec, officeSec, snipSec, textSec, pastSec, foot].filter(Boolean));
   registerCommands('client', { 'client-trade': () => { general.scrollIntoView({ behavior: 'smooth' }); pickTrade(); }, 'client-logo': () => { logoSec.scrollIntoView({ behavior: 'smooth' }); }, 'client-colors': () => colorSec.scrollIntoView({ behavior: 'smooth' }) });

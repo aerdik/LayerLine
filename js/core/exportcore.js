@@ -2,8 +2,10 @@
 import { safeFileName } from './util.js';
 
 export const EXPORT_DEFAULTS = {
-  format: 'jpeg', quality: 0.92, width: null, // null = tuval genişliği
-  sharpen: { on: true, amount: 0.35 },
+  format: 'jpeg', quality: 0.9, width: null, // null = tuval genişliği (0.9 neden: igout.js IG_JPEG açıklaması)
+  sharpen: { on: true, amount: 0.45 }, // "Ekran için: Standart" (outsharp.js)
+  // yüksek kaliteli hat (exportpipe.js): doğrusal ışıkta küçültme, aşamalı JPEG, renk örnekleme, boyut sınırı, ZIP
+  linear: false, progressive: true, chroma: '444', maxBytes: 0, zip: false,
   watermark: { on: false, kind: 'text', text: 'ÖNİZLEME', assetId: null, pos: 'tile', size: 0.22, opacity: 0.35, color: '#ffffff' },
   split: true, caption: '', nameTemplate: '{ad}_{sira}', copyright: false, toDrive: false,
 };
@@ -20,7 +22,9 @@ export function nameTemplateFor(opt, hasClient) {
 // Hazır çıkış ayarları: tek dokunuşla boyut, biçim, kalite, netlik ve filigran.
 // width: 'ig' (Instagram 1080, parçalıysa sütun×1080), 'orig' ya da en fazla piksel genişliği
 export const BUILTIN_PRESETS = [
-  { id: 'ig', name: 'Instagram gönderi', icon: 'feed', opt: { width: 'ig', format: 'jpeg', quality: 0.92, sharpen: { on: true, amount: 0.35 }, watermark: { on: false } } },
+  { id: 'ig', name: 'Instagram gönderi', icon: 'feed', opt: { width: 'ig', format: 'jpeg', quality: 0.9, chroma: '444', progressive: true, sharpen: { on: true, amount: 0.45 }, watermark: { on: false } } },
+  // Instagram en yüksek: kayıpsız PNG, tek kayıplı sıkıştırmayı Instagram yapar
+  { id: 'igmax', name: 'Instagram en yüksek (PNG)', icon: 'sparkle', opt: { width: 'ig', format: 'png', sharpen: { on: true, amount: 0.45 }, watermark: { on: false } } },
   { id: 'proof', name: 'Müşteri onayı', icon: 'watermark', opt: { width: 720, format: 'jpeg', quality: 0.8, sharpen: { on: false }, watermark: { on: true, kind: 'text', text: 'ÖNİZLEME', pos: 'tile', opacity: 0.35, size: 0.22 } } },
   { id: 'max', name: 'En yüksek kalite', icon: 'sparkle', opt: { width: 'orig', format: 'jpeg', quality: 1, sharpen: { on: false }, watermark: { on: false } } },
   { id: 'web', name: 'İlan sitesi / web', icon: 'home', opt: { width: 1600, format: 'jpeg', quality: 0.85, sharpen: { on: true, amount: 0.25 }, watermark: { on: false }, copyright: true } },

@@ -115,12 +115,12 @@ export async function openTemplates(app, { clientId = null, size = null, group =
   const user = rec => {
     const base = rec.baseId ? tplById(rec.baseId) : null;
     return {
-      key: rec.id, label: rec.label, desc: 'Kendi şablonun', photos: rec.photos || 0, defs: base?.fields || [], tpl: base, rec,
+      key: rec.id, label: rec.label, desc: rec.fromPhoto ? 'Fotoğraftan şablon' : 'Kendi şablonun', photos: rec.photos || 0, defs: base?.fields || rec.defs || [], tpl: base, rec,
       preset: () => presetOf(rec.preset) || { label: 'Özel boyut', w: rec.w, h: rec.h },
       initFields: () => ({ ...(instantiateUser(rec, { client, createDoc, hooks }).fields || {}) }),
       build: ({ fields, photos = [], name } = {}) => {
         const d = instantiateUser(rec, { client, photos: photos.length ? photos : quick.slice(0, rec.photos || 0), createDoc, hooks, name });
-        if (fields && base) { d.fields = { ...d.fields, ...fields }; applyBinding(d, { client, defs: base.fields, hooks }); }
+        if (fields && (base || rec.defs)) { d.fields = { ...d.fields, ...fields }; applyBinding(d, { client, defs: base?.fields || rec.defs, hooks }); }
         return d;
       },
     };
@@ -134,8 +134,14 @@ export async function openTemplates(app, { clientId = null, size = null, group =
     chips.replaceChildren(chip('all', 'Hepsi'), ...gs.map(g => chip(g, g === MINE ? `Şablonlarım${mine.length ? ' (' + mine.length + ')' : ''}` : groupLabel(g, client?.sector))));
   }
 
+  // Çok sayıda şablon (~1.800): kartlar parça parça eklenir, küçük resimler yalnız ekranda görünürken çizilir.
+  // Görünümden çıkan kartın sıradaki çizimi iptal olur; grup, boyut, arama ya da müşteri değişince eski iş durur.
+  let io = null, more = null;
+  const BATCH = 48;
   async function drawGrid() {
     const my = ++token;
+    io?.disconnect(); more?.disconnect(); io = more = null;
+    grid.dataset.drawn = '0';
     kv.set('tplLast', { clientId: client?.id || null, size: sizeId, group: groupId }).catch(() => {});
     const all = templatesFor(templateSectors(client)).filter(t => tplFits(t, sizeId));
     const mineHere = mine.filter(r => userFits(r, sizeId));
@@ -143,30 +149,88 @@ export async function openTemplates(app, { clientId = null, size = null, group =
     const showMine = groupId === 'all' || groupId === MINE;
     let list = groupId === 'all' ? all : groupId === MINE ? [] : all.filter(t => groupOf(t) === groupId);
     if (quick.length) list = sortByPhotos(list, quick.length);
-    const items = [...(showMine ? mineHere.map(user) : []), ...list.map(builtin)];
-    const cards = items.map(it => {
-      const cv = h('canvas', { class: 'tpl-th' });
+    let items = [...(showMine ? mineHere.map(user) : []), ...list.map(builtin)];
+    const q = normQ(query);
+    if (q) items = items.filter(it => q.split(/\s+/).every(w => searchText(it).includes(w)));
+    searchInfo.textContent = q ? (items.length ? `${items.length} şablon bulundu` : '') : '';
+    const card = it => {
+      const cv = h('canvas', { class: 'tpl-th', width: 40, height: 50 });
       const badge = it.rec ? h('span', { class: 'badge acc' }, 'Benim') : it.tpl?.series ? h('span', { class: 'badge acc' }, 'Kaydırmalı seri') : sectorBadge(it.tpl);
-      const card = h('button', { class: 'tpl-card' + (it.rec ? ' mine' : ''), type: 'button', id: 'tpl-' + it.key, onclick: () => openDetail(it) }, h('div', { class: 'tpl-thw' }, cv), h('b', {}, it.label), h('small', {}, it.desc), badge);
-      return { it, cv, card };
-    });
+      const el = h('button', { class: 'tpl-card' + (it.rec ? ' mine' : ''), type: 'button', id: 'tpl-' + it.key, onclick: () => openDetail(it) }, h('div', { class: 'tpl-thw' }, cv), h('b', {}, it.label), h('small', {}, it.desc), badge);
+      thumbOf.set(cv, it);
+      return { it, cv, card: el };
+    };
     let empty = null;
-    if (!cards.length) {
-      if (groupId === MINE) empty = h('div', { class: 'empty', id: 'tpl-mine-empty' }, mine.length
+    if (!items.length) {
+      if (q) empty = h('div', { class: 'empty', id: 'tpl-search-empty' }, `"${query.trim()}" için şablon bulunamadı. Başka bir kelime dene ya da grubu "Hepsi" yap.`);
+      else if (groupId === MINE) empty = h('div', { class: 'empty', id: 'tpl-mine-empty' }, mine.length
         ? 'Bu boyutta kayıtlı şablonun yok. Kayıtlı şablonların başka boyutlarda.'
         : 'Henüz kendi şablonun yok. Bir tasarımı bitirince editörde Marka > "Şablon olarak kaydet" ile buraya ekleyebilirsin.');
       else empty = h('div', { class: 'empty' }, 'Bu boyutta şablon yok.');
     }
-    grid.replaceChildren(...(cards.length ? cards.map(c => c.card) : [empty]));
-    for (const { it, cv } of cards) {
+    // Şablonlarım: beğendiğin bir gönderinin ekran görüntüsünden şablon (tplimport)
+    const fromPhoto = false && groupId === MINE ? h('button', { class: 'tpl-card tpi-card', type: 'button', id: 'tpl-from-photo', onclick: () => import('./tplimport.js').then(m => m.openTplImport(app)) }, h('div', { class: 'tpl-thw tpi-thw' }, icon('image')), h('b', {}, 'Fotoğraftan şablon'), h('small', {}, 'Beğendiğin gönderinin düzenini al')) : null;
+    grid.replaceChildren(...(fromPhoto ? [fromPhoto] : []), ...(items.length ? [] : [empty]));
+    queue.length = 0;
+    const lazy = typeof IntersectionObserver === 'function';
+    // Kaydırılan kap (iç içe kaydırmada rootMargin ancak kap kök olunca işler)
+    let root = grid.parentElement;
+    while (root && root !== document.body && !/(auto|scroll)/.test(getComputedStyle(root).overflowY)) root = root.parentElement;
+    if (root === document.body) root = null;
+    if (lazy) io = new IntersectionObserver(es => {
+      for (const e of es) {
+        const i = queue.indexOf(e.target);
+        if (e.isIntersecting) { if (i < 0 && !e.target.dataset.drawn) queue.push(e.target); }
+        else if (i >= 0) queue.splice(i, 1); // ekrandan çıktı: çizimi iptal
+      }
+      pump(my);
+    }, { root, rootMargin: '300px 0px' });
+    let shown = 0;
+    const sentinel = h('div', { class: 'tpl-more', id: 'tpl-more', 'aria-hidden': 'true' });
+    const addBatch = () => {
       if (my !== token) return;
-      try {
-        if (it.rec) await loadAssets(assetIdsOf(it.rec));
-        drawThumb(it, cv, 260);
-      } catch (e) { console.warn('şablon önizleme', it.key, e); }
-      await yieldUI();
-    }
+      const part = items.slice(shown, shown + BATCH).map(card); shown += part.length;
+      sentinel.remove();
+      grid.append(...part.map(c => c.card));
+      if (shown < items.length) grid.append(sentinel);
+      grid.dataset.shown = String(shown); grid.dataset.total = String(items.length);
+      if (lazy) part.forEach(c => io.observe(c.cv)); else { queue.push(...part.map(c => c.cv)); pump(my); }
+    };
+    addBatch();
+    if (lazy && shown < items.length) {
+      more = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { addBatch(); if (shown >= items.length) more?.disconnect(); } }, { root, rootMargin: '1200px 0px' });
+      more.observe(sentinel);
+    } else if (!lazy) while (shown < items.length) addBatch();
   }
+  // Çizim kuyruğu: tek tek, aralarda arayüze nefes aldırarak
+  const queue = [], thumbOf = new WeakMap();
+  let pumping = false;
+  async function pump(my) {
+    if (pumping) return; pumping = true;
+    try {
+      while (queue.length && my === token) {
+        const cv = queue.shift(), it = thumbOf.get(cv);
+        if (!it || cv.dataset.drawn || !cv.isConnected) continue;
+        try {
+          if (it.rec) await loadAssets(assetIdsOf(it.rec));
+          if (my !== token) break;
+          drawThumb(it, cv, 260); cv.dataset.drawn = '1';
+          grid.dataset.drawn = String((Number(grid.dataset.drawn) || 0) + 1);
+          io?.unobserve(cv);
+        } catch (e) { console.warn('şablon önizleme', it.key, e); }
+        await yieldUI();
+      }
+    } finally { pumping = false; }
+    if (queue.length && my === token) pump(my);
+  }
+  // Arama: ad, açıklama, grup ve meslek dalı adında (Türkçe harfsiz yazılsa da bulur)
+  let query = '';
+  const normQ = v => String(v || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').trim();
+  const searchText = it => it._q ||= normQ([it.label, it.desc, it.tpl ? groupLabel(groupOf(it.tpl), client?.sector) : 'Şablonlarım',
+    ...(it.tpl?.sectors || []).filter(x => x !== '*').map(x => tradeById(x)?.label || sectorOf(x).label)].join(' '));
+  const searchInfo = h('span', { class: 'tiny', id: 'tpl-search-info' });
+  const search = h('input', { class: 'inp', type: 'search', id: 'tpl-search', placeholder: 'Şablon ara: indirim, menü, ilan…', 'aria-label': 'Şablon ara', autocomplete: 'off', enterkeyhint: 'search',
+    oninput: debounce(() => { query = search.value; drawGrid(); }, 220) });
   function sectorBadge(t) {
     if (!t || t.sectors.includes('*')) return null;
     return h('span', { class: 'badge' }, t.sectors.map(s => (tradeById(s)?.label || sectorOf(s).label).split(' ')[0]).join(', '));
@@ -285,7 +349,7 @@ export async function openTemplates(app, { clientId = null, size = null, group =
   const quickBar = quick.length ? h('div', { class: 'banner', id: 'tpl-quick' }, icon('image'),
     h('span', { class: 'grow small' }, h('b', {}, `${quick.length} fotoğrafın hazır. `), 'Önizlemelerde senin fotoğrafların var; fotoğraf sayısına en uygun şablonlar önde. Beğendiğine dokun.'),
     btn('Fotoğrafsız', () => { quick = []; quickBar.remove(); drawGrid(); }, { cls: 'sm ghost', id: 'tpl-quick-clear' })) : null;
-  const body = h('main', { class: 'start-b' }, quickBar, h('div', { class: 'col' }, field('Müşteri', clientSel), sizes, chips), grid,
+  const body = h('main', { class: 'start-b' }, quickBar, h('div', { class: 'col' }, field('Müşteri', clientSel), sizes, chips, h('div', { class: 'row tpl-search' }, search, searchInfo)), grid,
     h('p', { class: 'tiny', style: { textAlign: 'center' } }, `${TEMPLATES.length} hazır şablon · müşterinin sektörüne uyanlar önce gelir`));
   registerCommands('templates', {});
   showHint(app, 'templates', { parent: body, before: body.firstChild, title: 'Şablon nasıl kullanılır?', text: 'Üstten müşteriyi seç: logo, renk, telefon ve adres kendiliğinden gelir. Boyutu seç, şablona dokun, yazıları doldur. Boş bıraktığın satır tasarımdan çıkar.' });

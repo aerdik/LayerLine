@@ -7,8 +7,12 @@ import { deg2rad } from './util.js';
 import { aabb } from './geometry.js';
 import { developedSource } from './devcache.js';
 import { hasFx, drawWithEffects, fxPad } from './effects.js';
+import { setGlassFrame } from './glassfx.js';
 import { emitPath } from './vector.js';
 import { curveInfo, bendPoint, curveAmount } from './curve.js';
+import { textProActive, textProLayout, drawTextPro } from './textpro.js'; // gelişmiş yazı (zengin, yola yazı, şerit)
+import { drawObj3D, obj3dBox, obj3dMark } from './obj3dhook.js'; // 3D katman (yazı/logo/şekil)
+import { paintWarped } from './warprender.js'; // perspektif aracı: katmanı duvara/tabelaya yatır
 
 const scratch = { c: null };
 function scratchCanvas(w, h) {
@@ -26,6 +30,7 @@ export function measureFn(L) {
   return s => measureCtx.measureText(s).width;
 }
 export function textLayout(L) {
+  if (textProActive(L)) return textProLayout(L);
   const cv = curveAmount(L);
   const key = [L.text, L.font, L.weight, L.italic, L.size, L.lineHeight, L.tracking, cv ? 'c' + cv : L.w, L.upper, fontEpoch].join('|');
   let lay = layoutCache.get(key);
@@ -225,7 +230,8 @@ export function drawLayerShape(ctx, L, assets) {
       }
       break;
     }
-    case 'text': drawText(ctx, L); break;
+    case 'text': if (textProActive(L)) drawTextPro(ctx, L, assets); else drawText(ctx, L); break;
+    case 'obj3d': drawObj3D(ctx, L, assets); break;
     default: break;
   }
 }
@@ -239,6 +245,7 @@ export function paintLayer(ctx, L, assets) {
     const sw = L.stroke && L.stroke.on ? L.stroke.width * 2 : 0;
     box = { w: Math.abs(L.w) + sw + L.size * 0.3, h: Math.max(Math.abs(L.h), lay.height) + sw + L.size * 0.5 };
   } else if (L.type === 'shape' && L.stroke && L.stroke.on) box = { w: Math.abs(L.w) + L.stroke.width, h: Math.abs(L.h) + L.stroke.width };
+  else if (L.type === 'obj3d') { box = obj3dBox(L); L = { ...L, _r3: obj3dMark() }; }
   drawWithEffects(ctx, L, assets, drawLayerShape, box);
 }
 
@@ -268,6 +275,7 @@ export function paintBg(ctx, doc) {
 // Ana çizim. ctx üzerinde "belge koordinatı → cihaz pikseli" dönüşümü önceden kurulmuş olmalı.
 export function renderDoc(ctx, doc, assets, { checker = false, override = null, hide = null } = {}) {
   const T = ctx.getTransform();
+  setGlassFrame(doc.w, doc.h); // cam efektleri belgenin dışını örneklemesin
   ctx.save();
   ctx.beginPath(); ctx.rect(0, 0, doc.w, doc.h); ctx.clip();
   if (doc.bg.transparent) {
@@ -277,6 +285,7 @@ export function renderDoc(ctx, doc, assets, { checker = false, override = null, 
     if (override && override.id === L.id) L = { ...L, ...override.patch };
     if (!L.visible || (hide && hide.has(L.id)) || L.opacity <= 0) continue;
     if (L.type === 'shape' && L.hide) { paintHide(ctx, doc, L, T); continue; }
+    if (L.warp && paintWarped(ctx, doc, L, assets, T, paintLayer)) continue; // perspektifli katman (warprender.js)
     const mode = L.blend || 'normal';
     if (isNative(mode)) {
       ctx.save();

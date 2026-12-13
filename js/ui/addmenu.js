@@ -15,6 +15,7 @@ import { SOCIAL_ICONS } from '../core/socialicons.js';
 import { socialIconLayers, nextIconSpot } from '../core/social.js';
 import { kv } from '../core/store.js';
 import { MAT_COUNT } from '../core/materials.js';
+import { TS_COUNT } from '../core/textsets.js';
 
 // Yazıyı kutusuna gerçekten sığdır (ölçerek küçült)
 export function fitInto(T, maxW, maxH) {
@@ -113,6 +114,8 @@ export async function openAddMenu(ed) {
     h('h4', {}, 'Sosyal medya ve QR'), h('div', { class: 'grid add-grid' }, sosyal),
     h('h4', {}, 'Materyaller'),
     h('button', { class: 'btn block mat-open', type: 'button', id: 'add-materials', onclick: done(() => import('./materials.js').then(m => m.openMaterials(ed))) }, icon('star'), h('span', {}, `${MAT_COUNT} rozet, fiyat etiketi, kurdele, balon, ok ve ikon`)),
+    h('h4', {}, 'Hazır yazılar'),
+    h('button', { class: 'btn block mat-open', type: 'button', id: 'add-textsets', onclick: done(() => import('./textsets.js').then(m => m.openTextSets(ed))) }, icon('text'), h('span', {}, `${TS_COUNT} başlık, fiyat, kampanya, menü ve tebrik yazısı`)),
     h('h4', {}, 'Hazır etiketler'), h('div', { class: 'stk-grid' }, stickers),
     h('p', { class: 'tiny' }, 'Etiketin yazısına iki kez dokunup değiştirebilirsin. Etiket tek parça taşınır; ayırmak için alttaki Ayır.'),
     h('h4', {}, 'Şekil, çizgi, ikon'), h('div', { class: 'grid add-grid' }, sekil),

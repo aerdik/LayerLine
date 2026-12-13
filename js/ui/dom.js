@@ -46,11 +46,13 @@ export function btn(label, onclick, { icon: ic, cls = '', title, id, disabled } 
 export function iconBtn(ic, title, onclick, cls = '') { return btn('', onclick, { icon: ic, title, cls: 'icon ' + cls }); }
 
 let toastTimer = null;
-export function toast(msg, { ms = 2400, kind = '' } = {}) {
+export function toast(msg, { ms = 2400, kind = '', action = null } = {}) {
   let t = $('#toast');
   if (!t) { t = h('div', { id: 'toast', role: 'status', 'aria-live': 'polite' }); document.body.append(t); }
-  t.className = 'show ' + kind; t.textContent = msg;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = ''; }, ms);
+  t.className = 'show ' + kind + (action ? ' act' : ''); t.textContent = msg;
+  // İsteğe bağlı düğme (ör. "Geri al"): basınca bildirim kapanır, iş yapılır
+  if (action) t.append(h('button', { type: 'button', class: 'toast-act', id: action.id || 'toast-act', onclick: () => { clearTimeout(toastTimer); t.className = ''; action.fn(); } }, action.label));
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = ''; }, action ? Math.max(ms, 7000) : ms);
 }
 
 // Uygulama içi onay kutusu (sistem confirm'ü kullanılmaz)

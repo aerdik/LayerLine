@@ -1,6 +1,7 @@
 // Belge modeli: bir çalışma = tuval + katman listesi. Orijinal fotoğraflar asla
 // değişmez; katmanlar yalnızca onlara referans verir ve ayarları saklar (bozmadan düzenleme).
 import { uid, clone, clamp } from './util.js';
+import { transformWarp } from './warp.js'; // perspektifli katmanın düzlemi tuvalle birlikte kayar
 
 export const DOC_VERSION = 1;
 
@@ -240,7 +241,8 @@ export function resizeCanvas(doc, w, h, { scaleContent = false, anchor = 'center
     if (scaleContent) {
       l.x = s.w / 2 + (l.x - doc.w / 2) * k; l.y = s.h / 2 + (l.y - doc.h / 2) * k;
       l.w *= k; l.h *= k; if (l.type === 'text') l.size *= k;
-    } else { l.x += dx; l.y += dy; }
+      if (l.warp) l.warp = transformWarp(l.warp, (x, y) => [s.w / 2 + (x - doc.w / 2) * k, s.h / 2 + (y - doc.h / 2) * k]);
+    } else { l.x += dx; l.y += dy; if (l.warp) l.warp = transformWarp(l.warp, (x, y) => [x + dx, y + dy]); }
   }
   doc.w = s.w; doc.h = s.h; touch(doc);
 }
