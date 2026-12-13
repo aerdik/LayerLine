@@ -1,6 +1,14 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.16.0';
+export const VERSION = '0.16.1';
 export const CHANGES = [
+  {
+    v: '0.16.1', date: '2026-12-13', title: 'Google girişi ve filigran düzeltmesi',
+    items: [
+      'iPhone’da ana ekrana eklenen uygulamada Google ile giriş artık uygulamaya geri döner: giriş ayrı pencerede bitse de hesap uygulamada kendiliğinden açılır (bir kerelik Firestore ayarı gerekir, Ayarlar › Hesap › Kurulum › adım 9)',
+      'Google’a giderken uygulama dönüşü bekler; vazgeçersen e-postayla devam edebilirsin',
+      'Filigran: Görünürlük kaydırıcısı iPhone’da da çalışıyor; %100 tam görünür, azaldıkça silikleşir',
+    ],
+  },
   {
     v: '0.16.0', date: '2026-12-13', title: 'Kolaj, açıklama yazıcı, damlalık ve yeni arka planlar',
     items: [

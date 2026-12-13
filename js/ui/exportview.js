@@ -95,7 +95,8 @@ export async function openExport(app, docIn) {
       const posGrid = h('div', { class: 'grid3' }, WM_POSITIONS.map(p => btn(POS_LABEL[p], () => { wm.pos = p; drawOpts(); refreshPreview(); }, { cls: 'sm' + (wm.pos === p ? ' on' : ''), title: p })));
       opts.append(h('div', { class: 'lbl' }, 'Konum'), posGrid, btn('Döşe (her yere tekrar et)', () => { wm.pos = 'tile'; drawOpts(); refreshPreview(); }, { cls: 'sm block' + (wm.pos === 'tile' ? ' on' : '') }),
         slider({ label: 'Boyut', value: Math.round(wm.size * 100), min: 5, max: 80, unit: '%', onInput: v => { wm.size = v / 100; refreshPreviewSoon(); } }),
-        slider({ label: 'Saydamlık', value: Math.round(wm.opacity * 100), min: 5, max: 100, unit: '%', onInput: v => { wm.opacity = v / 100; refreshPreviewSoon(); } }));
+        slider({ label: 'Görünürlük', value: Math.round(wm.opacity * 100), min: 5, max: 100, unit: '%', onInput: v => { wm.opacity = v / 100; refreshPreviewSoon(); }, onChange: v => { wm.opacity = v / 100; refreshPreview(); persistOpts(); } }),
+        h('div', { class: 'tiny' }, 'Görünürlük azaldıkça filigran silikleşir; %100 tam görünür.'));
     }
     // Dosya adı
     const nm = h('input', { class: 'inp', value: opt.nameTemplate, onchange: () => { opt.nameTemplate = nm.value || '{ad}_{sira}'; drawNames(); } });
@@ -187,27 +188,33 @@ export async function openExport(app, docIn) {
     x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = fs * 0.5; x.fillStyle = 'rgba(255,255,255,.92)';
     x.fillText('Temsili görseldir', pad, H - pad); x.restore();
   }
+  // Filigran önce ayrı bir katmana tam görünür çizilir, sonra seçilen görünürlükle tek seferde basılır.
+  // (Safari'de gölgeli yazıda globalAlpha bazen yok sayılıyordu; böylece her tarayıcıda aynı sonuç çıkar.)
   async function drawWatermark(x, X, Y, W, H, wm) {
-    x.save(); x.globalAlpha = wm.opacity;
+    const op = Math.max(0.02, Math.min(1, Number(wm.opacity) || 0));
+    const lay = document.createElement('canvas'); lay.width = Math.max(1, Math.round(W)); lay.height = Math.max(1, Math.round(H));
+    const g = lay.getContext('2d');
     let draw, aspect;
     if (wm.kind === 'logo' && wm.assetId) {
       await loadAssets([wm.assetId]);
       const a = assetCache.get(wm.assetId);
-      if (!a) { x.restore(); return; }
-      aspect = a.w / a.h; draw = r => x.drawImage(a.img, r.x, r.y, r.w, r.h);
+      if (!a) return;
+      aspect = a.w / a.h; draw = r => g.drawImage(a.img, r.x, r.y, r.w, r.h);
     } else {
       const text = (wm.text || 'ÖNİZLEME').toLocaleUpperCase('tr-TR');
-      x.font = `800 100px Montserrat, "UI", sans-serif`;
-      const tw = x.measureText(text).width; aspect = tw / 100;
-      draw = r => { const fs = r.h; x.font = `800 ${fs}px Montserrat, "UI", sans-serif`; x.textBaseline = 'middle'; x.textAlign = 'center'; x.fillStyle = wm.color || '#fff'; x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = fs * 0.15; x.fillText(text, r.x + r.w / 2, r.y + r.h / 2, r.w); };
+      g.font = `800 100px Montserrat, "UI", sans-serif`;
+      const tw = g.measureText(text).width; aspect = tw / 100;
+      draw = r => { const fs = r.h; g.font = `800 ${fs}px Montserrat, "UI", sans-serif`; g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = wm.color || '#fff'; g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = fs * 0.15; g.fillText(text, r.x + r.w / 2, r.y + r.h / 2, r.w); };
     }
     if (wm.pos === 'tile') {
       const r0 = watermarkRect(W, H, 'c', wm.size * 0.7, aspect);
-      x.translate(W / 2, H / 2); x.rotate(-Math.PI / 9); x.translate(-W / 2, -H / 2);
+      g.translate(W / 2, H / 2); g.rotate(-Math.PI / 9); g.translate(-W / 2, -H / 2);
       for (const r of tileGrid(W * 1.4, H * 1.4, r0.w, r0.h)) draw({ ...r, x: r.x - W * 0.2, y: r.y - H * 0.2 });
     } else draw(watermarkRect(W, H, wm.pos, wm.size, aspect));
-    x.restore();
-    void X; void Y; void rgba;
+    x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = op; x.globalCompositeOperation = 'source-over'; x.shadowColor = 'transparent';
+    x.drawImage(lay, X || 0, Y || 0); x.restore();
+    lay.width = lay.height = 0;
+    void rgba;
   }
   const toBlob = (c, type, q) => new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('Görüntü oluşturulamadı'))), type, q));
   let busy = false;

@@ -1,6 +1,7 @@
 // Hesap ekranları: giriş / kayıt kapısı, e-posta onayı, Ayarlar › Hesap bölümü ve Google Drive.
 import { h, btn, toast, confirmBox, sheet, field, promptBox } from './dom.js';
-import { authConfigured, driveConfigured, getSession, signIn, signUp, signOut, sendVerify, sendReset, refreshVerified, revalidate, gateState, deleteAccount, changePassword, cloudConfig, parseFirebaseConfig, parseClientId, loadCloudConfig, validEmail, googleLoginReady, startGoogleLogin, handleLoginRedirect, googleProviderOn } from '../cloud/auth.js';
+import { authConfigured, driveConfigured, getSession, signIn, signUp, signOut, sendVerify, sendReset, refreshVerified, revalidate, gateState, deleteAccount, changePassword, cloudConfig, parseFirebaseConfig, parseClientId, loadCloudConfig, validEmail, googleLoginReady, startGoogleLogin, handleLoginRedirect, googleProviderOn, pendingGoogleLogin, clearPendingGoogleLogin, pollGoogleHandoff, googleRelayState } from '../cloud/auth.js';
+import { RELAY_RULES } from '../cloud/handoff.js';
 import { SETUP_STEPS, DRIVE_BLOCKED_HELP, MAIL_TIPS } from '../cloud/setup.js';
 import { kv, listProjects } from '../core/store.js';
 import { formatBytes, formatDateTR } from '../core/util.js';
@@ -13,6 +14,7 @@ export async function ensureSignedIn() {
   let note = '';
   const back = await handleLoginRedirect().catch(e => ({ error: e.message }));
   if (back?.session) { toast('Google hesabınla girdin. Hoş geldin!', { kind: 'ok' }); return { state: 'ok', session: back.session }; }
+  if (back?.handoff) { const r = await showHandoffDone(back); if (r) return r; }
   if (back?.error) note = back.error;
   let s = await getSession();
   if (s && navigator.onLine !== false) s = await revalidate();
@@ -27,6 +29,23 @@ function passInput(id, ph, auto) {
   return { i, el: h('div', { class: 'pw-row' }, i, eye) };
 }
 
+// Google girişi başka bir pencerede (iPhone'da Safari penceresi) bittiyse: uygulamaya dönmesini söyle
+function showHandoffDone(back) {
+  return new Promise(resolve => {
+    const wrap = h('div', { class: 'consent auth-gate', role: 'dialog', 'aria-modal': 'true', id: 'auth-handoff' });
+    const done = back.handoff === 'sent';
+    const close = v => { wrap.remove(); resolve(v); };
+    wrap.append(h('div', { class: 'card' }, h('img', { class: 'logo', src: 'icons/icon-192.png', alt: '' }),
+      done ? h('h1', {}, 'Giriş tamam') : h('h1', {}, 'Bir ayar eksik'),
+      done ? h('p', {}, `Google hesabın (${back.email || ''}) doğrulandı. Bu pencereyi kapat (sol üstteki “Bitti” ya da “Kapat”), ana ekrandaki Layerline uygulamasına dön. Hesabın orada kendiliğinden açılır.`)
+        : h('p', {}, 'Ana ekrandaki Layerline uygulamasına Google ile girebilmek için Firebase’de bir kerelik bir ayar (Firestore) gerekiyor. O ayar yapılana kadar uygulamada e-posta ve şifreyle girebilirsin.'),
+      done ? h('p', { class: 'tiny' }, 'Uygulama açık değilse ana ekrandan Layerline’ı aç; birkaç saniye içinde girer.') : null,
+      btn('Bu pencerede devam et', () => close(null), { cls: done ? 'ghost block' : 'primary block', id: 'auth-handoff-here' })));
+    document.body.append(wrap);
+    if (done) setTimeout(() => { try { window.close(); } catch {} }, 1200);
+  });
+}
+
 export function showGate(initial = 'signin', session = null, note = '') {
   let initialMsg = note;
   return new Promise(resolve => {
@@ -37,16 +56,34 @@ export function showGate(initial = 'signin', session = null, note = '') {
     const msg = h('p', { class: 'auth-msg', id: 'auth-msg', role: 'status' });
     const say = (t, kind = '') => { msg.textContent = t || ''; msg.className = 'auth-msg ' + kind; };
     const busy = async (b, fn) => { const lbl = b.textContent; b.disabled = true; b.textContent = 'Bekle…'; try { await fn(); } catch (e) { say(e.message || 'Olmadı', 'bad'); } finally { b.disabled = false; b.textContent = lbl; } };
-    const finish = s => { wrap.remove(); resolve({ state: 'ok', session: s }); };
+    let pollT = 0, stopped = false;
+    const stopPoll = () => { stopped = true; clearTimeout(pollT); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('focus', onVis); window.removeEventListener('pageshow', onVis); };
+    const finish = s => { stopPoll(); wrap.remove(); resolve({ state: 'ok', session: s }); };
+    // Google'a gidip başka pencerede dönüldüyse (iPhone ana ekran): şifreli kutuyu yokla
+    const poll = async () => {
+      clearTimeout(pollT); if (stopped) return;
+      if (!pendingGoogleLogin()) { waitBox.hidden = true; return; }
+      waitBox.hidden = false;
+      if (document.visibilityState === 'visible') {
+        try { const s = await pollGoogleHandoff(); if (s) { toast('Google hesabınla girdin. Hoş geldin!', { kind: 'ok' }); return finish(s); } } catch {}
+      }
+      pollT = setTimeout(poll, 2500);
+    };
+    const onVis = () => { if (document.visibilityState === 'visible') poll(); };
+    document.addEventListener('visibilitychange', onVis); window.addEventListener('focus', onVis); window.addEventListener('pageshow', onVis);
+    const waitBox = h('div', { class: 'auth-wait', id: 'auth-wait', hidden: true },
+      h('p', {}, h('b', {}, 'Google’dan dönmeni bekliyorum…')),
+      h('p', { class: 'tiny' }, 'Google penceresinde hesabını seçtiysen o pencereyi kapatıp buraya dön; birkaç saniyede girersin.'),
+      btn('Vazgeç', () => { clearPendingGoogleLogin(); waitBox.hidden = true; }, { cls: 'ghost sm', id: 'auth-wait-cancel' }));
 
     // Google ile tek dokunuş: aynı pencerede Google'a gidilir, dönünce oturum açılır (her cihazda aynı hesap)
     // Firebase'de Google açılmadıysa düğme kendini gizler (bozuk düğme gösterilmez)
     const googleBlock = () => {
       if (!googleLoginReady()) return [];
-      const g = btn('Google ile devam et', () => { say('Google’a gidiliyor…'); try { startGoogleLogin(); } catch (e) { say(e.message, 'bad'); } }, { cls: 'block google-btn', id: 'auth-google', icon: 'google' });
+      const g = btn('Google ile devam et', async () => { say('Google’a gidiliyor…'); try { await startGoogleLogin(); setTimeout(poll, 1500); } catch (e) { say(e.message, 'bad'); } }, { cls: 'block google-btn', id: 'auth-google', icon: 'google' });
       const sep = h('div', { class: 'or-sep' }, h('span', {}, 'ya da e-postayla'));
       googleProviderOn().then(on => { if (!on) { g.remove(); sep.remove(); } }).catch(() => {});
-      return [g, sep];
+      return [g, waitBox, sep];
     };
     const draw = async () => {
       say(initialMsg); initialMsg = '';
@@ -96,7 +133,7 @@ export function showGate(initial = 'signin', session = null, note = '') {
       setTimeout(() => email.focus?.(), 50);
     };
     document.body.append(wrap);
-    draw();
+    draw().then(() => poll());
   });
 }
 
@@ -125,10 +162,18 @@ export async function accountSection(app, rerender) {
   else box.append(h('p', { class: 'tiny' }, 'Drive bağlantısı henüz kurulmadı (aşağıdaki adımlar 5–7).'));
   // Kurulum adımları
   const cfg = cloudConfig();
+  const relayLine = h('p', { class: 'tiny', id: 'acct-relay' }, 'Ana ekran uygulamasında Google girişi: denetleniyor…');
+  const relayNote = h('p', { class: 'warn-box', id: 'acct-relay-note', hidden: true }, '');
+  if (cfg.firebase.apiKey) googleRelayState().then(st => {
+    if (st === 'no-db' || st === 'no-rules') { relayNote.hidden = false; relayNote.textContent = 'iPhone’da ana ekrana eklenen uygulamada Google ile girişin tamamlanması için bir ayar eksik. Aşağıda Kurulum › adım 9.'; }
+    relayLine.textContent = 'Ana ekran uygulamasında Google girişi: ' + ({ ready: 'hazır', 'no-db': 'Firestore açılmamış (adım 9)', 'no-rules': 'Firestore açık ama kurallar yapıştırılmamış (adım 9’un sonu)', offline: 'internet yokken denetlenemedi' }[st] || st); }).catch(() => {});
+  else relayLine.textContent = '';
   const steps = h('ol', { class: 'setup-steps' }, SETUP_STEPS.map(([t, d]) => h('li', {}, h('b', {}, t), h('span', {}, d))));
   const det = h('details', { class: 'setup', id: 'acct-setup', open: !authConfigured() ? true : undefined }, h('summary', {}, 'Kurulum (uygulama sahibi için)'), steps,
     h('h4', {}, 'Onay e-postası spama düşüyorsa'), h('ul', { class: 'setup-steps', id: 'acct-mail-tips' }, MAIL_TIPS.map(t => h('li', {}, h('span', {}, t)))),
     h('p', { class: 'tiny' }, `Durum: giriş ${cfg.firebase.apiKey ? 'kurulu (' + cfg.firebase.projectId + ')' : 'kurulmadı'}, Google ile giriş ve Drive ${cfg.google.clientId ? 'kimliği girildi (Google ile giriş için adım 8 de yapılmış olmalı)' : 'kurulmadı'}.`),
+    relayLine,
+    btn('Kuralları kopyala', async () => { try { await navigator.clipboard.writeText(RELAY_RULES); toast('Firestore kuralları kopyalandı', { kind: 'ok' }); } catch { promptBox('Firestore kuralları', RELAY_RULES, { ok: 'Tamam' }); } }, { cls: 'sm', id: 'acct-rules' }),
     btn('Kurulum değerlerini yapıştır', async () => {
       const t = await promptBox('Firebase yapılandırması', '', { ok: 'Kaydet', placeholder: 'firebaseConfig metninin tamamı (boş bırakırsan atlanır)' });
       const t2 = await promptBox('Google istemci kimliği', '', { ok: 'Kaydet', placeholder: '…apps.googleusercontent.com (boş bırakırsan atlanır)' });
@@ -142,7 +187,7 @@ export async function accountSection(app, rerender) {
       } catch (e) { toast(e.message, { kind: 'bad', ms: 4500 }); }
     }, { cls: 'sm', id: 'acct-paste' }),
     btn('Yapıştırılan değerleri temizle', async () => { await kv.del('cloudConfig').catch(() => {}); toast('Temizlendi'); rerender?.(); }, { cls: 'sm ghost' }));
-  box.append(det);
+  box.append(relayNote, det);
   return box;
 }
 

@@ -3,6 +3,7 @@
 // yapıldıktan sonra internetsiz de çalışır. Cihazdaki çalışmalar hesaba taşınmaz, yerinde kalır.
 import { CLOUD } from './config.js';
 import { kv } from '../core/store.js';
+import { newHandoffKeys, sealFor, openSealed, statePub, putBox, takeBox, relayState, boxId, HANDOFF_TTL } from './handoff.js';
 
 const IDT = 'https://identitytoolkit.googleapis.com/v1/';
 const STS = 'https://securetoken.googleapis.com/v1/token';
@@ -202,32 +203,88 @@ export function googleProviderOn() {
     .then(() => true, e => { if (!e.net && String(e.code || '').startsWith('OPERATION_NOT_ALLOWED')) return false; provP = null; return true; });
   return provP;
 }
-export function startGoogleLogin({ hint = '' } = {}) {
+export async function startGoogleLogin({ hint = '' } = {}) {
   const clientId = cloudConfig().google.clientId;
   if (!clientId) throw new Error('Google ile giriş henüz kurulmadı (kurulum adımları 5–8).');
-  const exp = { state: 'lg-' + rnd(), nonce: rnd() };
+  let keys = null;
+  try { if (crypto?.subtle) keys = await newHandoffKeys(); } catch { keys = null; }
+  const exp = { state: 'lg-' + rnd() + (keys ? '.' + keys.pub : ''), nonce: rnd() };
   localStorage.setItem('ll.loginState', JSON.stringify(exp));
+  if (keys) localStorage.setItem('ll.handoff', JSON.stringify({ box: keys.box, priv: keys.priv, at: Date.now() }));
   location.assign(googleLoginUrl({ clientId, ...exp, hint }));
 }
-export async function signInWithGoogle(idToken) {
-  let j;
-  try { j = await idt('accounts:signInWithIdp', { postBody: 'id_token=' + encodeURIComponent(idToken) + '&providerId=google.com', requestUri: loginRedirectUri(), returnSecureToken: true, returnIdpCredential: true }); }
+const signInIdp = async idToken => {
+  try { return await idt('accounts:signInWithIdp', { postBody: 'id_token=' + encodeURIComponent(idToken) + '&providerId=google.com', requestUri: loginRedirectUri(), returnSecureToken: true, returnIdpCredential: true }); }
   catch (e) { if (String(e.code || '').startsWith('OPERATION_NOT_ALLOWED')) throw new AuthError('GOOGLE_NOT_ALLOWED'); if (String(e.code || '').startsWith('INVALID_IDP_RESPONSE')) throw new AuthError('INVALID_IDP_RESPONSE'); throw e; }
+};
+const googleSession = j => setSession(sessFrom(j, { email: j.email, verified: j.emailVerified !== false, checkedAt: Date.now(), provider: 'google' }));
+export async function signInWithGoogle(idToken) {
+  const j = await signInIdp(idToken);
   if (j.needConfirmation) throw new AuthError('NEED_PASSWORD_FIRST');
   // Google e-postası Google tarafından onaylıdır; ayrıca onay e-postası gerekmez.
-  const s = await setSession(sessFrom(j, { email: j.email, verified: j.emailVerified !== false, checkedAt: Date.now(), provider: 'google' }));
+  const s = await googleSession(j);
   return refreshVerified(s).catch(() => s);
 }
+// Dönüş başka bir pencereye düştüyse (iPhone ana ekran uygulaması): yalnız açık anahtar sahibine şifreli teslim et.
+// Bu pencerede oturum açılmaz; böylece başkasının hazırladığı bir bağlantı bu cihazı yabancı hesaba sokamaz.
+export function foreignLogin(hash) {
+  const h = new URLSearchParams(String(hash || '').replace(/^#/, ''));
+  const state = h.get('state') || '', pub = statePub(state);
+  if (!pub) return null;
+  if (h.get('error')) return { error: h.get('error') === 'access_denied' ? 'GOOGLE_CANCELLED' : 'GOOGLE_FAILED' };
+  const t = h.get('id_token'), j = jwtPayload(t);
+  if (!t || !j || !j.nonce) return { error: 'GOOGLE_FAILED' };
+  const now = Date.now();
+  if ((j.exp && j.exp * 1000 < now - 60000) || (j.iat && j.iat * 1000 < now - HANDOFF_TTL)) return { error: 'GOOGLE_FAILED' };
+  return { idToken: t, pub, email: j.email || '' };
+}
+async function deliverForeign(f) {
+  const cfg = cloudConfig().firebase;
+  const j = await signInIdp(f.idToken);
+  if (j.needConfirmation) throw new AuthError('NEED_PASSWORD_FIRST');
+  const data = { localId: j.localId, email: j.email, idToken: j.idToken, refreshToken: j.refreshToken, expiresIn: j.expiresIn, emailVerified: j.emailVerified !== false };
+  await putBox(cfg, await boxId(f.pub), await sealFor(f.pub, data));
+  return { email: j.email };
+}
+// Uygulama tarafı: yarıda kalan Google girişi var mı, varsa kutuyu yokla
+export function pendingGoogleLogin() {
+  try { const p = JSON.parse(localStorage.getItem('ll.handoff') || 'null'); if (p && p.box && p.priv && Date.now() - (p.at || 0) < HANDOFF_TTL) return p; } catch {}
+  return null;
+}
+export function clearPendingGoogleLogin() { localStorage.removeItem('ll.handoff'); }
+export async function pollGoogleHandoff() {
+  const p = pendingGoogleLogin(); if (!p) return null;
+  const sealed = await takeBox(cloudConfig().firebase, p.box).catch(() => null);
+  if (!sealed) return null;
+  let data; try { data = await openSealed(p.priv, sealed); } catch { return null; }
+  clearPendingGoogleLogin(); localStorage.removeItem('ll.loginState');
+  const s = await googleSession({ ...data, emailVerified: data.emailVerified });
+  return refreshVerified(s).catch(() => s);
+}
+export const googleRelayState = () => relayState(cloudConfig().firebase);
+
 // Açılışta: Google'dan dönüldüyse oturumu aç. Sonuç: null (dönüş yok) | {session} | {error}
 export async function handleLoginRedirect() {
   if (!isLoginHash(location.hash)) return null;
+  const hash = location.hash;
   let exp = null; try { exp = JSON.parse(localStorage.getItem('ll.loginState') || 'null'); } catch {}
-  const r = parseGoogleLogin(location.hash, exp);
-  localStorage.removeItem('ll.loginState');
   history.replaceState(null, '', location.pathname + location.search);
+  const r = parseGoogleLogin(hash, exp);
+  if (r && !r.error) {
+    localStorage.removeItem('ll.loginState'); clearPendingGoogleLogin();
+    await loadCloudConfig();
+    try { return { session: await signInWithGoogle(r.idToken) }; }
+    catch (e) { return { error: e.message || authError('GOOGLE_FAILED') }; }
+  }
+  // Bu pencere girişi başlatan pencere değil: ana ekran uygulamasına şifreli teslim et
+  const f = r?.error === 'state' ? foreignLogin(hash) : null;
+  if (f && !f.error) {
+    await loadCloudConfig();
+    try { const d = await deliverForeign(f); return { handoff: 'sent', email: d.email }; }
+    catch (e) { return { handoff: 'failed', relay: e.relay || '', error: e.relay ? '' : (e.message || authError('GOOGLE_FAILED')) }; }
+  }
+  if (f?.error) return { error: authError(f.error) };
   if (!r) return null;
-  if (r.error) return { error: r.error === 'state' ? authError('GOOGLE_FAILED') : authError(r.error) };
-  await loadCloudConfig();
-  try { return { session: await signInWithGoogle(r.idToken) }; }
-  catch (e) { return { error: e.message || authError('GOOGLE_FAILED') }; }
+  localStorage.removeItem('ll.loginState');
+  return { error: r.error === 'state' ? authError('GOOGLE_FAILED') : authError(r.error) };
 }
