@@ -3,12 +3,21 @@
 // diğer dosyalarına dokunamaz. Giriş Google'ın kendi penceresiyle olur (Google Identity Services).
 import { cloudConfig } from './auth.js';
 import { kv } from '../core/store.js';
+import { DRIVE_BLOCKED_HELP } from './setup.js';
 
 const GIS = 'https://accounts.google.com/gsi/client';
 const API = 'https://www.googleapis.com/drive/v3/';
 const UP = 'https://www.googleapis.com/upload/drive/v3/files';
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 export const FOLDER_NAME = 'Layerline';
+// Google "erişim engellendi / uygulama test aşamasında" derse: izin ekranı Test modunda kalmıştır
+export { DRIVE_BLOCKED_HELP };
+export function driveDeniedText(code) {
+  if (code === 'access_denied') return 'Google, Drive iznini vermedi. ' + DRIVE_BLOCKED_HELP;
+  if (code === 'scope') return 'Drive izni verilmedi. Google ekranında Drive kutusunu işaretleyip tekrar dene.';
+  if (code === 'state') return 'Google’dan dönüş eşleşmedi. Drive’a bir kez daha dokun.';
+  return 'Google Drive bağlanamadı (' + code + '). Tekrar dene.';
+}
 const MIME = 'application/octet-stream';
 
 let gisP = null, tok = null;
@@ -74,7 +83,7 @@ export async function driveToken({ interactive = true, hint = '' } = {}) {
     const client = window.google.accounts.oauth2.initTokenClient({
       client_id: clientId, scope: DRIVE_SCOPE, login_hint: hint || undefined,
       callback: r => {
-        if (r.error) return reject(new Error(r.error === 'access_denied' ? 'Drive izni verilmedi.' : 'Google girişi tamamlanmadı: ' + r.error));
+        if (r.error) return reject(new Error(driveDeniedText(r.error)));
         if (!window.google.accounts.oauth2.hasGrantedAllScopes(r, DRIVE_SCOPE)) return reject(new Error('Drive izni verilmedi. Google penceresinde Drive kutusunu işaretle.'));
         tok = { access: r.access_token, exp: Date.now() + (Number(r.expires_in || 3600) - 120) * 1000 };
         kv.set('driveTok', tok).catch(() => {}); kv.set('driveGranted', Date.now()).catch(() => {});

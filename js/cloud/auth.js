@@ -70,16 +70,20 @@ export function authError(code) {
 }
 export class AuthError extends Error { constructor(code, net = false) { super(authError(code)); this.code = code; this.net = net; } }
 
-async function post(url, body, form = false) {
+async function post(url, body, form = false, extra = {}) {
   let r;
   try {
-    r = await fetch(url, { method: 'POST', headers: { 'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json' }, body: form ? new URLSearchParams(body).toString() : JSON.stringify(body) });
+    r = await fetch(url, { method: 'POST', headers: { 'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json', ...extra }, body: form ? new URLSearchParams(body).toString() : JSON.stringify(body) });
   } catch { throw new AuthError('İnternet bağlantısı yok', true); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new AuthError(j?.error?.message || ('HTTP ' + r.status));
   return j;
 }
-const idt = (method, body) => post(`${IDT}${method}?key=${encodeURIComponent(cloudConfig().firebase.apiKey)}`, body);
+const idt = (method, body, extra) => post(`${IDT}${method}?key=${encodeURIComponent(cloudConfig().firebase.apiKey)}`, body, false, extra);
+// Firebase e-postaları Türkçe gelsin (şablon dili)
+const TR = { 'X-Firebase-Locale': 'tr' };
+// Onay bağlantısına dokununca "Devam et" düğmesi uygulamaya geri getirsin
+export function appUrl() { try { return location.origin + location.pathname.replace(/[^/]*$/, ''); } catch { return ''; } }
 
 // Oturum kaydı: { uid, email, verified, idToken, refreshToken, exp, checkedAt }
 export async function getSession() { return (await kv.get('account').catch(() => null)) || null; }
@@ -104,8 +108,15 @@ export async function signIn(email, password) {
   const s = await setSession(sessFrom(j, { email: j.email || email }));
   return refreshVerified(s);
 }
-export async function sendVerify(s) { s = s || await getSession(); if (!s) throw new AuthError('USER_NOT_FOUND'); s = await freshToken(s); await idt('accounts:sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: s.idToken }); await kv.set('verifySentAt', Date.now()).catch(() => {}); }
-export async function sendReset(email) { if (!validEmail(email)) throw new AuthError('INVALID_EMAIL'); await idt('accounts:sendOobCode', { requestType: 'PASSWORD_RESET', email: String(email).trim() }); }
+export async function sendVerify(s) {
+  s = s || await getSession(); if (!s) throw new AuthError('USER_NOT_FOUND'); s = await freshToken(s);
+  const body = { requestType: 'VERIFY_EMAIL', idToken: s.idToken }, back = appUrl();
+  // Dönüş adresi Firebase'de izinli değilse (kurulum adımı 3) dönüşsüz tekrar gönder
+  try { await idt('accounts:sendOobCode', /^(https:\/\/|http:\/\/localhost[:/])/.test(back) ? { ...body, continueUrl: back } : body, TR); }
+  catch (e) { if (!/CONTINUE_URI|DOMAIN|URL/i.test(String(e.code || ''))) throw e; await idt('accounts:sendOobCode', body, TR); }
+  await kv.set('verifySentAt', Date.now()).catch(() => {});
+}
+export async function sendReset(email) { if (!validEmail(email)) throw new AuthError('INVALID_EMAIL'); await idt('accounts:sendOobCode', { requestType: 'PASSWORD_RESET', email: String(email).trim() }, TR); }
 
 export async function freshToken(s) {
   if (s.idToken && s.exp > Date.now()) return s;

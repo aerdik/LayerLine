@@ -102,7 +102,7 @@ async function boot() {
   const consent = await kv.get('consent').catch(() => null);
   if (!consent || consent.version < CONSENT_VERSION) await showConsent(false);
   // Google Drive'dan dönüş (iPhone ana ekran uygulamasında aynı pencerede gidip gelinir)
-  if (/access_token=|error=/.test(location.hash) && !/(^|[#&])state=lg-/.test(location.hash)) import('./cloud/drive.js').then(d => d.handleDriveRedirect()).then(r => { if (r?.access) toast('Google Drive bağlandı. Kaydetmek için tekrar dokun.', { kind: 'ok', ms: 3500 }); else if (r?.error) toast('Google Drive bağlanamadı.', { kind: 'bad' }); }).catch(() => {});
+  if (/access_token=|error=/.test(location.hash) && !/(^|[#&])state=lg-/.test(location.hash)) import('./cloud/drive.js').then(d => d.handleDriveRedirect().then(r => { if (r?.access) toast('Google Drive bağlandı. Kaydetmek için tekrar dokun.', { kind: 'ok', ms: 3500 }); else if (r?.error) toast(d.driveDeniedText(r.error), { kind: 'bad', ms: r.error === 'access_denied' ? 12000 : 4000 }); })).catch(() => {});
   // Hesap kapısı: kurulum yapıldıysa onaylı e-postayla giriş gerekir (onaylı oturum internetsiz de açılır)
   try { const { ensureSignedIn } = await import('./ui/account.js'); await ensureSignedIn(); }
   catch (e) { logError('hesap: ' + (e && e.message)); }

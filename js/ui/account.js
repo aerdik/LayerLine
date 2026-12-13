@@ -1,7 +1,7 @@
 // Hesap ekranları: giriş / kayıt kapısı, e-posta onayı, Ayarlar › Hesap bölümü ve Google Drive.
 import { h, btn, toast, confirmBox, sheet, field, promptBox } from './dom.js';
 import { authConfigured, driveConfigured, getSession, signIn, signUp, signOut, sendVerify, sendReset, refreshVerified, revalidate, gateState, deleteAccount, changePassword, cloudConfig, parseFirebaseConfig, parseClientId, loadCloudConfig, validEmail, googleLoginReady, startGoogleLogin, handleLoginRedirect, googleProviderOn } from '../cloud/auth.js';
-import { SETUP_STEPS } from '../cloud/setup.js';
+import { SETUP_STEPS, DRIVE_BLOCKED_HELP, MAIL_TIPS } from '../cloud/setup.js';
 import { kv, listProjects } from '../core/store.js';
 import { formatBytes, formatDateTR } from '../core/util.js';
 
@@ -57,10 +57,11 @@ export function showGate(initial = 'signin', session = null, note = '') {
         const check = btn('E-postamı onayladım', null, { cls: 'primary block', id: 'auth-verified' });
         check.onclick = () => busy(check, async () => { const ns = await refreshVerified(); session = ns; if (ns.verified) { toast('Hesabın onaylandı. Hoş geldin!', { kind: 'ok' }); finish(ns); } else say('Henüz onaylanmamış görünüyor. E-postadaki bağlantıya dokunduktan sonra tekrar dene.', 'bad'); });
         const again = btn('Onay e-postasını tekrar gönder', null, { cls: 'block', id: 'auth-resend' });
-        again.onclick = () => busy(again, async () => { const last = await kv.get('verifySentAt').catch(() => 0); if (Date.now() - (last || 0) < 60000) return say('Az önce gönderildi. Bir dakika sonra tekrar deneyebilirsin.'); await sendVerify(); say('Gönderildi. Gelen kutunu ve gereksiz (spam) klasörünü kontrol et.', 'ok'); });
+        again.onclick = () => busy(again, async () => { const last = await kv.get('verifySentAt').catch(() => 0); if (Date.now() - (last || 0) < 60000) return say('Az önce gönderildi. Bir dakika sonra tekrar deneyebilirsin.'); await sendVerify(); say('Gönderildi. Gelen kutuna ve gereksiz (spam) klasörüne bak.', 'ok'); });
         card.replaceChildren(...head, h('h1', {}, 'E-postanı onayla'),
           h('p', {}, 'Onay bağlantısını şu adrese gönderdik:'), h('p', { class: 'auth-email' }, h('b', {}, s?.email || '')),
           h('p', { class: 'muted' }, `E-postadaki bağlantıya dokun, sonra buraya dönüp aşağıdaki düğmeye bas.${sentAt ? '' : ' E-posta gelmediyse tekrar gönderebilirsin.'}`),
+          h('p', { class: 'tiny auth-spam', id: 'auth-spam' }, 'Birkaç dakikada gelmezse gereksiz (spam) klasörüne bak. Orada bulursan “Spam değil” de, sonrakiler gelen kutusuna düşer. Gönderen: noreply@' + (cloudConfig().firebase.authDomain || 'firebaseapp.com')),
           msg, check, again,
           btn('Başka bir hesapla gir', async () => { await signOut(); session = null; mode = 'signin'; draw(); }, { cls: 'ghost block', id: 'auth-switch' }));
         return;
@@ -120,11 +121,13 @@ export async function accountSection(app, rerender) {
   // Drive
   box.append(h('h4', {}, 'Google Drive'));
   if (driveConfigured()) box.append(btn('Drive’daki Layerline dosyaları', () => openDrive(app), { icon: 'upload', cls: 'block', id: 'acct-drive' }));
+  if (driveConfigured()) box.append(h('p', { class: 'tiny', id: 'acct-drive-help' }, DRIVE_BLOCKED_HELP));
   else box.append(h('p', { class: 'tiny' }, 'Drive bağlantısı henüz kurulmadı (aşağıdaki adımlar 5–7).'));
   // Kurulum adımları
   const cfg = cloudConfig();
   const steps = h('ol', { class: 'setup-steps' }, SETUP_STEPS.map(([t, d]) => h('li', {}, h('b', {}, t), h('span', {}, d))));
   const det = h('details', { class: 'setup', id: 'acct-setup', open: !authConfigured() ? true : undefined }, h('summary', {}, 'Kurulum (uygulama sahibi için)'), steps,
+    h('h4', {}, 'Onay e-postası spama düşüyorsa'), h('ul', { class: 'setup-steps', id: 'acct-mail-tips' }, MAIL_TIPS.map(t => h('li', {}, h('span', {}, t)))),
     h('p', { class: 'tiny' }, `Durum: giriş ${cfg.firebase.apiKey ? 'kurulu (' + cfg.firebase.projectId + ')' : 'kurulmadı'}, Google ile giriş ve Drive ${cfg.google.clientId ? 'kimliği girildi (Google ile giriş için adım 8 de yapılmış olmalı)' : 'kurulmadı'}.`),
     btn('Kurulum değerlerini yapıştır', async () => {
       const t = await promptBox('Firebase yapılandırması', '', { ok: 'Kaydet', placeholder: 'firebaseConfig metninin tamamı (boş bırakırsan atlanır)' });
@@ -190,6 +193,7 @@ export async function openDrive(app, { doc = null } = {}) {
   const recent = doc ? null : (await listProjects().catch(() => [])).slice(0, 8);
   const body = h('div', { class: 'col', id: 'drive-sheet' },
     h('p', { class: 'tiny' }, 'Dosyalar kendi Google Drive’ında “Layerline” klasörüne gider. Uygulama yalnız kendi kaydettiği dosyaları görebilir.'),
+    h('p', { class: 'tiny muted' }, DRIVE_BLOCKED_HELP),
     doc ? btn('Bu çalışmayı Drive’a kaydet', () => up([doc.id], doc.name), { icon: 'upload', cls: 'primary block', id: 'drive-up-doc' }) : null,
     recent?.length ? h('div', { class: 'col' }, h('h4', {}, 'Bir çalışmayı kaydet'), h('div', { class: 'chips wrap' }, recent.map(p => h('button', { type: 'button', class: 'chip', onclick: () => up([p.id], p.doc?.name || p.name) }, p.doc?.name || p.name || 'Çalışma')))) : null,
     btn('Tüm yedeği Drive’a kaydet', () => up(null, ''), { icon: 'stack', cls: 'block', id: 'drive-up-all' }),

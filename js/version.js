@@ -1,6 +1,17 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.15.0';
+export const VERSION = '0.15.1';
 export const CHANGES = [
+  {
+    v: '0.15.1', date: '2026-12-13', title: 'Onay e-postası ve Google Drive düzeltmeleri',
+    items: [
+      'Onay ve şifre sıfırlama e-postaları artık Türkçe gönderilir',
+      'Onay e-postasındaki bağlantıya dokununca çıkan “Devam et” düğmesi uygulamaya geri getirir',
+      'Onay ekranında spam notu: e-posta gelmezse gereksiz klasörüne bak, “Spam değil” de; gönderen adres de yazılı',
+      'Ayarlar › Hesap’ta “Onay e-postası spama düşüyorsa” adımları: Firebase şablonunda gönderen adı, yanıt adresi ve konu',
+      'Google Drive “test” ya da “erişim engellendi” derse uygulama sebebini ve çözümünü yazar (izin ekranında “Uygulamayı yayınla”)',
+      'Kurulum adımı 6 daha açık: izin ekranı yayınlanmazsa Google girişi ve Drive çalışmaz',
+    ],
+  },
   {
     v: '0.15.0', date: '2026-12-12', title: 'Çalışma masası, Google ile giriş, solda araç çubuğu, kavisli yazı',
     items: [
