@@ -149,8 +149,14 @@ export async function accountSection(app, rerender) {
         btn('Çıkış yap', async () => { if (!(await confirmBox('Çıkış yapılsın mı?', s.provider === 'google' ? 'Çalışmaların bu cihazda kalır. Tekrar girmek için Google ile devam et’e dokunman yeter.' : 'Çalışmaların bu cihazda kalır. Tekrar girmek için e-posta ve şifren gerekir.', { ok: 'Çıkış yap' }))) return; await signOut(); location.reload(); }, { cls: 'sm', id: 'acct-out' }),
         s.provider === 'google' ? null : btn('Şifreyi değiştir', async () => { const p = await promptBox('Yeni şifre', '', { ok: 'Değiştir', placeholder: 'En az 8 karakter' }); if (!p) return; try { await changePassword(p); toast('Şifren değişti', { kind: 'ok' }); } catch (e) { if (e.code === 'CREDENTIAL_TOO_OLD_LOGIN_AGAIN') { await sendReset(s.email).catch(() => {}); toast('Güvenlik için şifre sıfırlama bağlantısını e-postana gönderdik.', { ms: 4000 }); } else toast(e.message, { kind: 'bad' }); } }, { cls: 'sm', id: 'acct-pass' }),
         btn('Hesabı sil', async () => {
-          if (!(await confirmBox('Hesabın silinsin mi?', 'Hesabın kalıcı olarak silinir. Bu cihazdaki çalışmaların silinmez; Drive’daki dosyaların da senin Drive’ında kalır.', { ok: 'Hesabı sil', danger: true }))) return;
-          try { await deleteAccount(); toast('Hesabın silindi'); location.reload(); } catch (e) { toast(e.code === 'CREDENTIAL_TOO_OLD_LOGIN_AGAIN' ? 'Güvenlik için çıkış yapıp tekrar gir, sonra yeniden dene.' : e.message, { kind: 'bad', ms: 4000 }); }
+          if (!(await confirmBox('Hesabın silinsin mi?', 'Hesabın, buluttaki yedeğin ve açtığın onay linkleri kalıcı olarak silinir. Bu cihazdaki çalışmaların silinmez; Drive’daki dosyaların da senin Drive’ında kalır.', { ok: 'Hesabı sil', danger: true }))) return;
+          try {
+            const { listApprovals } = await import('./approval.js');
+            toast('Buluttaki yedek siliniyor…', { ms: 1500 });
+            await deleteAccount({ approvalIds: (await listApprovals()).map(a => a.id) });
+            await kv.del('syncState').catch(() => {}); await kv.del('syncOutbox').catch(() => {});
+            toast('Hesabın ve buluttaki yedeğin silindi'); location.reload();
+          } catch (e) { toast(e.code === 'CREDENTIAL_TOO_OLD_LOGIN_AGAIN' ? 'Güvenlik için çıkış yapıp tekrar gir, sonra yeniden dene.' : e.code ? e.message : 'Buluttaki yedek silinemedi, hesabın da silinmedi. İnternet bağlantını kontrol edip tekrar dene.', { kind: 'bad', ms: 5000 }); }
         }, { cls: 'sm danger', id: 'acct-del' })));
     box.append(await syncBlock(app));
   } else if (!authConfigured()) {

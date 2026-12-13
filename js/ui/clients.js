@@ -1,6 +1,7 @@
 // Müşteri kartları: logo (renkli/beyaz/siyah otomatik), renkler logodan, fontlar, çalışanlar,
 // ofis bilgileri, hazır yazılar, etiketler, yasal bilgi ve geçmiş işler. Her şey otomatik kaydedilir.
 import { h, icon, btn, iconBtn, toast, confirmBox, sheet, toggle, colorField, field, pickFiles } from './dom.js';
+import { placePicker } from './placepicker.js';
 import { onHideFlush } from '../core/autosave.js';
 import { sectorOf, createClient, listClients, getClient, saveClient, archiveClient, clientAssetIds, searchClients, normalizeHashtags, igHandle } from '../core/clients.js';
 import { removeFlatBackground, recolor, hasTransparency, averageOpaque, extractColors, paletteRoles, alphaBounds, logoSolid } from '../core/brand.js';
@@ -264,7 +265,9 @@ export async function openClientEditor(app, id, { fresh = false } = {}) {
     off('hours', 'Çalışma saatleri', { ph: 'Pzt–Cmt 09.00–19.00' }), off('whatsapp', 'WhatsApp', { type: 'tel', mode: 'tel', ph: 'Boşsa telefon' }),
     off('tiktok', 'TikTok', { ph: '@kullaniciadi' }), off('youtube', 'YouTube', { ph: '@kanal' }),
     off('facebook', 'Facebook', { ph: 'Sayfa adı' }), off('x', 'X', { ph: '@kullaniciadi' }),
-    off('linkedin', 'LinkedIn', { ph: 'Şirket sayfası' }), off('maps', 'Harita bağlantısı', { ph: 'Google Haritalar linki' })), off('address', 'Adres', { area: true }));
+    off('linkedin', 'LinkedIn', { ph: 'Şirket sayfası' }), off('maps', 'Harita bağlantısı', { ph: 'Google Haritalar linki' })),
+    field('İl / ilçe', placePicker({ il: c.office.il, ilce: c.office.ilce, idPrefix: 'cl-place', onChange: v => { c.office.il = v.il; c.office.ilce = v.ilce; save(); } }).el),
+    off('address', 'Adres', { area: true }));
 
   // Hazır yazılar
   const snipBox = h('div', { class: 'col' });

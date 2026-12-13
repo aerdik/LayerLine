@@ -12,13 +12,15 @@ import { fieldsForm } from './tplpick.js';
 import { debounce } from '../core/util.js';
 import { invalidateTextCache, renderToCanvas } from '../core/render.js';
 import { makeUserTemplate, saveUserTemplate } from '../core/usertpl.js';
+import { applyLookToDoc } from '../core/tpllook.js';
+import { lookRow } from './lookui.js';
 
 const LOGO_LABELS = { color: 'Renkli', white: 'Beyaz', black: 'Siyah' };
 
 export async function rebind(ed, client) {
   const doc = ed.doc;
   const tpl = doc.templateId ? tplById(doc.templateId) : null;
-  await clientFonts(client);
+  await clientFonts(client, doc.look);
   if (client) await loadAssets(clientAssetIds(client));
   applyBinding(doc, { client, defs: tpl?.fields || [], hooks });
   invalidateTextCache();
@@ -60,6 +62,10 @@ export async function openBrandSheet(app, ed) {
       doc.fields = doc.fields || {};
       const apply = debounce(async () => { await rebind(ed, client); ed.commit('fields'); }, 220);
       body.append(h('div', { class: 'brand-sec', id: 'brand-fields' }, h('h4', {}, `${tpl.label}: bilgiler`), fieldsForm(tpl, client, doc.fields, () => apply())));
+      // Tarz: ton, renk sırası, font seti, aynala, köşe
+      body.append(h('div', { class: 'brand-sec', id: 'brand-look' }, h('h4', {}, 'Tarz'),
+        lookRow(doc.look, async l => { applyLookToDoc(doc, l); await rebind(ed, client); ed.commit(); }, { canMirror: !(doc.split?.cols > 1), idPrefix: 'brand-look' }),
+        h('div', { class: 'tiny' }, 'Elle değiştirdiğin renk ve yazılar korunur; yalnız şablondan gelen renkler ve fontlar değişir.')));
       const others = tpl.sizes.filter(id => id !== doc.preset);
       if (others.length) body.append(h('div', { class: 'brand-sec', id: 'brand-sizes' }, h('h4', {}, 'Diğer boyutlar'),
         h('div', { class: 'tiny' }, 'Aynı yazı ve fotoğraflarla diğer boyutu ayrı bir çalışma olarak kurar. Bu çalışma olduğu gibi kalır.'),
@@ -108,7 +114,7 @@ export async function openBrandSheet(app, ed) {
   }
 
   async function makeSize(p, quiet = false) {
-    const nd = instantiate(tpl, { preset: p, client, fields: { ...doc.fields }, slotFill: slotFillOf(doc), hooks, createDoc, name: `${SIZE_PRESETS.reduce((n, q) => (n.endsWith(' · ' + q.label) ? n.slice(0, -(3 + q.label.length)) : n), doc.name)} · ${p.label}` });
+    const nd = instantiate(tpl, { preset: p, client, fields: { ...doc.fields }, slotFill: slotFillOf(doc), hooks, createDoc, look: doc.look, name: `${SIZE_PRESETS.reduce((n, q) => (n.endsWith(' · ' + q.label) ? n.slice(0, -(3 + q.label.length)) : n), doc.name)} · ${p.label}` });
     nd.caption = doc.caption;
     await saveProject(nd);
     if (!quiet) toast(`${p.label} hazır: Son çalışmalar’da duruyor`, { kind: 'ok', ms: 3500 });

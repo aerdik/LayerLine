@@ -105,7 +105,7 @@ export const SCENES = [
 ];
 
 // Belgeden maket ayarları
-export function mockupOptions(doc) {
+export function mockupOptions(doc, client = null) {
   const shapes = doc.layers.filter(L => L.visible && L.type === 'shape' && L.fill?.on).map(L => L.fill.color);
   const texts = doc.layers.filter(L => L.visible && L.type === 'text').map(L => L.fill?.color);
   const sat = hex => { const v = parseInt(String(hex).slice(1, 7), 16), r = v >> 16 & 255, g = v >> 8 & 255, b = v & 255; return Math.max(r, g, b) - Math.min(r, g, b); };
@@ -113,7 +113,7 @@ export function mockupOptions(doc) {
   const name = doc.name && !/^Adsız|^Yeni/.test(doc.name) ? doc.name : 'Firma Adı';
   const handle = name.toLocaleLowerCase('tr-TR').replace(/ç/g, 'c').replace(/ğ/g, 'g').replace(/ı/g, 'i').replace(/ö/g, 'o').replace(/ş/g, 's').replace(/ü/g, 'u').replace(/[^a-z0-9]+/g, '').slice(0, 22) || 'firma';
   const deep = lum(brand) < 0.5 ? brand : shadeHex(brand, 0.35);
-  return { brand, name, handle, bio: 'Turgutlu · Bize ulaşın', board: deep, wall: '#cfcac2', shirt: '#f4f4f2', mug: '#f3f1ec', avatarBg: '#ffffff' };
+  return { brand, name, handle, bio: [client?.office?.ilce && client.office.ilce !== 'Merkez' ? client.office.ilce : client?.office?.il, 'Bize ulaşın'].filter(Boolean).join(' · '), board: deep, wall: '#cfcac2', shirt: '#f4f4f2', mug: '#f3f1ec', avatarBg: '#ffffff' };
 }
 
 // Bir sahneyi çiz. logos: { color, light, dark } (saydam tuvaller)
@@ -153,7 +153,8 @@ export async function openMockups(ed) {
   toast('Maketler hazırlanıyor…', { ms: 1200 });
   const logos = await logoVariants(doc);
   if (!logos) return toast('Önce bir logo tasarla: belge boş görünüyor');
-  const o = mockupOptions(doc);
+  const { getClient } = await import('../core/clients.js');
+  const o = mockupOptions(doc, doc.clientId ? await getClient(doc.clientId).catch(() => null) : null);
   const picked = new Set(SCENES.map(s => s.id));
   const cards = new Map();
   const grid = h('div', { class: 'tpl-grid mock-grid', id: 'mock-grid' });

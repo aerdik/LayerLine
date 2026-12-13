@@ -6,6 +6,15 @@ import { listClients, getClient } from '../core/clients.js';
 import { savePost, ymd, fmtDay } from '../core/calendar.js';
 import { shotList, progress, toggleShot, addCustom, removeCustom, shotText, LIGHTS, FRAMES } from '../core/shotlist.js';
 import { sunTimes, facadeWindows, hhmm, CITIES, FACINGS } from '../core/sun.js';
+import { findPlace, placeCoords } from '../core/places.js';
+import { placePicker } from './placepicker.js';
+
+// Eski sürümde kaydedilen şehir seçimini il/ilçeye çevirir (eski varsayılan 'turgutlu' taşınmaz)
+function oldCity(id) {
+  if (!id || id === 'geo' || id === 'turgutlu') return null;
+  const c = CITIES.find(x => x.id === id), f = c && findPlace(c.name);
+  return f ? { il: f.province.name, ilce: f.district || '' } : null;
+}
 
 const stateKey = (clientId, date) => `shots:${clientId || 'genel'}:${date}`;
 
@@ -18,12 +27,13 @@ export async function openShotList(app, { clientId = null } = {}) {
   const prefs = (await kv.get('shotPrefs').catch(() => null)) || {};
   const st = {
     clientId: clientId || prefs.clientId || null, date: ymd(new Date()),
-    city: prefs.city || 'turgutlu', geo: prefs.geo || null, facing: prefs.facing ?? null, state: {},
+    place: prefs.place || oldCity(prefs.city), useGeo: prefs.useGeo ?? prefs.city === 'geo', geo: prefs.geo || null, facing: prefs.facing ?? null, state: {},
   };
   if (st.clientId && !clients.some(c => c.id === st.clientId)) st.clientId = null;
   let client = null, list = null;
-  const loc = () => st.city === 'geo' && st.geo ? st.geo : CITIES.find(c => c.id === st.city) || CITIES[0];
-  const savePrefs = () => kv.set('shotPrefs', { clientId: st.clientId, city: st.city, geo: st.geo, facing: st.facing }).catch(() => {});
+  // Konum: önce cihaz konumu (seçildiyse), sonra seçilen il/ilçe. Hiçbir şehir varsayılan değildir.
+  const loc = () => (st.useGeo && st.geo ? st.geo : st.place?.il ? placeCoords(st.place.il, st.place.ilce) : null);
+  const savePrefs = () => kv.set('shotPrefs', { clientId: st.clientId, place: st.place, useGeo: st.useGeo, geo: st.geo, facing: st.facing }).catch(() => {});
   const saveState = () => kv.set(stateKey(st.clientId, st.date), st.state).catch(() => {});
 
   const sunBox = h('div', { class: 'shot-sun', id: 'shot-sun' });
@@ -34,6 +44,8 @@ export async function openShotList(app, { clientId = null } = {}) {
 
   function drawSun() {
     const L = loc(), day = new Date(...st.date.split('-').map((v, i) => (i === 1 ? +v - 1 : +v)));
+    placeInfo.textContent = L ? `Saatler ${L.name} için hesaplanıyor.` : '';
+    if (!L) { sunBox.replaceChildren(h('div', { class: 'tiny' }, 'Işık saatlerini görmek için yukarıdan il ve ilçe seç ya da "Konumumu kullan"a dokun.')); facadeOut.textContent = ''; return null; }
     const t = sunTimes(day, L.lat, L.lon);
     const row = (lbl, val, cls = '') => h('div', { class: 'ss-row ' + cls }, h('span', {}, lbl), h('b', {}, val));
     sunBox.replaceChildren(
@@ -63,6 +75,7 @@ export async function openShotList(app, { clientId = null } = {}) {
   }
   async function load() {
     client = st.clientId ? await getClient(st.clientId).catch(() => null) : null;
+    if (client?.office?.il && !st.useGeo) { st.place = { il: client.office.il, ilce: client.office.ilce || '' }; picker.set(st.place.il, st.place.ilce); }
     list = shotList(client);
     st.state = (await kv.get(stateKey(st.clientId, st.date)).catch(() => null)) || {};
     noteI.value = st.state.note || '';
@@ -74,17 +87,15 @@ export async function openShotList(app, { clientId = null } = {}) {
   const cSel = h('select', { class: 'inp', id: 'shot-client', onchange: () => { st.clientId = cSel.value || null; savePrefs(); load(); } },
     h('option', { value: '' }, 'Müşteri seç (isteğe bağlı)'), clients.map(c => h('option', { value: c.id, selected: st.clientId === c.id }, c.name)));
   const dI = h('input', { class: 'inp', type: 'date', id: 'shot-date', value: st.date, onchange: () => { if (dI.value) { st.date = dI.value; load(); } } });
-  const citySel = h('select', { class: 'inp', id: 'shot-city', onchange: () => { st.city = citySel.value; savePrefs(); drawSun(); } },
-    CITIES.map(c => h('option', { value: c.id, selected: st.city === c.id }, c.name)),
-    h('option', { value: 'geo', selected: st.city === 'geo', disabled: !st.geo }, st.geo ? 'Konumum' : 'Konumum (önce aşağıdan al)'));
+  const picker = placePicker({ il: st.place?.il, ilce: st.place?.ilce, idPrefix: 'shot-place', onChange: v => { st.place = v.il ? v : null; st.useGeo = false; savePrefs(); drawSun(); } });
+  const placeInfo = h('div', { class: 'tiny', id: 'shot-place-info' });
   const geoBtn = btn('Konumumu kullan', () => {
-    if (!navigator.geolocation) return toast('Bu cihaz konum vermiyor; listeden şehir seç');
+    if (!navigator.geolocation) return toast('Bu cihaz konum vermiyor; listeden il ve ilçe seç');
     navigator.geolocation.getCurrentPosition(p => {
       st.geo = { lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3), name: 'Konumum' };
-      st.city = 'geo'; savePrefs();
-      const o = citySel.querySelector('option[value="geo"]'); o.disabled = false; o.textContent = 'Konumum'; citySel.value = 'geo';
+      st.useGeo = true; savePrefs();
       drawSun(); toast('Saatler bulunduğun yere göre hesaplandı', { kind: 'ok' });
-    }, () => toast('Konum alınamadı; listeden şehir seçebilirsin'), { timeout: 10000, maximumAge: 3600000 });
+    }, () => toast('Konum alınamadı; listeden il ve ilçe seçebilirsin'), { timeout: 10000, maximumAge: 3600000 });
   }, { icon: 'pin', cls: 'sm ghost', id: 'shot-geo' });
   const faceSel = h('select', { class: 'inp', id: 'shot-facing', onchange: () => { st.facing = faceSel.value === '' ? null : +faceSel.value; savePrefs(); drawSun(); } },
     h('option', { value: '' }, 'Cephe yönü (dış çekim için)'), FACINGS.map(([n, d]) => h('option', { value: d, selected: st.facing === d }, n[0].toLocaleUpperCase('tr') + n.slice(1))));
@@ -94,15 +105,15 @@ export async function openShotList(app, { clientId = null } = {}) {
 
   async function copy() {
     const L = loc(), day = new Date(...st.date.split('-').map((v, i) => (i === 1 ? +v - 1 : +v)));
-    const txt = shotText(list, st.state, { client: client?.name || '', date: fmtDay(st.date), sun: `${L.name}: ${sunSummary(sunTimes(day, L.lat, L.lon))}` });
+    const txt = shotText(list, st.state, { client: client?.name || '', date: fmtDay(st.date), sun: L ? `${L.name}: ${sunSummary(sunTimes(day, L.lat, L.lon))}` : '' });
     try { await navigator.clipboard.writeText(txt); toast('Çekim listesi kopyalandı', { kind: 'ok' }); }
     catch { if (navigator.share) navigator.share({ text: txt }).catch(() => {}); else toast('Kopyalanamadı'); }
     return txt;
   }
   async function toCalendar() {
     const L = loc(), day = new Date(...st.date.split('-').map((v, i) => (i === 1 ? +v - 1 : +v)));
-    const t = sunTimes(day, L.lat, L.lon);
-    const time = hhmm(t.goldenEveningStart) !== '—' ? hhmm(new Date(t.goldenEveningStart.getTime() - 30 * 60000)) : '10:00';
+    const t = L ? sunTimes(day, L.lat, L.lon) : null;
+    const time = t && hhmm(t.goldenEveningStart) !== '—' ? hhmm(new Date(t.goldenEveningStart.getTime() - 30 * 60000)) : '10:00';
     const p = await savePost({ date: st.date, time, clientId: st.clientId, title: `Çekim günü${client ? ': ' + client.name : ''}`, status: 'plan', caption: shotText(list, st.state, { client: client?.name || '', date: fmtDay(st.date) }) });
     toast(`Takvime eklendi: ${fmtDay(st.date)} ${time}`, { kind: 'ok' });
     return p;
@@ -113,7 +124,7 @@ export async function openShotList(app, { clientId = null } = {}) {
     body: h('div', { class: 'col', id: 'shot-edit' },
       h('div', { class: 'grid2' }, cSel, dI), tradeInfo,
       h('h4', {}, 'Işık saatleri'),
-      h('div', { class: 'grid2' }, citySel, faceSel), geoBtn,
+      picker.el, h('div', { class: 'grid2' }, faceSel, geoBtn), placeInfo,
       sunBox, facadeOut,
       h('h4', {}, 'Çekim listesi'), head, listBox,
       h('div', { class: 'row' }, addI, btn('Ekle', add, { icon: 'plus', cls: 'sm', id: 'shot-add-btn' })),

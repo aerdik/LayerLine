@@ -26,7 +26,7 @@ export function createClient({ name = 'Yeni müşteri', sector = 'genel' } = {})
     colorsAuto: true, // logodan otomatik; elle değişince false
     fonts: { ...s.fonts },
     people: [], // { id, name, title, phone, photo: {assetId,w,h} }
-    office: { phone: '', address: '', instagram: '', web: '', email: '', hours: '', whatsapp: '', tiktok: '', youtube: '', facebook: '', x: '', linkedin: '', maps: '' },
+    office: { phone: '', il: '', ilce: '', address: '', instagram: '', web: '', email: '', hours: '', whatsapp: '', tiktok: '', youtube: '', facebook: '', x: '', linkedin: '', maps: '' },
     snippets: [ // hazır yazılar
       { id: uid('sn'), label: 'Slogan', text: '' },
     ],
@@ -76,7 +76,7 @@ export const webShort = s => String(s || '').trim().replace(/^https?:\/\//i, '')
 
 export function searchClients(list, q) {
   const n = normTR(q); if (!n) return list;
-  return list.filter(c => normTR(`${c.name} ${tradeLabel(c)} ${c.office.instagram}`).includes(n));
+  return list.filter(c => normTR(`${c.name} ${tradeLabel(c)} ${c.office.instagram} ${c.office.il || ''} ${c.office.ilce || ''}`).includes(n));
 }
 
 // Hashtag metnini temizle: # ekle, tekrarları at

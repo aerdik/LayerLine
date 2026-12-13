@@ -5,6 +5,7 @@ import { uid, clamp, clone } from './util.js';
 import { hexToRgb, withAlpha, textOn, contrast, pickLogoVariant } from './brand.js';
 import { DEFAULT_COLORS, igHandle, webShort, personOf, sectorOf } from './clients.js';
 import { iconById } from './vector.js';
+import { lookColors, lookFonts, normalizeLook, mirrorLayers, cornerLayers, guardContrast } from './tpllook.js';
 
 // ——— Özellik satırı ikonları: şablonda her satırın ikonu seçilebilir; "Otomatik" yazıya bakar ———
 export const FEATURE_ICONS = [
@@ -102,7 +103,7 @@ export function bindData({ client, fields = {}, defs = [] }) {
   const firstSnippet = label => (c?.snippets || []).find(s => s.label && s.label.toLocaleLowerCase('tr') === label && s.text)?.text || '';
   Object.assign(vals, {
     firma: c?.name || '', telefon: c?.office.phone || '', instagram: igHandle(c?.office.instagram), web: webShort(c?.office.web),
-    adres: c?.office.address || '', eposta: c?.office.email || '', saat: c?.office.hours || vals.saat || '', yasal: c?.legal || '', slogan: firstSnippet('slogan'),
+    adres: c?.office.address || '', il: c?.office.il || '', ilce: c?.office.ilce || '', yer: clientPlace(c).yer, eposta: c?.office.email || '', saat: c?.office.hours || vals.saat || '', yasal: c?.legal || '', slogan: firstSnippet('slogan'),
     kisi: person?.name || '', 'kisi.unvan': person?.title || '', 'kisi.telefon': person?.phone || '',
   });
   return vals;
@@ -161,7 +162,8 @@ const C = (b) => ({ x: b[0] + b[2] / 2, y: b[1] + b[3] / 2, w: b[2], h: b[3] });
 // showIf: "{oz1}" boşsa katman gizlenir. row: { g, i, step, key } aynı gruptaki boş satırlar atlanır, alttakiler yukarı kayar.
 function extra(L, o) {
   if (o.showIf) L.showIf = o.showIf;
-  if (o.behind) L.behind = true; // "yazıyı konunun arkasına al" bu yazının arkasına koyar
+  if (o.behind) L.behind = true;
+  if (o.fillBy) L.fillBy = { key: o.fillBy.key, map: { ...o.fillBy.map } }; // alan değerine göre renk (durum rozeti gibi) // "yazıyı konunun arkasına al" bu yazının arkasına koyar
   if (o.row) L.row = { g: o.row.g, i: o.row.i, step: o.row.step, key: o.row.key, base: null };
   if (o.rowBox) L.rowBox = { g: o.rowBox.g, step: o.rowBox.step, n: o.rowBox.n, top: null, h0: null };
   return L;
@@ -228,6 +230,47 @@ export function makeKit(ctx) {
 // Story'de Instagram üstte profil adını, altta mesaj kutusunu gösterir: şablon güvenli alana
 // (1080×1400) kurulur, kenara dayanan zemin ve fotoğraflar tam boya uzatılır.
 export const STORY_SAFE = { top: 220, bottom: 300 };
+// ——— Seri (kaydırmalı carousel): sayfalar yan yana tek geniş çalışmada; dışa aktarırken parçalara bölünür ———
+export function seriesPages(tpl, fields = {}) {
+  const n = typeof tpl.series.pages === 'function' ? tpl.series.pages(fields) : (tpl.series.pages || 3);
+  return clamp(Math.round(Number(n) || 3), 2, 10);
+}
+export function shiftLayers(layers, dx) {
+  if (!dx) return layers;
+  for (const L of layers) {
+    L.x += dx;
+    if (L.tf) L.tf.left += dx;
+    if (L.logoBox) L.logoBox = { ...L.logoBox, b: [L.logoBox.b[0] + dx, L.logoBox.b[1], L.logoBox.b[2], L.logoBox.b[3]] };
+  }
+  return layers;
+}
+// Sayfa numarası (2/5) ve "kaydır" oku: son sayfa hariç her sayfaya kendiliğinden
+const CHEVRON = 'M20 10 L62 50 L20 90 L8 78 L38 50 L8 22 Z M52 10 L94 50 L52 90 L40 78 L70 50 L40 22 Z';
+function seriesChrome(tpl, ctx, k) {
+  const { n, TW, H, u } = ctx, s = tpl.series, out = [];
+  const pick = (v, i) => Array.isArray(v) ? v[Math.min(i, v.length - 1)] : typeof v === 'function' ? v(i, n) : v; // sayfaya göre renk
+  for (let i = 0; i < n; i++) {
+    const ox = i * TW;
+    if (s.num !== false) {
+      const top = s.num === 'br' ? H - 92 * u : 40 * u;
+      const nc = pick(s.numColor, i);
+      if (!nc) { // renk verilmemişse fotoğraf üstünde de okunsun diye koyu yarı saydam hap
+        const P = k.rect([ox + TW - 164 * u, top, 120 * u, 52 * u], { fill: 'dark@0.4', radius: 26 * u, name: `Sayfa no zemini ${i + 1}` });
+        P.seriesChrome = 'num'; out.push(P);
+      }
+      out.push(nc
+        ? k.text(`${i + 1}/${n}`, [ox + TW - 200 * u, top, 150 * u, 52 * u], { size: 28, w: 700, color: nc, align: 'right', maxLines: 1, hideEmpty: false, tr: 40, name: `Sayfa no ${i + 1}` })
+        : k.text(`${i + 1}/${n}`, [ox + TW - 164 * u, top, 120 * u, 52 * u], { size: 26, w: 700, color: 'light', align: 'center', maxLines: 1, hideEmpty: false, tr: 40, name: `Sayfa no ${i + 1}` }));
+      out[out.length - 1].seriesChrome = 'num';
+    }
+    if (s.arrow !== false && i < n - 1) {
+      const sz = 54 * u, ay = s.arrowY != null ? s.arrowY * H : H - 120 * u;
+      const L = k.path(CHEVRON, [ox + TW - sz - 44 * u, ay, sz, sz], { fill: pick(s.arrowColor, i) || 'light@0.9', name: `Kaydır oku ${i + 1}` });
+      L.seriesChrome = 'arrow'; out.push(L);
+    }
+  }
+  return out;
+}
 export function buildTemplate(tpl, { W, H, client, fields = {}, preset = null }) {
   const colors = { ...DEFAULT_COLORS, ...(client?.colors || {}) };
   const fonts = { ...sectorOf(client?.sector || tpl.sectors?.[0] || 'genel').fonts, ...(client?.fonts || {}) };
@@ -237,8 +280,13 @@ export function buildTemplate(tpl, { W, H, client, fields = {}, preset = null })
   const r = Hb / W;
   const ctx = { W, H: Hb, u, r, story: r >= 1.6, sq: r < 1.12, tall: r > 1.3, colors, fonts, preset, client, fullH: H };
   const kit = makeKit(ctx);
+  if (tpl.series) {
+    ctx.n = seriesPages(tpl, fields); ctx.TW = W; ctx.WT = W * ctx.n;
+    ctx.at = (i, arr) => shiftLayers(arr.filter(Boolean), i * W);
+  }
   const out = tpl.build(ctx, kit);
   const layers = out.layers.filter(Boolean);
+  if (tpl.series) layers.push(...seriesChrome(tpl, ctx, kit));
   if (safe) {
     const eps = 1;
     for (const L of layers) {
@@ -255,12 +303,24 @@ export function buildTemplate(tpl, { W, H, client, fields = {}, preset = null })
   return { bg: out.bg || 'light', layers };
 }
 
+// Örnek yazılardaki {yer} müşterinin ilçesi (yoksa ili), {yerIl} "İlçe / İl" olur. Yer seçilmemişse
+// yer tutucu ayraçlarıyla birlikte kalkar: "3+1 Ev · {yer}" → "3+1 Ev". Hiçbir şehir varsayılan değildir.
+export function clientPlace(client) {
+  const il = client?.office?.il || '', ilce = client?.office?.ilce && client.office.ilce !== 'Merkez' ? client.office.ilce : '';
+  return { yer: ilce || il, yerIl: ilce && il ? `${ilce} / ${il}` : il };
+}
+export function fillPlace(text, client) {
+  if (typeof text !== 'string' || !text.includes('{yer')) return text;
+  const p = clientPlace(client);
+  return text.replace(/\{(yerIl|yer)\}/g, (_, k) => p[k] || '').replace(/^[\s·,/|-]+|[\s·,/|-]+$/g, '').replace(/\s*([·,])\s*(?=[·,]|$)/g, '').replace(/\s{2,}/g, ' ').trim();
+}
+
 export function defaultFields(tpl, client) {
   const f = {};
   for (const d of tpl.fields || []) {
     if (d.type === 'person') { f[d.key] = client?.people?.[0]?.id || ''; continue; }
     const sd = d.bySector && client?.sector && d.bySector[client.sector];
-    f[d.key] = sd ?? d.def ?? '';
+    f[d.key] = fillPlace(sd ?? d.def ?? '', client);
   }
   return f;
 }
@@ -268,13 +328,15 @@ export function defaultFields(tpl, client) {
 // ——— Bağlantıları güncelle: alan değerleri, müşteri bilgileri, renkler, fontlar, logo ———
 // hooks.layout(L) → { lines:[{width}], height } (yazı sığdırma için), hooks.weight(family, w) → uygun kalınlık
 export function applyBinding(doc, { client, defs = [], hooks = {} }) {
-  const colors = { ...DEFAULT_COLORS, ...(client?.colors || {}) };
-  const fonts = { ...sectorOf(client?.sector || 'genel').fonts, ...(client?.fonts || {}) };
+  const base = { ...DEFAULT_COLORS, ...(client?.colors || {}) };
+  const colors = lookColors(base, doc.look, doc.bgRole ? resolveColor(doc.bgRole, base) : doc.bg?.color);
+  const fonts = lookFonts({ ...sectorOf(client?.sector || 'genel').fonts, ...(client?.fonts || {}) }, doc.look);
   const vals = bindData({ client, fields: doc.fields || {}, defs });
   if (doc.bgRole) doc.bg.color = resolveColor(doc.bgRole, colors);
   const person = personOf(client, doc.fields?.kisi);
   for (const L of doc.layers) {
-    // renkler
+    // renkler (alan değerine bağlı renk önce: "Satıldı" seçilince rozet kırmızı olur)
+    if (L.fillBy && L.roles) { const t = L.fillBy.map[vals[L.fillBy.key]]; L.roles.fill = t || L.fillBy.map['*'] || L.roles.fill; }
     if (L.roles) {
       if (L.type === 'text') { if (L.roles.fill) L.fill.color = resolveColor(L.roles.fill, colors); }
       else {
@@ -310,6 +372,8 @@ export function applyBinding(doc, { client, defs = [], hooks = {} }) {
   }
   packRows(doc, vals);
   if (hooks.layout) fitAll(doc, hooks.layout);
+  // tarz seçiliyse okunmayan yazı okunaklı renge döner; seçili değilse yalnız neredeyse görünmeyenler
+  guardContrast(doc, doc.look && (doc.look.tone || doc.look.rot) ? 2.6 : 2.0);
   return doc;
 }
 
@@ -421,6 +485,7 @@ export function detachOnPatch(L, p) {
   if (!L) return;
   if ('text' in p && L.bind != null) { L.bind = null; L.autoHidden = false; }
   if (('size' in p || 'w' in p) && L.tf) L.tf = null;
+  if (p.fill && 'color' in p.fill && L.fillBy) L.fillBy = null;
   if (p.fill && L.roles) { if ('color' in p.fill) L.roles.fill = null; if ('color2' in p.fill) L.roles.fill2 = null; }
   if (p.stroke && 'color' in p.stroke && L.roles) L.roles.stroke = null;
   if ('font' in p) { L.fontRole = null; L.weightRole = null; }
@@ -439,12 +504,20 @@ export { clone as _clone, hexToRgb as _hex };
 
 // ——— Şablondan yeni çalışma ———
 // photos: [{id,w,h}] sırayla boş alanlara dolar; slotFill: { slotAdı: {asset, fit} } (başka boyuta taşırken)
-export function instantiate(tpl, { preset, client = null, fields = null, photos = [], slotFill = null, hooks = {}, createDoc, name }) {
+export function instantiate(tpl, { preset, client = null, fields = null, photos = [], slotFill = null, hooks = {}, createDoc, name, look = null }) {
   const W = preset.w, H = preset.h;
   const f = fields || defaultFields(tpl, client);
   const built = buildTemplate(tpl, { W, H, client, fields: f, preset });
-  const doc = createDoc({ w: W, h: H, name: name || tpl.label, workspace: preset.id === 'story' ? 'story' : 'post', preset: preset.id });
+  const n = tpl.series ? seriesPages(tpl, f) : 1;
+  const doc = createDoc({ w: W * n, h: H, name: name || tpl.label, workspace: preset.id === 'story' ? 'story' : 'post', preset: preset.id });
+  if (n > 1) doc.split = { cols: n, rows: 1, mode: 'swipe', ratio: preset.id === 'post11' ? '11' : preset.id === 'post34' ? '34' : '45' };
   doc.layers = built.layers;
+  const lk = normalizeLook(look);
+  if (lk) {
+    doc.look = lk;
+    if (lk.mirror && n === 1) mirrorLayers(doc.layers, W);
+    if (lk.corner) cornerLayers(doc.layers, W * n, H, lk.corner, W / 1080);
+  }
   doc.bgRole = built.bg; doc.bg = { color: resolveColor(built.bg, { ...DEFAULT_COLORS, ...(client?.colors || {}) }), transparent: false };
   doc.templateId = tpl.id; doc.clientId = client?.id || null; doc.fields = f;
   const slots = doc.layers.filter(L => L.type === 'image' && L.slot && L.slot !== 'kisi');

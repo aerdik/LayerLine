@@ -1,6 +1,18 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.19.1';
+export const VERSION = '0.20.0';
 export const CHANGES = [
+  {
+    v: '0.20.0', date: '2026-12-13', title: 'Tarz düğmesi, kaydırmalı seri şablonlar, 81 il ve tüm ilçeler, genişleyen özel günler',
+    items: [
+      'Tarz düğmesi: şablonu seçerken tonu (açık, koyu, renkli), renkleri, font setini, yönünü ve köşe şeklini tek yerden değiştir; aynı şablondan çok farklı tasarımlar çıkar',
+      'Kaydırmalı seri şablonlar: birbirine bağlanan çok kareli carousel tasarımları, tek parça hazırlanır ve kare kare dışa aktarılır',
+      '8 yeni şablon ve 16 yeni ikon',
+      'Türkiye’nin 81 ili ve bütün ilçeleri (973 ilçe): müşteri kartında, çekim yardımcısında ve şablonlarda aranabilir il › ilçe seçimi. Hiçbir yerde varsayılan bir şehir yok; şablonlardaki konum müşterinin il ve ilçesiyle dolar',
+      'Özel günler üç bölümde: Türkiye, Dünya ve İslami (61 gün). Anma günleri sade tonla gelir, her cuma için Hayırlı Cumalar hazır; kendi özel gününü (ör. ilçenin kurtuluş günü) ekleyebilirsin. 5 yeni özel gün şablonu',
+      'Hesabı silince buluttaki yedeğin ve açtığın onay linkleri de silinir',
+      'Telefonda müşteri kartının sağa taşması ve şablon önizlemesinin ayarları kapatması düzeltildi',
+    ],
+  },
   {
     v: '0.19.1', date: '2026-12-13', title: 'Kalıcı Firestore kuralları',
     items: [

@@ -173,6 +173,23 @@ export const ICONS = [
   { id: 'kamera', label: 'Sosyal medya', s: ['genel'], d: P(S.rrect(10, 10, 80, 80, 24), S.rrect(18, 18, 64, 64, 17, true), S.circle(50, 50, 19), S.circle(50, 50, 12, true), S.circle(70, 30, 5)) },
   { id: 'zarf', label: 'E-posta', s: ['genel'], d: P(S.rrect(8, 20, 84, 60, 8), S.poly([[16, 28], [84, 28], [50, 56]], true)) },
   { id: 'onay', label: 'Onay', s: ['genel'], d: P(S.circle(50, 50, 44), S.poly([[28, 50], [42, 64], [72, 34], [78, 40], [42, 76], [22, 56]], true)) },
+  // 0.20: mahalle, kampanya ve bilgi ikonları
+  { id: 'okul', label: 'Okul', s: ['emlak', 'genel'], d: P(S.poly([[50, 8], [92, 30], [92, 38], [8, 38], [8, 30]]), S.rect(14, 42, 72, 46), S.rect(22, 50, 12, 12, true), S.rect(66, 50, 12, 12, true), S.rect(42, 62, 16, 26, true), S.rect(48, 16, 4, 10, true)) },
+  { id: 'market', label: 'Market', s: ['emlak', 'genel', 'yemek'], d: P(S.poly([[6, 18], [20, 18], [30, 62], [80, 62], [90, 30], [26, 30], [24, 24], [96, 24], [84, 70], [24, 70], [14, 26], [6, 26]]), S.circle(32, 82, 7), S.circle(76, 82, 7)) },
+  { id: 'otobus', label: 'Ulaşım', s: ['emlak', 'genel'], d: P(S.rrect(16, 8, 68, 74, 12), S.rect(24, 20, 52, 28, true), S.circle(30, 64, 6, true), S.circle(70, 64, 6, true), S.rrect(22, 80, 12, 12, 3), S.rrect(66, 80, 12, 12, 3)) },
+  { id: 'hastane', label: 'Hastane', s: ['emlak', 'genel'], d: P(S.rrect(8, 8, 84, 84, 18), S.poly([[40, 22], [60, 22], [60, 40], [78, 40], [78, 60], [60, 60], [60, 78], [40, 78], [40, 60], [22, 60], [22, 40], [40, 40]], true)) },
+  { id: 'kart', label: 'Kart / taksit', s: ['genel', 'giyim', 'galeri'], d: P(S.rrect(6, 20, 88, 60, 9), S.rect(6, 32, 88, 12, true), S.rrect(16, 58, 28, 8, 3, true)) },
+  { id: 'soru', label: 'Soru', s: ['genel'], d: P(S.circle(50, 50, 44), `M44 38 C44 31 46 27 51 27 C55 27 58 30 58 34 C58 37 56 39 52 42 C47 46 46 50 46 58 L54 58 C54 52 54 50 56 48 C60 45 66 42 66 34 C66 26 60 20 51 20 C44 20 36 26 36 38 Z`, S.circle(50, 70, 5.5, true)) },
+  { id: 'bilgi', label: 'Bilgi', s: ['genel'], d: P(S.circle(50, 50, 44), S.circle(50, 28, 6, true), S.rrect(44, 40, 12, 36, 4, true)) },
+  { id: 'megafon', label: 'Duyuru', s: ['genel'], d: P(S.poly([[10, 40], [30, 40], [74, 14], [74, 86], [30, 60], [10, 60]]), S.rrect(80, 42, 12, 16, 4), S.poly([[30, 62], [42, 62], [48, 88], [36, 88]])) },
+  { id: 'ampul', label: 'Fikir / ipucu', s: ['genel'], d: P(`M50 6 C70 6 84 21 84 40 C84 53 76 61 70 68 C66 72 64 75 64 80 L36 80 C36 75 34 72 30 68 C24 61 16 53 16 40 C16 21 30 6 50 6 Z`, S.rrect(36, 84, 28, 6, 3), S.rrect(40, 92, 20, 5, 2.5)) },
+  { id: 'kupa', label: 'Kupa / başarı', s: ['genel'], d: P(`M26 10 L74 10 L74 34 C74 50 64 60 50 60 C36 60 26 50 26 34 Z`, S.ring(20, 28, 12, 5), S.ring(80, 28, 12, 5), S.rect(45, 58, 10, 18), S.rrect(30, 76, 40, 14, 4)) },
+  { id: 'hediye', label: 'Hediye', s: ['genel', 'giyim'], d: P(S.rect(10, 34, 80, 16), S.rect(16, 50, 68, 42), S.rect(44, 34, 12, 58, true), `M50 34 C40 34 26 30 26 22 C26 12 40 14 50 32 C60 14 74 12 74 22 C74 30 60 34 50 34 Z`) },
+  { id: 'yuzde', label: 'Yüzde / indirim', s: ['genel', 'giyim', 'yemek'], d: P(S.ring(28, 28, 16, 7), S.ring(72, 72, 16, 7), S.rotRect(50, 50, 96, 9, -45)) },
+  { id: 'pusula', label: 'Yön / cephe', s: ['emlak', 'genel'], d: P(S.ring(50, 50, 44, 7), S.poly([[50, 14], [60, 50], [40, 50]]), S.poly([[40, 50], [60, 50], [50, 86]]), S.circle(50, 50, 5, true)) },
+  { id: 'park', label: 'Park / yeşil alan', s: ['emlak', 'genel'], d: P(S.circle(30, 40, 18), S.circle(66, 34, 22), S.rect(27, 52, 6, 30), S.rect(63, 52, 6, 30), S.rrect(6, 82, 88, 8, 4)) },
+  { id: 'cami', label: 'Cami', s: ['emlak'], d: P(`M24 56 C24 36 36 26 50 22 C64 26 76 36 76 56 Z`, S.rect(20, 56, 60, 34), S.rect(44, 70, 12, 20, true), S.rect(84, 26, 8, 64), S.poly([[84, 26], [88, 10], [92, 26]]), S.rect(48, 10, 4, 12)) },
+  { id: 'deniz', label: 'Deniz', s: ['emlak', 'genel'], d: P(S.circle(70, 26, 12), `M4 56 C16 46 28 46 40 56 C52 66 64 66 76 56 C84 50 90 48 96 50 L96 60 C90 58 84 60 76 66 C64 76 52 76 40 66 C28 56 16 56 4 66 Z`, `M4 76 C16 66 28 66 40 76 C52 86 64 86 76 76 C84 70 90 68 96 70 L96 80 C90 78 84 80 76 86 C64 96 52 96 40 86 C28 76 16 76 4 86 Z`) },
 ];
 export const iconById = id => ICONS.find(i => i.id === id) || null;
 export const iconsFor = sector => {

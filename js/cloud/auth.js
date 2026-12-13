@@ -132,9 +132,12 @@ export async function refreshVerified(s) {
   if (!u) throw new AuthError('USER_NOT_FOUND');
   return setSession({ ...s, email: u.email || s.email, verified: !!u.emailVerified, checkedAt: Date.now() });
 }
-export async function deleteAccount() {
+// Önce buluttaki yedeği ve onay linklerini siler, sonra hesabı. Yedek silinemezse hesap silinmez (veri sahipsiz kalmasın).
+export async function deleteAccount({ approvalIds = [], onProgress } = {}) {
   let s = await getSession(); if (!s) return;
   s = await freshToken(s);
+  const { wipeCloud } = await import('./wipe.js');
+  await wipeCloud({ fetch: (...a) => fetch(...a), projectId: cloudConfig().firebase.projectId, uid: s.uid, token: async () => (s = await freshToken(s)).idToken, approvalIds, onProgress });
   await idt('accounts:delete', { idToken: s.idToken });
   await signOut();
 }

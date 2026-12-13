@@ -14,6 +14,8 @@ import { importImage, loadAssets, cache as assetCache } from './assets.js';
 import { hooks, clientFonts } from './tplhooks.js';
 import { debounce } from '../core/util.js';
 import { registerCommands } from './commands.js';
+import { lookRow } from './lookui.js';
+import { normalizeLook } from '../core/tpllook.js';
 
 export const SIZE_TABS = [
   { value: 'post45', label: 'Dikey 4:5' }, { value: 'post11', label: 'Kare' }, { value: 'post34', label: '3:4' },
@@ -93,6 +95,7 @@ export async function openTemplates(app, { clientId = null, size = null, group =
   let client = clientId ? await getClient(clientId) : last.clientId ? await getClient(last.clientId) : null;
   if (client?.archivedAt) client = null;
   let sizeId = size || last.size || 'post45';
+  if (!SIZE_PRESETS.some(x => x.id === sizeId)) sizeId = 'post45'; // eski ya da bozuk kayıt: varsayılan boyut
   let groupId = group || (quick.length ? 'all' : last.group) || 'all';
   let mine = await listUserTemplates();
   if (client) { await loadAssets(clientAssetIds(client)); await clientFonts(client); } else await clientFonts(null);
@@ -142,7 +145,7 @@ export async function openTemplates(app, { clientId = null, size = null, group =
     const items = [...(showMine ? mineHere.map(user) : []), ...list.map(builtin)];
     const cards = items.map(it => {
       const cv = h('canvas', { class: 'tpl-th' });
-      const badge = it.rec ? h('span', { class: 'badge acc' }, 'Benim') : sectorBadge(it.tpl);
+      const badge = it.rec ? h('span', { class: 'badge acc' }, 'Benim') : it.tpl?.series ? h('span', { class: 'badge acc' }, 'Kaydırmalı seri') : sectorBadge(it.tpl);
       const card = h('button', { class: 'tpl-card' + (it.rec ? ' mine' : ''), type: 'button', id: 'tpl-' + it.key, onclick: () => openDetail(it) }, h('div', { class: 'tpl-thw' }, cv), h('b', {}, it.label), h('small', {}, it.desc), badge);
       return { it, cv, card };
     });
@@ -169,8 +172,16 @@ export async function openTemplates(app, { clientId = null, size = null, group =
   }
   function presetFor(t) { const id = sizeId === 'profil' ? t.sizes[0] : sizeId; return presetOf(id); }
   function build(t, opts = {}) { return instantiate(t, { preset: presetFor(t), client, hooks, createDoc, ...opts }); }
-  function drawThumb(it, cv, w, opts) {
+  // Kaydırmalı seri şablonlarda küçük resim ilk sayfayı gösterir; ayrıntı ekranında bütün sayfalar yan yana
+  function drawThumb(it, cv, w, opts, { strip = false } = {}) {
     const doc = it.build(opts);
+    const n = doc.split?.cols > 1 && doc.split.rows === 1 ? doc.split.cols : 1;
+    if (n > 1 && !strip) {
+      const c = renderToCanvas(doc, assetCache, w * n);
+      const pw = Math.round(c.width / n);
+      cv.width = pw; cv.height = c.height; cv.getContext('2d').drawImage(c, 0, 0, pw, c.height, 0, 0, pw, c.height);
+      return doc;
+    }
     const c = renderToCanvas(doc, assetCache, w);
     cv.width = c.width; cv.height = c.height; cv.getContext('2d').drawImage(c, 0, 0);
     return doc;
@@ -182,8 +193,9 @@ export async function openTemplates(app, { clientId = null, size = null, group =
     // Özel günler gibi ekranlardan gelen hazır yazılar (yalnız şablonun bildiği alanlar)
     if (pre) for (const d of it.defs) if (pre[d.key] != null && pre[d.key] !== '') fields[d.key] = pre[d.key];
     const photos = quick.slice(0, it.photos || 0);
+    let look = null;
     const cv = h('canvas', { class: 'tpl-big' });
-    const redraw = debounce(() => { try { drawThumb(it, cv, 720, { fields: { ...fields }, photos }); } catch (e) { console.warn(e); } }, 160);
+    const redraw = debounce(() => { try { drawThumb(it, cv, it.tpl?.series ? 1080 : 720, { fields: { ...fields }, photos, look }, { strip: true }); } catch (e) { console.warn(e); } }, 160);
     const photoInfo = h('span', { class: 'tiny grow' });
     const updInfo = () => {
       photoInfo.textContent = !it.photos ? 'Bu şablonda fotoğraf alanı yok'
@@ -200,6 +212,10 @@ export async function openTemplates(app, { clientId = null, size = null, group =
     }, { icon: 'image', cls: 'sm', id: 'tpl-photos' })) : h('div', { class: 'tiny' }, 'Bu şablonda fotoğraf alanı yok.');
     const form = it.defs.length ? fieldsForm({ fields: it.defs }, client, fields, () => redraw())
       : h('div', { class: 'tiny' }, 'Yazılar müşteri kartından gelir; editörde istediğin yazıya dokunup değiştirebilirsin.');
+    // Tarz: aynı şablonun farklı görünümleri (yalnız yerleşik şablonlarda; kendi şablonun kaydettiğin gibi kalır)
+    const styleSec = it.rec ? null : h('div', { class: 'col tpl-style', id: 'tpl-style' }, h('h4', {}, 'Tarz'),
+      lookRow(look, async l => { look = normalizeLook(l); await clientFonts(client, look); redraw(); redraw.flush?.(); }, { canMirror: !it.tpl?.series, idPrefix: 'tpl-look' }),
+      h('div', { class: 'tiny' }, 'Ton, renk sırası ve font setiyle aynı şablon bambaşka görünür. Yazılar okunmuyorsa renk kendiliğinden düzelir. Editörde Marka panelinden sonra da değiştirebilirsin.'));
     const manage = it.rec ? h('div', { class: 'btnrow' },
       btn('Adını değiştir', async () => {
         const v = await promptBox('Şablon adı', it.rec.label); if (!v) return;
@@ -211,20 +227,20 @@ export async function openTemplates(app, { clientId = null, size = null, group =
         await deleteUserTemplate(it.rec.id); mine = await listUserTemplates(); s.close(); toast('Şablon silindi'); drawGrid();
       }, { icon: 'trash', cls: 'sm ghost danger', id: 'utpl-delete' })) : null;
     const s = sheet({ title: it.label, cls: 'tpl-sheet', full: true, body: h('div', { class: 'tpl-detail' },
-      h('div', { class: 'tpl-prev' }, cv, h('div', { class: 'tiny' }, `${it.preset().label} · ${it.preset().w}×${it.preset().h}`)),
+      h('div', { class: 'tpl-prev' + (it.tpl?.series ? ' series' : '') }, cv, h('div', { class: 'tiny' }, it.tpl?.series ? `${it.preset().label} · kaydırmalı seri: sayfalar Instagram’da yan yana kayar, dışa aktarırken ayrı parçalara bölünür` : `${it.preset().label} · ${it.preset().w}×${it.preset().h}`)),
       h('div', { class: 'col' },
         client ? null : h('div', { class: 'banner' }, icon('info'), h('span', { class: 'grow small' }, 'Müşteri seçmedin: genel renkler kullanılır. Müşteri seçersen logo, renk ve bilgiler kendiliğinden dolar.')),
-        photoRow, form,
+        photoRow, form, styleSec,
         it.defs.length ? h('div', { class: 'tiny' }, 'Boş bıraktığın satırlar tasarımdan kendiliğinden çıkar. Satırların yanındaki kutudan ikonu seçebilirsin. Oluşturduktan sonra her şey tek tek düzenlenebilir.') : null,
         btn('Oluştur', async () => {
-          const doc = it.build({ fields: { ...fields }, photos, name: [it.label, client?.name].filter(Boolean).join(' · ') });
+          const doc = it.build({ fields: { ...fields }, photos, look, name: [it.label, client?.name].filter(Boolean).join(' · ') });
           await saveProject(doc);
           rememberTemplate({ key: it.key, label: it.label, clientId: client?.id || null, size: sizeId });
           s.close();
           app.openEditor(doc);
         }, { icon: 'check', cls: 'primary block', id: 'tpl-create' }),
         btn('Oluştur ve hemen dışa aktar', async () => {
-          const doc = it.build({ fields: { ...fields }, photos, name: [it.label, client?.name].filter(Boolean).join(' · ') });
+          const doc = it.build({ fields: { ...fields }, photos, look, name: [it.label, client?.name].filter(Boolean).join(' · ') });
           await saveProject(doc);
           rememberTemplate({ key: it.key, label: it.label, clientId: client?.id || null, size: sizeId });
           s.close();

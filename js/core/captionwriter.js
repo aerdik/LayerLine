@@ -50,6 +50,8 @@ const sectorOfDoc = (client, facts) => client?.sector || (/emlak|ilan|daire|vill
 // Konumdan yer adları: "Turgutlu · Merkez" → ["Turgutlu", "Merkez"]
 const places = (facts, client) => {
   const out = (facts.place || '').split(/\s*[·,/|-]\s*/).map(clean).filter(x => x && x.length < 30 && !/\d{3,}/.test(x));
+  if (!out.length && client?.office?.ilce && client.office.ilce !== 'Merkez') out.push(client.office.ilce);
+  if (!out.length && client?.office?.il) out.push(client.office.il);
   if (!out.length && client?.office?.address) { const a = client.office.address.split(/[,/]/).map(clean).filter(Boolean); const last = a[a.length - 1]; if (last && last.length < 30) out.push(last.replace(/^\d+\s*/, '').split(' ').pop()); }
   return out.slice(0, 2);
 };

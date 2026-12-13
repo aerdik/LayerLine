@@ -9,7 +9,7 @@ import { registerCommands } from './commands.js';
 import { listClients } from '../core/clients.js';
 import { tradeLabel } from '../core/trades.js';
 import { showHint } from './hints.js';
-import { dueSoon } from '../core/specialdays.js';
+import { dueSoon, setCustomDays } from '../core/specialdays.js';
 
 const WS_ICON = { post: 'image', photo: 'photos', carousel: 'carousel', grid: 'grid', story: 'story', logo: 'logo', batch: 'wand', draw: 'brush', night: 'moon' };
 const SOON_STEP = {};
@@ -138,6 +138,7 @@ export async function renderStart(app) {
     h('span', { class: 'qp-ic' }, icon('sparkle')),
     h('span', { class: 'grow' }, h('b', {}, 'Hızlı gönderi'), h('small', {}, last.clientName ? `Fotoğrafları seç, ${last.clientName} şablonlarında hazır gör` : 'Fotoğrafları seç, şablonlarda hazır gör, dokun ve paylaş')),
     icon('right'));
+  setCustomDays((await kv.get('customDays').catch(() => null)) || []);
   const soon = dueSoon().slice(0, 2);
   const soonBar = soon.length ? h('button', { class: 'quickpost sd-soon', type: 'button', id: 'ws-special-soon', onclick: () => import('./specialdays.js').then(m => m.openSpecialDays(app)) }, icon('gift'),
     h('span', { class: 'grow' }, h('b', {}, soon.map(d => d.name).join(', ')), h('small', {}, soon[0].inDays === 0 ? 'Bugün. Tasarımı hazırla, takvime koy' : `${soon[0].inDays} gün kaldı. Tasarımı şimdiden hazırla`)), icon('right')) : null;

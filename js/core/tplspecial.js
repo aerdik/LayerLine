@@ -33,6 +33,14 @@ const ornament = (k, W, H, u, color = GOLD, m = 46) => {
   ];
 };
 
+// Sekiz köşeli yıldız (iç içe iki kare, İslami geometri); 0..1 kutuda
+const STAR8 = (() => { const pts = []; for (let i = 0; i < 16; i++) { const a = -Math.PI / 2 + i * Math.PI / 8, r = i % 2 ? 0.383 : 0.5; pts.push([0.5 + r * Math.cos(a), 0.5 + r * Math.sin(a)]); } return pts; })();
+// Cami silueti (iki minare, kubbe), 100×42 kutu
+const MOSQUE = 'M0 42 L0 34 L9 34 L9 12 L11 4 L13 12 L13 34 L26 34 L26 30 Q27 20 38 17 L49.4 9 L49.4 6 L50.6 6 L50.6 9 L62 17 Q73 20 74 30 L74 34 L87 34 L87 12 L89 4 L91 12 L91 34 L100 34 L100 42 Z';
+const LEAF = 'M50 0 C86 22 92 64 50 100 C8 64 14 22 50 0 Z';
+const WAVE = 'M0 0 L100 0 L100 84 C78 100 58 70 36 82 C22 90 10 92 0 86 Z';
+const rotd = (L, deg) => Object.assign(L, { rot: deg });
+
 export const SPECIAL_TPLS = [
   {
     id: 'og-fotolu', sectors: ['*'], group: 'ozelgun', label: 'Fotoğraflı kutlama', desc: 'Tam fotoğraf, el yazısı başlık, mesaj ve logo', sizes: P, photos: 1,
@@ -153,6 +161,95 @@ export const SPECIAL_TPLS = [
         k.logo([W / 2 - 230 * u, H * 0.26, 460 * u, 200 * u], 'light'),
         k.text('{gun}', [pad, H * 0.26 + 260 * u, W - 2 * pad, 220 * u], { font: 'heading', size: 84, color: 'primary^light', align: 'center', maxLines: 2, lh: 1.1, name: 'Gün başlığı' }),
         k.text('{tarih}', [pad, H * 0.26 + 500 * u, W - 2 * pad, 50 * u], { size: 28, color: '#6b6b6b', align: 'center', tr: 160, upper: true, maxLines: 1, name: 'Tarih' }),
+      ] };
+    },
+  },
+  {
+    id: 'og-bayrak', sectors: ['*'], group: 'ozelgun', label: 'Bayrak dalgası (millî)', desc: 'Kırmızı dalga, ay-yıldız; İstanbul’un Fethi, Kabotaj, kurtuluş günleri ve diğer millî günler için', sizes: P, photos: 0,
+    fields: [{ ...GUN, def: 'Kurtuluşumuzun Yıl Dönümü' }, { ...MESAJ, def: 'Kurtuluşumuzun yıl dönümünde bütün kahramanlarımızı saygı ve minnetle anıyoruz.' }, IMZA],
+    build({ W, H, u }, k) {
+      const pad = 80 * u, top = Math.max(H * 0.56, 700 * u), s = 170 * u;
+      return { bg: WHITE, layers: [
+        k.rect([0, 0, W, H], { fill: WHITE, name: 'Zemin' }),
+        k.path(WAVE, [0, 0, W, top], { fill: RED, fill2: '#b00610', angle: 90, name: 'Bayrak dalgası' }),
+        ...ayYildiz(k, W - 330 * u, top * 0.12, 420 * u, WHITE + '@0.12').map((L, i) => ({ ...L, name: i ? 'Büyük yıldız (silik)' : 'Büyük hilal (silik)' })),
+        ...ayYildiz(k, W / 2 - s * 0.62, top * 0.14, s),
+        k.text('{gun}', [pad, top * 0.14 + s + 40 * u, W - 2 * pad, top * 0.62 - s - 60 * u], { font: 'Anton', w: 400, size: 104, minSize: 56, color: WHITE, align: 'center', upper: true, maxLines: 3, lh: 1.14, name: 'Gün başlığı' }),
+        k.text('{mesaj}', [pad + 30 * u, top + 30 * u, W - 2 * pad - 60 * u, 190 * u], { size: 32, color: '#2a2a2a', align: 'center', maxLines: 4, lh: 1.42, anchor: 't', name: 'Mesaj' }),
+        k.logo([W / 2 - 150 * u, H - 190 * u, 300 * u, 120 * u], 'light'),
+      ] };
+    },
+  },
+  {
+    id: 'og-geometrik', sectors: ['*'], group: 'ozelgun', label: 'Geometrik bayram (yeşil-altın)', desc: 'Sekiz köşeli yıldız deseni ve madalyon; Ramazan ve Kurban Bayramı, arefe için', sizes: P, photos: 0,
+    fields: [{ key: 'gun', label: 'Başlık', def: 'Bayramınız Mübarek Olsun' }, { key: 'mesaj', label: 'Mesaj', type: 'area', def: 'Sevdiklerinizle birlikte sağlıklı ve huzurlu bir bayram geçirmenizi dileriz.' }, IMZA],
+    build({ W, H, u }, k) {
+      const pad = 110 * u, cell = 180 * u, md = 300 * u, my = Math.max(H * 0.12, 120 * u);
+      const pattern = [];
+      for (let y = -cell / 2, r = 0; y < H; y += cell, r++) for (let x = (r % 2 ? 0 : -cell / 2); x < W; x += cell)
+        pattern.push(k.poly(STAR8, [x + 20 * u, y + 20 * u, cell - 40 * u, cell - 40 * u], { stroke: GOLD + '@0.13', sw: 2 * u, name: 'Desen' }));
+      return { bg: '#0b3d2e', layers: [
+        k.rect([0, 0, W, H], { fill: '#0f4d3a', fill2: '#062a1f', angle: 90, name: 'Zemin' }),
+        ...pattern,
+        k.rect([0, 0, W, H], { fill: '#062a1f@0', fill2: '#062a1f@0.75', angle: 90, name: 'Desen geçişi' }),
+        k.poly(STAR8, [W / 2 - md / 2, my, md, md], { fill: '#0b3d2e', stroke: GOLD, sw: 4 * u, name: 'Madalyon' }),
+        k.poly(STAR8, [W / 2 - md * 0.36, my + md * 0.14, md * 0.72, md * 0.72], { stroke: GOLD + '@0.6', sw: 2 * u, name: 'İç madalyon' }),
+        k.path(CRESCENT, [W / 2 - md * 0.17, my + md * 0.33, md * 0.34, md * 0.34], { fill: GOLD, name: 'Hilal' }),
+        k.text('{gun}', [pad, my + md + 50 * u, W - 2 * pad, 280 * u], { font: 'script', size: 112, color: GOLD, align: 'center', maxLines: 2, lh: 1.08, name: 'Başlık' }),
+        k.line(W / 2 - 80 * u, my + md + 350 * u, 160 * u, { color: GOLD + '@0.7', width: 2 * u, name: 'Çizgi' }),
+        k.text('{mesaj}', [pad, my + md + 380 * u, W - 2 * pad, 150 * u], { size: 31, color: '#efe6cc', align: 'center', maxLines: 3, lh: 1.45, anchor: 't', name: 'Mesaj' }),
+        k.logo([W / 2 - 150 * u, H - 200 * u, 300 * u, 120 * u], 'dark'),
+      ] };
+    },
+  },
+  {
+    id: 'og-cuma', sectors: ['*'], group: 'ozelgun', label: 'Hayırlı Cumalar (cami silueti)', desc: 'Krem zemin, cami silueti ve hilal; her cuma için sade paylaşım', sizes: P, photos: 0,
+    fields: [{ key: 'gun', label: 'Başlık', def: 'Hayırlı Cumalar' }, { key: 'mesaj', label: 'Mesaj', type: 'area', def: 'Cumanız mübarek olsun. Dualarınızın kabul olmasını dileriz.' }, IMZA],
+    build({ W, H, u }, k) {
+      const pad = 100 * u, mh = W * 0.42, dark = '#0b3d2e', s = 90 * u;
+      return { bg: '#f6f1e6', layers: [
+        k.rect([0, 0, W, H], { fill: '#fbf7ee', fill2: '#efe6d2', angle: 90, name: 'Zemin' }),
+        k.path(CRESCENT, [W / 2 - s / 2, H * 0.12, s, s], { fill: GOLD, name: 'Hilal' }),
+        k.text('{gun}', [pad, H * 0.12 + s + 30 * u, W - 2 * pad, 260 * u], { font: 'script', size: 124, color: dark, align: 'center', maxLines: 2, lh: 1.05, name: 'Başlık' }),
+        k.text('{mesaj}', [pad + 20 * u, H * 0.12 + s + 300 * u, W - 2 * pad - 40 * u, 150 * u], { size: 31, color: '#4a4436', align: 'center', maxLines: 3, lh: 1.45, anchor: 't', name: 'Mesaj' }),
+        k.rect([0, H - mh * 0.2, W, mh * 0.2], { fill: dark, name: 'Zemin şeridi' }),
+        k.path(MOSQUE, [1, H - mh, W - 2, mh], { fill: dark, vb: [100, 42], name: 'Cami silueti' }),
+        k.logo([W / 2 - 120 * u, H - mh + mh * 0.6 - 40 * u, 240 * u, 90 * u], 'dark'),
+      ] };
+    },
+  },
+  {
+    id: 'og-dunya', sectors: ['*'], group: 'ozelgun', label: 'Dünya günü (küre)', desc: 'Marka renginde küre çizgileri; uluslararası günler için', sizes: P, photos: 0,
+    fields: [{ ...GUN, def: 'Dünya Turizm Günü' }, { ...MESAJ, def: 'Yeni yerler, yeni hikâyeler. Dünya Turizm Günü kutlu olsun.' }, { ...TARIH, def: '27 Eylül' }],
+    build({ W, H, u }, k) {
+      const pad = 80 * u, R = W * 0.86, gx = W * 0.74, gy = H - R * 0.3;
+      const globe = [k.ellipse([gx - R / 2, gy - R / 2, R, R], { fill: 'on:primary@0.06', stroke: 'secondary^primary', sw: 4 * u, name: 'Küre' })];
+      for (const f of [0.25, 0.55, 0.82]) globe.push(k.ellipse([gx - R * f / 2, gy - R / 2, R * f, R], { stroke: 'secondary^primary@0.55', sw: 2 * u, name: 'Boylam' }));
+      for (const f of [-0.3, 0, 0.3]) { const w = R * Math.sqrt(1 - (f * 2) ** 2 * 0.9); globe.push(k.ellipse([gx - w / 2, gy + f * R - 18 * u, w, 36 * u], { stroke: 'secondary^primary@0.55', sw: 2 * u, name: 'Enlem' })); }
+      return { bg: 'primary', layers: [
+        k.rect([0, 0, W, H], { fill: 'primary', name: 'Zemin' }),
+        ...globe,
+        k.text('{tarih}', [pad, 120 * u, W - 2 * pad, 50 * u], { size: 30, w: 700, color: 'secondary^primary', upper: true, tr: 160, maxLines: 1, name: 'Tarih' }),
+        k.text('{gun}', [pad, 190 * u, W * 0.8, 300 * u], { font: 'heading', size: 96, color: 'on:primary', maxLines: 3, lh: 1.02, anchor: 't', name: 'Gün başlığı' }),
+        k.text('{mesaj}', [pad, 520 * u, W * 0.5, 170 * u], { size: 30, color: 'on:primary@0.88', maxLines: 4, lh: 1.42, anchor: 't', name: 'Mesaj' }),
+        k.logo([pad, H - 180 * u, 260 * u, 110 * u], 'primary', { align: 'l' }),
+      ] };
+    },
+  },
+  {
+    id: 'og-cevre', sectors: ['*'], group: 'ozelgun', label: 'Yeşil doğa (yapraklı)', desc: 'Açık yeşil zemin ve yapraklar; Çevre, Su, Dünya, Gıda ve Hayvanları Koruma günleri için', sizes: P, photos: 0,
+    fields: [{ ...GUN, def: 'Dünya Çevre Günü' }, { ...MESAJ, def: 'Daha yeşil bir gelecek için hep birlikte.' }, IMZA],
+    build({ W, H, u }, k) {
+      const pad = 100 * u, G = ['#2e7d32', '#43a047', '#7cb342', '#1b5e20'];
+      const leaves = [[-60, -40, 300, 30], [W - 230 * u, -70, 320, -35], [-90, H - 330 * u, 360, 140], [W - 250 * u, H - 380 * u, 330, -150], [W - 140 * u, H * 0.42, 180, -70], [-40, H * 0.5, 160, 60]]
+        .map(([x, y, sz, r], i) => rotd(k.path(LEAF, [x * (x < 0 ? u : 1), y * (y < 0 ? u : 1), sz * u, sz * u], { fill: G[i % 4] + (i > 3 ? '@0.55' : ''), name: 'Yaprak ' + (i + 1) }), r));
+      return { bg: '#eef5e6', layers: [
+        k.rect([0, 0, W, H], { fill: '#f3f8ec', fill2: '#e3efd6', angle: 90, name: 'Zemin' }),
+        ...leaves,
+        k.text('{gun}', [pad + 40 * u, H * 0.3, W - 2 * pad - 80 * u, 260 * u], { font: 'heading', size: 92, color: '#1b5e20', align: 'center', maxLines: 2, lh: 1.04, name: 'Gün başlığı' }),
+        k.line(W / 2 - 70 * u, H * 0.3 + 290 * u, 140 * u, { color: '#7cb342', width: 4 * u, name: 'Çizgi' }),
+        k.text('{mesaj}', [pad + 60 * u, H * 0.3 + 320 * u, W - 2 * pad - 120 * u, 150 * u], { size: 31, color: '#33402a', align: 'center', maxLines: 3, lh: 1.42, anchor: 't', name: 'Mesaj' }),
+        k.logo([W / 2 - 140 * u, H * 0.3 + 520 * u, 280 * u, 110 * u], 'light'),
       ] };
     },
   },

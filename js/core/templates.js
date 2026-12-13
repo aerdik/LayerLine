@@ -3,6 +3,7 @@
 import { ICON_CHOICES } from './tplengine.js';
 import { CAMPAIGN } from './tplcampaign.js';
 import { SPECIAL_TPLS } from './tplspecial.js';
+import { PACK1 } from './tplpack1.js';
 
 export const KINDS = { gonderi: 'Gönderi', story: 'Story', profil: 'Profil' };
 
@@ -101,7 +102,7 @@ function vitrinEgik(id, label, desc, { flip = false, price = false }) {
     fields: [
       { key: 'tur', label: 'Büyük başlık', def: price ? 'Kiralık daire' : 'Satılık daire' }, { key: 'baslik', label: 'Bant yazısı', def: 'Kraliyet Bahçesi Sitesi' },
       ...ozF(6, ['163 m²', '3+1', '5. kat', 'Havuzlu', 'Site içerisinde', 'Ebeveyn banyolu']),
-      ...(price ? [{ key: 'fiyat', label: 'Fiyat', type: 'price', def: '32.000 ₺ / ay' }] : [{ key: 'konum', label: 'Adres / konum', def: 'Şehitler Mah. Turgutlu' }]), kisiF,
+      ...(price ? [{ key: 'fiyat', label: 'Fiyat', type: 'price', def: '32.000 ₺ / ay' }] : [{ key: 'konum', label: 'Adres / konum', def: 'Şehitler Mah. {yer}' }]), kisiF,
     ],
     build({ W, H, u, sq }, k) {
       const pad = 56 * u, y0 = H * (sq ? 0.44 : 0.5), bh = H - y0, a = 0.14, pts = flip ? [[0, 0], [1, a], [1, 1], [0, 1]] : [[0, a], [1, 0], [1, 1], [0, 1]];
@@ -196,7 +197,7 @@ export const TEMPLATES = [
     fields: [
       { key: 'durum', label: 'Durum', type: 'choice', options: DURUM, def: 'SATILIK' },
       { key: 'baslik', label: 'Başlık', def: '3+1 Bahçeli Müstakil Ev' },
-      { key: 'konum', label: 'Konum', def: 'Turgutlu · Şehitler Mah.' },
+      { key: 'konum', label: 'Konum', def: '{yer} · Şehitler Mah.' },
       { key: 'oda', label: 'Oda', def: '3+1' }, { key: 'm2', label: 'm²', def: '145' }, { key: 'kat', label: 'Kat / yaş', def: 'Bahçe katı' },
       { key: 'fiyat', label: 'Fiyat', type: 'price', def: '4250000' }, kisiF,
     ],
@@ -222,7 +223,7 @@ export const TEMPLATES = [
     id: 'emlak-satildi', group: 'duyuru', sectors: ['emlak', 'galeri'], label: 'Satıldı / kiralandı', desc: 'Satılan işi duyur', sizes: P45, photos: 1,
     fields: [
       { key: 'durum2', label: 'Yazı', type: 'choice', options: ['SATILDI', 'KİRALANDI', 'TESLİM EDİLDİ'], def: 'SATILDI' },
-      { key: 'baslik', label: 'Alt başlık', def: '3+1 Bahçeli Müstakil Ev · Turgutlu', bySector: { galeri: '2019 Volkswagen Passat 1.6 TDI' } },
+      { key: 'baslik', label: 'Alt başlık', def: '3+1 Bahçeli Müstakil Ev · {yer}', bySector: { galeri: '2019 Volkswagen Passat 1.6 TDI' } },
       { key: 'tesekkur', label: 'Teşekkür', type: 'area', def: 'Bizi tercih ettiğiniz için teşekkür ederiz. Yeni evinizde mutluluklar!', bySector: { galeri: 'Yeni aracınız hayırlı olsun! Bizi tercih ettiğiniz için teşekkürler.' } },
     ],
     build({ W, H, u }, k) {
@@ -264,7 +265,7 @@ export const TEMPLATES = [
     id: 'emlak-acik-ev', group: 'duyuru', sectors: ['emlak'], label: 'Açık ev', desc: 'Gezme günü duyurusu', sizes: P45, photos: 1,
     fields: [
       { key: 'tarih', label: 'Tarih', def: '14 Aralık Cumartesi' }, { key: 'saat2', label: 'Saat', def: '11.00 - 16.00' },
-      { key: 'adres2', label: 'Adres', type: 'area', def: 'Yeni Mah. Gül Sok. No: 12, Turgutlu' }, kisiF,
+      { key: 'adres2', label: 'Adres', type: 'area', def: 'Yeni Mah. Gül Sok. No: 12, {yerIl}' }, kisiF,
     ],
     build({ W, H, u }, k) {
       const pad = 60 * u;
@@ -328,7 +329,7 @@ export const TEMPLATES = [
   {
     id: 'emlak-bolge', group: 'tanitim', sectors: ['emlak'], label: 'Bölge tanıtımı', desc: 'Mahalle ve çevre bilgisi', sizes: P45, photos: 1,
     fields: [
-      { key: 'bolge', label: 'Bölge', def: 'Turgutlu Merkez' },
+      { key: 'bolge', label: 'Bölge', def: '{yer} Merkez' },
       { key: 'maddeler', label: 'Öne çıkanlar (her satır bir madde)', type: 'area', def: 'Okullara 5 dakika yürüme\nÇarşı ve pazar yeri yakın\nToplu taşımaya kolay erişim' },
     ],
     build({ W, H, u }, k) {
@@ -355,7 +356,7 @@ export const TEMPLATES = [
       ...ozF(3, ['Ana cadde üzerinde', 'Yüksek tavan, geniş vitrin', 'Kiracılı, hemen getiri']),
       ...stripF(['Cadde cepheli', 'Yüksek tavan', 'Geniş vitrin', 'Depolu'], ['Konum', 'Asansör / bina', 'Ev', 'Anahtar']),
       { key: 'fiyat', label: 'Fiyat (boş bırakılırsa gizlenir)', type: 'price', def: '' },
-      { key: 'konum', label: 'Konum', def: 'Turgutlu · Merkez' },
+      { key: 'konum', label: 'Konum', def: '{yer} · Merkez' },
       { key: 'slogan2', label: 'Alt slogan', def: 'Doğru fiyat • Doğru yatırım' }, kisiF,
     ],
     build({ W, H, u }, k) {
@@ -397,7 +398,7 @@ export const TEMPLATES = [
     id: 'emlak-arsa', sectors: ['emlak'], group: 'ticari', label: 'Arsa / tarla', desc: 'm² rozeti, ada parsel, imar', sizes: P45, photos: 1,
     fields: [
       { key: 'durum', label: 'Durum', type: 'choice', options: DURUM, def: 'SATILIK ARSA' },
-      { key: 'baslik', label: 'Başlık', def: 'Yatırımlık zeytinlik' }, { key: 'konum', label: 'Konum', def: 'Turgutlu · Urganlı' },
+      { key: 'baslik', label: 'Başlık', def: 'Yatırımlık zeytinlik' }, { key: 'konum', label: 'Konum', def: '{yer} · Köy mevkii' },
       { key: 'm2', label: 'm²', def: '5.400' },
       ...ozF(4, ['İmarlı · %30 emsal', 'Ada 112 · Parsel 7', 'Yola cepheli', 'Elektrik ve su yakın']),
       { key: 'fiyat', label: 'Fiyat', type: 'price', def: '3250000' }, kisiF,
@@ -457,7 +458,7 @@ export const TEMPLATES = [
     id: 'emlak-kolaj', sectors: ['emlak'], group: 'ilan', label: 'Üç fotoğraflı ilan', desc: 'Büyük + iki küçük fotoğraf, iki sütun özellik', sizes: P45, photos: 3,
     fields: [
       { key: 'durum', label: 'Durum', type: 'choice', options: DURUM, def: 'SATILIK' },
-      { key: 'baslik', label: 'Başlık', def: 'Site içinde 3+1 daire' }, { key: 'konum', label: 'Konum', def: 'Turgutlu · Yeni Mah.' },
+      { key: 'baslik', label: 'Başlık', def: 'Site içinde 3+1 daire' }, { key: 'konum', label: 'Konum', def: '{yer} · Yeni Mah.' },
       ...ozF(6, ['145 m² brüt', '3+1', '2. kat', 'Doğalgaz kombi', 'Kapalı otopark', 'Çocuk parkı']),
       { key: 'fiyat', label: 'Fiyat', type: 'price', def: '3890000' }, kisiF,
     ],
@@ -507,7 +508,7 @@ export const TEMPLATES = [
     id: 'emlak-kapak', sectors: ['emlak'], group: 'carousel', label: 'Kaydırmalı gönderi kapağı', desc: 'Carousel ilk sayfası, "kaydır" oku', sizes: P45, photos: 1,
     fields: [
       { key: 'durum', label: 'Durum', type: 'choice', options: DURUM, def: 'SATILIK' },
-      { key: 'baslik', label: 'Başlık', def: 'Şehrin kalbinde bahçeli ev' }, { key: 'konum', label: 'Konum', def: 'Turgutlu · Merkez' },
+      { key: 'baslik', label: 'Başlık', def: 'Şehrin kalbinde bahçeli ev' }, { key: 'konum', label: 'Konum', def: '{yer} · Merkez' },
       { key: 'kaydir', label: 'Kaydır yazısı', def: 'Detaylar için kaydır' },
     ],
     build({ W, H, u }, k) {
@@ -1168,7 +1169,7 @@ export const TEMPLATES = [
   },
   {
     id: 'ortak-yorum', sectors: ['*'], group: 'tanitim', label: 'Müşteri yorumu', desc: 'Yorum, yıldızlar ve isim', sizes: P45, photos: 0,
-    fields: [{ key: 'yorum', label: 'Yorum', type: 'area', def: 'Evimizi çok kısa sürede ve tam istediğimiz fiyata sattılar. Her adımda bilgi verdiler, gönül rahatlığıyla tavsiye ederim.' }, { key: 'musteri', label: 'Müşteri adı', def: 'Ayşe K.' }, { key: 'musteri2', label: 'Alt bilgi', def: 'Ev sahibi · Turgutlu' }],
+    fields: [{ key: 'yorum', label: 'Yorum', type: 'area', def: 'Evimizi çok kısa sürede ve tam istediğimiz fiyata sattılar. Her adımda bilgi verdiler, gönül rahatlığıyla tavsiye ederim.' }, { key: 'musteri', label: 'Müşteri adı', def: 'Ayşe K.' }, { key: 'musteri2', label: 'Alt bilgi', def: 'Ev sahibi · {yer}' }],
     build({ W, H, u, sq }, k) {
       const ty = sq ? 190 * u : H * 0.24, th = sq ? 400 * u : H * 0.42;
       let y = ty + th + 40 * u;
@@ -1333,6 +1334,7 @@ export const TEMPLATES = [
   },
   ...CAMPAIGN,
   ...SPECIAL_TPLS,
+  ...PACK1,
 ];
 
 // Kütüphane grupları (şablon ekranındaki çipler)
