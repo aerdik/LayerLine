@@ -1,6 +1,13 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.19.0';
+export const VERSION = '0.19.1';
 export const CHANGES = [
+  {
+    v: '0.19.1', date: '2026-12-13', title: 'Kalıcı Firestore kuralları',
+    items: [
+      'Firestore kuralları artık kalıcı: son bir kez yapıştırınca sonraki özellikler (yeni paylaşım linkleri, ileride ekip çalışması) için yeniden yapıştırmak gerekmez',
+      'Ayarlar › Hesap’taki “Kuralları kopyala” yeni kalıcı kuralları kopyalar; onay linki ve otomatik yedek bu kurallarla çalışır',
+    ],
+  },
   {
     v: '0.19.0', date: '2026-12-13', title: 'Müşteri onay linki, aylık rapor, çekim yardımcısı ve özel gün paketleri',
     items: [

@@ -84,10 +84,21 @@ export async function takeBox(cfg, id) {
   return c;
 }
 
-// Firestore kuralları (Firebase'de bir kez yapıştırılır): giriş kutusu + her hesabın yalnız kendi eşitleme verisi
+// Firestore kuralları (Firebase'de bir kez yapıştırılır, kalıcı): her hesabın kendi alanı, giriş kutusu,
+// müşteriye açılan linkler ve ekip alanı. Yeni özellikler bu yolların içinde kalır, kural değişikliği istemez.
 export const RELAY_RULES = `rules_version = '2';
+// Layerline kuralları · kalıcı sürüm (v3). Yeni özellikler için yeniden yapıştırmak gerekmez.
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+
+    // 1. Her hesabın kendi alanı: yedek, eşitleme ve ileride eklenecek bütün kişisel veriler
+    match /users/{uid}/{rest=**} {
+      allow read, write: if isOwner(uid);
+    }
+
+    // 2. Başka cihaza giriş aktarma kutusu (kısa ömürlü, tahmin edilemez kimlik)
     match /handoff/{id} {
       allow get, delete: if id.size() == 64;
       allow create: if id.size() == 64
@@ -96,26 +107,48 @@ service cloud.firestore {
         && request.resource.data.e is int;
       allow list, update: if false;
     }
-    match /approvals/{id} {
-      allow get: if id.size() == 32;
-      allow list: if false;
-      allow create: if request.auth != null && id.size() == 32
-        && request.resource.data.owner == request.auth.uid
-        && request.resource.data.keys().hasOnly(['owner', 'title', 'from', 'note', 'imgs', 'created', 'exp', 'answers', 'answeredAt'])
-        && request.resource.data.imgs is list && request.resource.data.imgs.size() <= 6
-        && request.resource.data.answers is list && request.resource.data.answers.size() == 0
-        && request.resource.data.exp is int;
-      allow update: if (request.auth != null && resource.data.owner == request.auth.uid
-          && request.resource.data.owner == resource.data.owner)
-        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers', 'answeredAt'])
-          && request.resource.data.answers is list && request.resource.data.answers.size() <= 40
-          && request.resource.data.answers.size() >= resource.data.answers.size()
-          && request.resource.data.answeredAt is int
-          && request.time.toMillis() < resource.data.exp);
-      allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
+
+    // 3. Müşteriye açılan linkler (onay linki ve ileride gelecek her paylaşım):
+    //    yalnız sahibi oluşturur ve değiştirir; linki bilen okur ve yalnız yanıt ekleyebilir; süresi dolunca kapanır.
+    function publicDoc(id) { return id.size() >= 24 && id.size() <= 64; }
+    function ownerCreate() {
+      return signedIn() && request.resource.data.owner == request.auth.uid && request.resource.data.exp is int;
     }
-    match /users/{uid}/{rest=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+    function ownerEdit() {
+      return signedIn() && resource.data.owner == request.auth.uid && request.resource.data.owner == resource.data.owner;
+    }
+    function guestAnswer() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers', 'answeredAt'])
+        && request.resource.data.answers is list && request.resource.data.answers.size() <= 40
+        && request.resource.data.answers.size() >= resource.data.answers.size()
+        && request.resource.data.answeredAt is int
+        && request.time.toMillis() < resource.data.exp;
+    }
+    match /approvals/{id} {
+      allow get: if publicDoc(id);
+      allow list: if false;
+      allow create: if publicDoc(id) && ownerCreate();
+      allow update: if ownerEdit() || guestAnswer();
+      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
+    }
+    match /pub/{kind}/items/{id} {
+      allow get: if publicDoc(id);
+      allow list: if false;
+      allow create: if publicDoc(id) && ownerCreate();
+      allow update: if ownerEdit() || guestAnswer();
+      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
+    }
+
+    // 4. Ekip alanı (ileride: aynı müşteri kartlarını birden fazla kişinin kullanması)
+    match /teams/{tid} {
+      allow get: if signedIn() && request.auth.uid in resource.data.members;
+      allow create: if signedIn() && request.resource.data.owner == request.auth.uid
+        && request.resource.data.members is list && request.auth.uid in request.resource.data.members;
+      allow update, delete: if signedIn() && resource.data.owner == request.auth.uid;
+      allow list: if false;
+      match /{coll}/{rest=**} {
+        allow read, write: if signedIn() && request.auth.uid in get(/databases/$(database)/documents/teams/$(tid)).data.members;
+      }
     }
   }
 }`;

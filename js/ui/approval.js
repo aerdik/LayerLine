@@ -118,7 +118,7 @@ export async function openApproval(app, { projectIds = [], clientId = null } = {
         e.code === 'rules' ? h('ol', { class: 'setup-steps' },
           h('li', {}, h('span', {}, 'Aşağıdaki “Kuralları kopyala”ya dokun.')),
           h('li', {}, h('span', {}, 'console.firebase.google.com › layerline › Build (Oluştur) › Firestore Database › Rules (Kurallar).')),
-          h('li', {}, h('span', {}, 'Oradaki yazının tamamını silip yapıştır, Publish (Yayınla) de. Sonra burada tekrar dene.'))) : null,
+          h('li', {}, h('span', {}, 'Oradaki yazının tamamını silip yapıştır, Publish (Yayınla) de. Sonra burada tekrar dene. Bu kurallar kalıcıdır; bir daha yapıştırman gerekmez.'))) : null,
         e.code === 'rules' ? btn('Kuralları kopyala', async () => (await import('./account.js')).copyRules(), { cls: 'sm primary', id: 'ap-rules' }) : null));
     }
   }

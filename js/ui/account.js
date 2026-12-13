@@ -193,13 +193,13 @@ export async function accountSection(app, rerender) {
 }
 
 // ——— Otomatik yedek ve eşitleme ———
-export const copyRules = async () => { try { await navigator.clipboard.writeText(RELAY_RULES); toast('Firestore kuralları kopyalandı', { kind: 'ok' }); } catch { promptBox('Firestore kuralları', RELAY_RULES, { ok: 'Tamam' }); } };
+export const copyRules = async () => { try { await navigator.clipboard.writeText(RELAY_RULES); toast('Kalıcı Firestore kuralları kopyalandı', { kind: 'ok' }); } catch { promptBox('Firestore kuralları', RELAY_RULES, { ok: 'Tamam' }); } };
 async function syncBlock(app) {
   const sr = await import('../cloud/syncrun.js');
   const line = h('p', { class: 'tiny', id: 'sync-state' }, '');
   const usage = h('p', { class: 'tiny muted', id: 'sync-usage' }, '');
   const warn = h('div', { class: 'warn-box', id: 'sync-warn', hidden: true },
-    h('p', {}, 'Eşitleme için Firestore kurallarının yenisi gerekiyor (bir kez):'),
+    h('p', {}, 'Eşitleme için Firestore kurallarının yenisi gerekiyor. Bu son kez: kurallar artık kalıcı, sonraki özellikler için yeniden yapıştırmak gerekmeyecek.'),
     h('ol', { class: 'setup-steps' },
       h('li', {}, h('span', {}, 'Aşağıdaki “Kuralları kopyala”ya dokun.')),
       h('li', {}, h('span', {}, 'console.firebase.google.com › layerline › Build (Oluştur) › Firestore Database › Rules (Kurallar).')),

@@ -6,7 +6,7 @@ export class ApprovalError extends Error { constructor(msg, code = '') { super(m
 const base = projectId => `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/approvals`;
 
 function explain(status, text) {
-  if (status === 403 || /PERMISSION_DENIED/.test(text)) return new ApprovalError('Onay linki için Firestore kurallarının güncellenmesi gerekiyor (Ayarlar › Hesap › Kurulum, Firestore kuralları adımı).', 'rules');
+  if (status === 403 || /PERMISSION_DENIED/.test(text)) return new ApprovalError('Onay linki için Firestore kurallarını bir kez, son kez güncellemen gerekiyor (Ayarlar › Hesap › Kurulum, Firestore kuralları adımı). Yeni kurallar kalıcı.', 'rules');
   if (status === 404 || /NOT_FOUND/.test(text)) return new ApprovalError('Bu onay linki bulunamadı. Silinmiş ya da yanlış kopyalanmış olabilir.', 'missing');
   if (status === 400 && /too big|exceeds|maximum/i.test(text)) return new ApprovalError('Tasarımlar tek linke sığmadı. Daha az tasarım seç.', 'size');
   if (status === 429) return new ApprovalError('Şu an çok istek var. Biraz sonra tekrar dene.', 'quota');
