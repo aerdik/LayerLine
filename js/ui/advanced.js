@@ -2,11 +2,11 @@
 // Önizleme küçük kopyada anında, "Uygula" orijinal çözünürlükte çalışır ve yeni bir fotoğraf sürümü yazar.
 // Orijinal dosya hiç silinmez: "Orijinale dön" her zaman mümkün.
 import { h, btn, toast, sheet, slider, colorField, segmented } from './dom.js';
-import { ADVANCED_TOOLS, ALTERS_REALITY, runTool, unsharp, dilate } from '../core/advanced.js';
+import { ADVANCED_TOOLS, ALTERS_REALITY, runTool, dilate } from '../core/advanced.js';
+import { upscaleSize } from '../core/detail.js';
 import { cache as assetCache, assetCanvas, importCanvasAsset, downscale, decode as decodeImage } from './assets.js';
 import { getAsset } from '../core/store.js';
 import { clamp } from '../core/util.js';
-import { fitArea } from '../core/memsafe.js';
 import { getClient } from '../core/clients.js';
 import { newField, liquifyDab, fieldIsEmpty, guessScreen, warpField } from '../core/retouch.js';
 import { aiReady, checkAI, objectMask, selectAt, personMask, detect, alphaFromMask, growMask, resampleMask } from '../core/ai.js';
@@ -56,6 +56,12 @@ export async function openAdvanced(ed, layerId, startTool = null) {
   let ai = aiReady() || segReady(), objs = null, subj = null, subjMask = null, skyPhoto = null, refPhoto = null;
   // sıvılaştırma alanı, ekran değiştirme (görsel + köşeler), birden çok fotoğraf
   let field = null, quad = null, screenImg = null, others = [];
+  // yakından bakış (1:1): netlik ve büyütmede fotoğrafın aslından bir parça işlenir, sürükleyerek gezilir
+  let zoomOn = false, zsrc = null, zc = null, zimg = null, zcx = 0.5, zcy = 0.5, zinfo = null, zloading = null;
+  let dims = { w: a.w, h: a.h }; getAsset(L0.assetId).then(r => { if (r?.w && r?.h) dims = { w: r.w, h: r.h }; }).catch(() => {});
+  const capOf = t => t === 'upscale' ? 3000 : (ADVANCED_TOOLS.find(x => x.id === t)?.cap || FULL_CAP);
+  const fullSideOf = t => Math.min(capOf(t), Math.max(dims.w, dims.h));
+  const zoomActive = () => !!Tool().zoom && (zoomOn || tool === 'upscale');
   const artOnly = !!(startTool && startTool.startsWith('art-'));
   const visible = ADVANCED_TOOLS.filter(t => !!t.art === artOnly);
   if (!ai) checkAI().then(st => { if (st.base || st.seg) { ai = true; opts = { ...opts, ...modelDefaults(tool) }; drawControls(); if (tool === 'cutout') soon(0); } }).catch(() => {});
@@ -71,11 +77,15 @@ export async function openAdvanced(ed, layerId, startTool = null) {
   const ov = h('canvas', { class: 'adv-overlay', id: 'adv-overlay', width: PW, height: PH });
   const tag = h('span', { class: 'dv-tag hidden' }, 'Önce');
   const busyTag = h('span', { class: 'adv-busy hidden' }, 'Hesaplanıyor…');
-  const stage = h('div', { class: 'adv-stage' }, pv, ov, tag, busyTag);
+  const zoomTag = h('span', { class: 'adv-zoomtag hidden', id: 'adv-zoomtag' }, 'Yakından (sürükleyerek gez)');
+  const stage = h('div', { class: 'adv-stage' }, pv, ov, tag, busyTag, zoomTag);
   const paint = () => {
     const x = pv.getContext('2d'); x.clearRect(0, 0, PW, PH);
-    if (before || !result) x.drawImage(baseC, 0, 0); else x.drawImage(toCanvas(result), 0, 0);
+    const za = zoomActive() && zc;
+    if (before || !result) x.drawImage(za ? zc : baseC, 0, 0, PW, PH); else x.drawImage(toCanvas(result), 0, 0, PW, PH);
+    tag.textContent = zoomActive() && tool === 'upscale' ? 'Sıradan büyütme' : 'Önce';
     tag.classList.toggle('hidden', !before);
+    zoomTag.classList.toggle('hidden', !zoomActive() || before);
     const o = ov.getContext('2d'); o.clearRect(0, 0, PW, PH);
     if (painting() && !before) {
       const id = o.createImageData(PW, PH);
@@ -93,7 +103,6 @@ export async function openAdvanced(ed, layerId, startTool = null) {
   }
   async function preview() {
     clearTimeout(timer);
-    if (tool === 'upscale') { result = null; paint(); return; }
     if (tool === 'erase' && !mask.some(v => v)) { result = null; paint(); return; }
     if (tool === 'recolor' && !opts.from) { result = null; paint(); return; }
     if (tool === 'sky' && opts.style === 'photo' && !opts.skyImg) { result = null; paint(); return; }
@@ -110,22 +119,48 @@ export async function openAdvanced(ed, layerId, startTool = null) {
       } catch (e) { toast('Konu seçilemedi: ' + (e.message || e), { kind: 'bad' }); result = null; }
       busy = false; busyTag.classList.add('hidden'); busyTag.textContent = 'Hesaplanıyor…'; paint(); return;
     }
+    if (zoomActive()) {
+      try {
+        if (!(await zoomCrop())) throw new Error('Fotoğrafın aslı açılamadı');
+        const zo = tool === 'upscale' ? { ...opts, W: Math.round(zimg.width * zinfo.f), H: Math.round(zimg.height * zinfo.f) } : { ...opts, ...extraOpts() };
+        result = await runAsync(tool, zimg, zo);
+      } catch (e) { toast('Önizleme yapılamadı: ' + (e.message || e), { kind: 'bad' }); result = null; }
+      busy = false; busyTag.classList.add('hidden'); paint(); return;
+    }
     try { result = await runAsync(tool, base, { ...opts, ...extraOpts(), mask: tool === 'erase' ? dilate(mask, PW, PH, 1) : painting() ? mask : null }); }
     catch (e) { toast('Önizleme yapılamadı: ' + (e.message || e), { kind: 'bad' }); result = null; }
     busy = false; busyTag.classList.add('hidden'); paint();
     if (['sky', 'skin', 'glare', 'hdr', 'focus'].includes(tool)) drawControls();
   }
-  const extraOpts = () => tool === 'screen' ? { screenImg, quad } : Tool().multi ? { others: others.map(o => o.img) } : {};
+  const extraOpts = () => tool === 'screen' ? { screenImg, quad } : Tool().multi ? { others: others.map(o => o.img) }
+    : Tool().zoom ? { fullSide: fullSideOf(tool), pxScale: zoomActive() ? 1 : Math.max(PW, PH) / fullSideOf(tool) } : {};
+  // fotoğrafın aslından ekrandaki boya uygun bir parça kes (büyütmede parça kat kadar küçük alınır)
+  async function zoomCrop() {
+    if (zsrc && zsrc.cap !== capOf(tool)) { zsrc = null; zinfo = null; }
+    if (!zsrc) { const cap = capOf(tool); zloading = zloading || assetCanvas(L0.assetId, cap); zsrc = await zloading; zloading = null; if (!zsrc) return false; zsrc.cap = cap; }
+    const f = tool === 'upscale' ? Number(opts.factor) || 2 : 1, SW = zsrc.width, SH = zsrc.height;
+    let cw = Math.min(SW, Math.round(PW / f)), ch = Math.round(cw * PH / PW);
+    if (ch > SH) { ch = SH; cw = Math.round(ch * PW / PH); }
+    const x0 = Math.round(clamp(zcx * SW - cw / 2, 0, SW - cw)), y0 = Math.round(clamp(zcy * SH - ch / 2, 0, SH - ch));
+    const key = [tool === 'upscale', f, x0, y0, cw, ch].join(',');
+    if (zinfo?.key !== key) {
+      zc = document.createElement('canvas'); zc.width = cw; zc.height = ch;
+      const zx = zc.getContext('2d', { willReadFrequently: true }); zx.drawImage(zsrc, x0, y0, cw, ch, 0, 0, cw, ch);
+      zimg = zx.getImageData(0, 0, cw, ch); zinfo = { key, f, cw, ch, SW, SH };
+    }
+    return true;
+  }
   const soon = (ms = 220) => { clearTimeout(timer); timer = setTimeout(preview, ms); };
 
   // ——— fırça ve renk seçme ———
   const posOf = e => { const r = ov.getBoundingClientRect(); const sx = PW / (r.width || PW), sy = PH / (r.height || PH); return [((e.clientX ?? 0) - r.left) * sx, ((e.clientY ?? 0) - r.top) * sy]; };
-  let drawing = false, last = null;
+  let drawing = false, last = null, pan = null;
   const dab = (x, y) => { const rr = Math.max(2, (opts.brush || 28) / 2); for (let yy = Math.max(0, Math.floor(y - rr)); yy <= Math.min(PH - 1, Math.ceil(y + rr)); yy++) for (let xx = Math.max(0, Math.floor(x - rr)); xx <= Math.min(PW - 1, Math.ceil(x + rr)); xx++) if ((xx - x) ** 2 + (yy - y) ** 2 <= rr * rr) mask[yy * PW + xx] = 1; };
   const stroke = (p) => { if (last) { const n = Math.ceil(Math.hypot(p[0] - last[0], p[1] - last[1]) / 3); for (let i = 1; i <= n; i++) dab(last[0] + (p[0] - last[0]) * i / n, last[1] + (p[1] - last[1]) * i / n); } else dab(p[0], p[1]); last = p; };
   ov.addEventListener('pointerdown', e => {
     if (tool === 'recolor' || picking) { const [x, y] = posOf(e).map(Math.floor); const p = (clamp(y, 0, PH - 1) * PW + clamp(x, 0, PW - 1)) * 4; opts.from = '#' + [base.data[p], base.data[p + 1], base.data[p + 2]].map(v => v.toString(16).padStart(2, '0')).join(''); picking = false; drawControls(); soon(0); return; }
     if (useModelCut()) { const [x, y] = posOf(e); subj = { type: 'tap', nx: x / PW, ny: y / PH }; subjMask = null; soon(0); return; }
+    if (zoomActive()) { pan = { p: posOf(e), cx: zcx, cy: zcy }; ov.setPointerCapture?.(e.pointerId); return; }
     if (tool === 'liquify') { liq = posOf(e); ov.setPointerCapture?.(e.pointerId); liqDab(liq, [0, 0]); return; }
     if (tool === 'screen') { cornerAt(e); if (dragCorner >= 0) ov.setPointerCapture?.(e.pointerId); return; }
     if (!painting()) return;
@@ -135,11 +170,13 @@ export async function openAdvanced(ed, layerId, startTool = null) {
   ov.addEventListener('pointermove', e => {
     if (tool === 'liquify' && liq) { const p = posOf(e), v = [p[0] - liq[0], p[1] - liq[1]], d = Math.hypot(v[0], v[1]); if (d < 1) return; const st = Math.max(1, Math.ceil(d / 4)); for (let i = 1; i <= st; i++) liqDab([liq[0] + v[0] * i / st, liq[1] + v[1] * i / st], [v[0] / st, v[1] / st]); liq = p; return; }
     if (tool === 'screen' && dragCorner >= 0) { const [x, y] = posOf(e); quad[dragCorner] = [clamp(x / PW, 0, 1), clamp(y / PH, 0, 1)]; paint(); return; }
+    if (pan && zinfo) { const [x, y] = posOf(e); zcx = clamp(pan.cx - (x - pan.p[0]) / PW * zinfo.cw / zinfo.SW, 0, 1); zcy = clamp(pan.cy - (y - pan.p[1]) / PH * zinfo.ch / zinfo.SH, 0, 1); zoomCrop().then(() => { result = null; paint(); }); return; }
     if (!drawing) return; stroke(posOf(e)); paint();
   });
   const endStroke = () => {
     if (tool === 'liquify' && liq) { liq = null; return; }
     if (tool === 'screen' && dragCorner >= 0) { dragCorner = -1; soon(0); return; }
+    if (pan) { pan = null; soon(0); return; }
     if (!drawing) return; drawing = false; last = null; paint(); if (Tool().maskable) soon(0);
   };
   ov.addEventListener('pointerup', endStroke); ov.addEventListener('pointercancel', endStroke);
@@ -242,7 +279,21 @@ export async function openAdvanced(ed, layerId, startTool = null) {
     for (const [k, label] of (t.colors2 || [])) controls.append(colorField(label, opts[k], v => { opts[k] = v; soon(); }, v => { opts[k] = v; soon(0); }));
     if (tool === 'art-duotone' && brand()?.primary) controls.append(h('div', { class: 'tiny' }, 'Renkler müşterinin marka renklerinden geldi.'));
     for (const [k, label] of (t.sliders || [])) if (!(useModelCut() && k === 'tolerance')) controls.append(slider({ label, value: opts[k], min: 0, max: 100, unit: '%', onInput: v => { opts[k] = v; soon(); }, onChange: v => { opts[k] = v; soon(0); } }));
-    if (tool === 'upscale') controls.append(h('div', { class: 'tiny' }, 'Uygula\'ya dokununca fotoğraf iki katına büyütülüp keskinleştirilir. Yapay zeka gibi detay uydurmaz; yazı ve yüz gibi ince detaylar sınırlı kalır.'));
+    if (tool === 'sharpen') {
+      controls.append(h('div', { class: 'chips', id: 'adv-zoom' },
+        h('button', { type: 'button', class: 'chip' + (!zoomOn ? ' on' : ''), id: 'adv-zoom-off', onclick: () => { zoomOn = false; result = null; drawControls(); soon(0); } }, 'Bütün fotoğraf'),
+        h('button', { type: 'button', class: 'chip' + (zoomOn ? ' on' : ''), id: 'adv-zoom-on', onclick: () => { zoomOn = true; result = null; drawControls(); soon(0); } }, 'Yakından bak (1:1)')),
+        h('div', { class: 'tiny' }, opts.mode === 'deblur' ? 'Hafif odak kaçması ve el titremesini geri toplar. Yarıçapı bulanıklığın büyüklüğüne göre artır; fazlası kenarlarda çizgi yapar.'
+          : opts.mode === 'edges' ? 'Yalnızca belirgin kenarları netleştirir; gökyüzü, duvar ve cilt gibi düz yerler kumlanmaz.'
+          : 'İnce doku ve ayrıntıyı ortaya çıkarır. Hâle koruması kenarlardaki beyaz/siyah çizgiyi engeller, kumlanma koruması düz yerleri sakin tutar.'),
+        zoomOn ? h('div', { class: 'tiny' }, 'Netliği gerçek boyda görmek için fotoğrafın aslından bir parça gösteriyorum. Parmağınla sürükleyerek başka yere bak.') : null);
+    }
+    if (tool === 'upscale') {
+      const f = Number(opts.factor) || 2, fs = fullSideOf('upscale'), k = fs / Math.max(dims.w, dims.h);
+      const sw = Math.round(dims.w * k), sh = Math.round(dims.h * k), z = upscaleSize(sw, sh, f);
+      controls.append(h('div', { class: 'tiny', id: 'adv-up-size' }, `Sonuç ${z.W} × ${z.H} piksel olacak${z.limited ? ' (telefonun güvenli sınırına göre ayarlandı)' : ''}.`),
+        h('div', { class: 'tiny' }, 'Önizlemede fotoğrafın bir parçasını gerçek boyda gösteriyorum; parmağınla sürükleyerek gez. "Önce"ye basılı tutunca sıradan büyütmeyi görürsün. Yapay zeka gibi olmayan ayrıntı uydurmaz; kenarları düzgün ve net tutar.'));
+    }
     if (ALTERS_REALITY.has(tool)) controls.append(h('div', { class: 'tiny warn' }, 'Bu araç fotoğraftaki gerçeği değiştirir. Dışa aktarmada "Temsili görseldir" yazısını eklemeyi hatırlatırım.'));
   }
 
@@ -373,16 +424,21 @@ export async function openAdvanced(ed, layerId, startTool = null) {
     try {
       const Lc = L(); const rec = await getAsset(Lc.assetId);
       const T = ADVANCED_TOOLS.find(x => x.id === tool);
-      const cap = tool === 'upscale' ? 3000 : (T?.cap || FULL_CAP);
+      const cap = capOf(tool);
       const src = await assetCanvas(Lc.assetId, cap);
       if (!src) throw new Error('Fotoğrafın aslı bulunamadı');
       let out;
       if (useModelCut()) out = await cutoutFull(src, subj, subjMask, PW, PH, (opts.feather ?? 40) / 100);
       else if (tool === 'erase') out = await eraseFull(src, mask, PW, PH);
-      else if (tool === 'upscale') out = upscale2x(src);
+      else if (tool === 'upscale') {
+        const full = getData(src), z = upscaleSize(full.width, full.height, Number(opts.factor) || 2);
+        busyTag.textContent = `Büyütülüyor (${z.W} × ${z.H})…`;
+        out = toCanvas(await runAsync('upscale', full, { ...opts, W: z.W, H: z.H }));
+      }
       else {
         const full = getData(src);
         const fo = { ...opts, ...extraOpts() };
+        if (T?.zoom) { fo.fullSide = Math.max(full.width, full.height); fo.pxScale = 1; }
         if (painting()) fo.mask = scaleMask(mask, full.width, full.height);
         if (tool === 'liquify') fo.field = field;
         if (Tool().multi) { busyTag.textContent = 'Çekimler hizalanıyor…'; fo.others = []; for (const o of others) fo.others.push(await decodeTo(o.file, full.width, full.height)); }
@@ -531,13 +587,4 @@ async function eraseFull(src, mask, PW, PH) {
   const out = document.createElement('canvas'); out.width = W; out.height = H;
   const ox = out.getContext('2d'); ox.drawImage(src, 0, 0); ox.drawImage(patch, FX, FY);
   return out;
-}
-
-function upscale2x(src) {
-  const { w: W, h: H } = fitArea(Math.min(6000, src.width * 2), Math.round(src.height * (Math.min(6000, src.width * 2) / src.width)), { maxPx: 12000000 }); // iPhone tuval sınırı
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, W, H);
-  const id = x.getImageData(0, 0, W, H); const sh = unsharp(id, 0.55, 1.4);
-  id.data.set(sh.data); x.putImageData(id, 0, 0);
-  return c;
 }

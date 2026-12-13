@@ -1,6 +1,19 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.27.0';
+export const VERSION = '0.28.0';
 export const CHANGES = [
+  {
+    v: '0.28.0', date: '2026-12-13', title: 'Yeni: Akıllı netlik ve 2-4 kat büyütme',
+    items: [
+      'Akıllı netlik: fotoğrafı kenarlarda beyaz/siyah hâle yapmadan netleştirir',
+      'Üç çalışma şekli: Ayrıntı (doku ve ince çizgiler), Sadece kenarlar (gökyüzü ve düz duvar karıncalanmaz), Bulanığı düzelt (odağı hafif kaçmış ya da elde titremiş fotoğrafı toparlar)',
+      'Kumlanmayı koru ve Hâle koruması kaydırıcıları: gece ve karanlık fotoğrafta kumlanma büyümez',
+      'Yakından bak (1:1): fotoğrafın aslından bir parçayı gerçek boyutunda görürsün, parmağınla sürükleyerek gezersin',
+      'Fotoğrafı büyüt artık 2, 3 ya da 4 kat: kenarlar tırtıklanmaz, çizgiler düzgün ve net kalır; sonuç boyutu önceden yazılır',
+      'Büyütme ekranında sıradan büyütme ile Layerline büyütmesini yan yana karşılaştırabilirsin (Önce düğmesi)',
+      'Telefonun belleğini zorlamasın diye büyük sonuçlar güvenli boyuta göre ayarlanır',
+      'İleri araçlar ve "Nerede bulurum?" aramasında: netlik, bulanık, keskinleştir, büyüt, çözünürlük',
+    ],
+  },
   {
     v: '0.27.0', date: '2026-12-13', title: 'Yeni: Hava stüdyosu (bulut, güneş, sis, yağmur, kar)',
     items: [

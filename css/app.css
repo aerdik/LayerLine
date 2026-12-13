@@ -415,6 +415,7 @@ input[type=color]::-webkit-color-swatch-wrapper { padding: 3px; } input[type=col
 .adv-canvas { display: block; max-width: 100%; max-height: 52vh; width: auto; height: auto; }
 .adv-overlay { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
 .adv-stage .dv-tag { position: absolute; left: 10px; top: 10px; line-height: 1.2; }
+.adv-zoomtag { position: absolute; left: 10px; top: 10px; line-height: 1.2; white-space: nowrap; font-size: .75em; background: rgba(0,0,0,.6); color: #fff; padding: 3px 9px; border-radius: 8px; pointer-events: none; }
 .adv-busy { position: absolute; right: 10px; bottom: 10px; line-height: 1.2; font-size: .8em; background: rgba(0,0,0,.6); color: #fff; padding: 4px 10px; border-radius: 8px; }
 .adv-actions { justify-content: flex-end; }
 .adv-group { margin-top: 6px; }

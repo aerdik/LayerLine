@@ -7,6 +7,7 @@ import { nightRender, nightGrade } from './night.js';
 import { ART_TOOLS, runArt } from './art.js';
 import { replaceSky, SKIES } from './sky.js';
 import { applyWeather } from './weather.js';
+import { smartSharpen, upscale } from './detail.js';
 import { skinRetouch, glareReduce, moireRemove, warpField, placeScreen } from './retouch.js';
 import { hdrMerge, focusStack } from './stack.js';
 import { colorMatch, wallClean } from './colormatch.js';
@@ -400,7 +401,12 @@ export const ADVANCED_TOOLS = [
   { id: 'fringe', label: 'Renk saçağı düzeltme', hint: 'Kenarlardaki mor ve yeşil çizgi', group: 'Temizlik ve kalite', sliders: [['amount', 'Güç', 80]] },
   { id: 'devignette', label: 'Köşe kararmasını düzelt', hint: 'Lensin köşeleri karartması', group: 'Temizlik ve kalite', sliders: [['amount', 'Güç', 50]] },
   { id: 'moire', label: 'Moire giderme', hint: 'Ekran, kumaş ve çatı desenlerindeki dalgalanma', group: 'Temizlik ve kalite', sliders: [['chroma', 'Renk dalgası', 80], ['luma', 'Işık deseni', 30]] },
-  { id: 'upscale', label: 'Büyütme (2 kat)', hint: 'Küçük fotoğrafı keskinleştirerek büyütür', group: 'Temizlik ve kalite' },
+  { id: 'sharpen', label: 'Akıllı netlik', hint: 'Hâle yapmadan netleştirir; hafif bulanık fotoğrafı toparlar', group: 'Temizlik ve kalite', zoom: true,
+    choices: ['mode', [['detail', 'Ayrıntı'], ['edges', 'Sadece kenarlar'], ['deblur', 'Bulanığı düzelt']], 'detail'],
+    sliders: [['amount', 'Güç', 60], ['radius', 'Yarıçap', 30], ['noise', 'Kumlanmayı koru', 50], ['halo', 'Hâle koruması', 70]] },
+  { id: 'upscale', label: 'Büyütme (2-4 kat)', hint: 'Küçük fotoğrafı kenarları tırtıksız, net büyütür', group: 'Temizlik ve kalite', zoom: true,
+    choices: ['factor', [['2', '2 kat'], ['3', '3 kat'], ['4', '4 kat']], '2'],
+    sliders: [['sharpen', 'Netlik', 35], ['smooth', 'Tırtık giderme', 60], ['texture', 'Doku', 10]] },
   { id: 'cutout', label: 'Arka planı kaldır', hint: 'Sade zeminli ürün, logo, portre; sonuç saydam PNG', group: 'Silme ve değiştirme', sliders: [['tolerance', 'Zemin toleransı', 50], ['feather', 'Kenar yumuşaklığı', 40]] },
   { id: 'recolor', label: 'Renk değiştirme', hint: 'Duvar, araba boyası, kıyafet', group: 'Silme ve değiştirme', colors: true, sliders: [['tolerance', 'Yakın renkleri de al', 50]] },
   { id: 'window', label: 'Pencere dengeleme', hint: 'İçerisi aydınlık, pencere dışı yanmamış', group: 'Emlak için özel', sliders: [['amount', 'Güç', 70]] },
@@ -436,7 +442,8 @@ export function runTool(id, img, o = {}) {
     case 'window': return windowBalance(img, p('amount'));
     case 'grass': return grassGreen(img, p('amount'));
     case 'recolor': return colorReplace(img, o.from || '#808080', o.to || '#ffffff', p('tolerance'), o.mask || null);
-    case 'sharpen': return unsharp(img, p('amount'));
+    case 'sharpen': return smartSharpen(img, { mode: o.mode || 'detail', amount: p('amount'), radius: (o.radius ?? 30) / 100, noise: p('noise'), halo: (o.halo ?? 70) / 100, fullSide: o.fullSide, pxScale: o.pxScale });
+    case 'upscale': return upscale(img, { factor: o.factor, W: o.W, H: o.H, sharpen: o.sharpen, smooth: o.smooth, texture: o.texture });
     case 'spots': { const { mask, count } = findSpots(img, p('amount')); return count ? inpaint(img, mask) : copy(img); }
     case 'erase': return inpaint(img, o.mask);
     case 'cutout': return cutout(img, p('tolerance'), p('feather'));
