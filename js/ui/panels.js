@@ -245,7 +245,8 @@ export function buildPanels(E, ed) {
     pane.append(slider({ label: 'Boyut', value: Math.round(L.size), min: 6, max: 600, unit: 'px', onInput: v => live({ size: v }), onChange: v => P({ size: v }, 'size' + L.id) }));
     pane.append(h('div', { class: 'grid2' },
       slider({ label: 'Satır aralığı', value: L.lineHeight, min: 0.6, max: 3, step: 0.05, onInput: v => live({ lineHeight: v }), onChange: v => P({ lineHeight: v }, 'lh' + L.id) }),
-      slider({ label: 'Harf aralığı', value: L.tracking, min: -100, max: 800, step: 5, onInput: v => live({ tracking: v }), onChange: v => P({ tracking: v }, 'tr' + L.id) })));
+      slider({ label: 'Harf aralığı', value: L.tracking, min: -100, max: 800, step: 5, onInput: v => live({ tracking: v }), onChange: v => P({ tracking: v }, 'tr' + L.id) }),
+      slider({ label: 'Kavis (yay)', value: L.curve || 0, min: -100, max: 100, step: 1, onInput: v => live({ curve: v }), onChange: v => P({ curve: v }, 'cv' + L.id) })));
     pane.append(h('div', { class: 'row wrap' },
       segmented([{ value: 'left', icon: 'tx-left', label: 'Sola', iconOnly: true }, { value: 'center', icon: 'tx-center', label: 'Ortala', iconOnly: true }, { value: 'right', icon: 'tx-right', label: 'Sağa', iconOnly: true }], L.align, v => P({ align: v })),
       btn('AA', () => P({ upper: !L.upper }), { cls: 'sm' + (L.upper ? ' on' : ''), title: 'Hepsi büyük harf' }),

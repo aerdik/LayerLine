@@ -6,6 +6,7 @@ import { aabb } from './geometry.js';
 import { developedSource } from './devcache.js';
 import { hasFx, drawWithEffects, fxPad } from './effects.js';
 import { emitPath } from './vector.js';
+import { curveInfo, bendPoint, curveAmount } from './curve.js';
 
 const scratch = { c: null };
 function scratchCanvas(w, h) {
@@ -23,10 +24,17 @@ export function measureFn(L) {
   return s => measureCtx.measureText(s).width;
 }
 export function textLayout(L) {
-  const key = [L.text, L.font, L.weight, L.italic, L.size, L.lineHeight, L.tracking, L.w, L.upper, fontEpoch].join('|');
+  const cv = curveAmount(L);
+  const key = [L.text, L.font, L.weight, L.italic, L.size, L.lineHeight, L.tracking, cv ? 'c' + cv : L.w, L.upper, fontEpoch].join('|');
   let lay = layoutCache.get(key);
   if (!lay) {
-    lay = layoutText(L, measureFn(L));
+    if (cv) { // kavisli yazı tek satırdır
+      lay = layoutText({ ...L, text: String(L.text || '').replace(/\s*\n\s*/g, ' '), w: 1e7 }, measureFn(L));
+      const line = lay.lines[0] || { text: '', width: 0 };
+      lay.lines = [line];
+      lay.curve = curveInfo(L, line.width, lay.lineHeight);
+      if (lay.curve) lay.height = lay.curve.height;
+    } else lay = layoutText(L, measureFn(L));
     if (layoutCache.size > 400) layoutCache.clear();
     layoutCache.set(key, lay);
   }
@@ -82,6 +90,18 @@ function drawText(ctx, L) {
   const asc = L.size * 0.8, desc = L.size * 0.2;
   const fill = gradientFor(ctx, L.fill, L.w, lay.height);
   const drawLine = (line, i, mode) => {
+    if (lay.curve) { // harf harf yay üzerine
+      let sx = -line.width / 2;
+      for (const ch of [...line.text]) {
+        const cw = ctx.measureText(ch).width;
+        const p = bendPoint(lay.curve, sx + cw / 2, 0);
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+        mode === 's' ? ctx.strokeText(ch, -cw / 2, 0) : ctx.fillText(ch, -cw / 2, 0);
+        ctx.restore();
+        sx += cw + tr;
+      }
+      return;
+    }
     const ly = top + i * lay.lineHeight + (lay.lineHeight - (asc + desc)) / 2 + asc;
     let lx = L.align === 'left' ? -L.w / 2 : L.align === 'right' ? L.w / 2 - line.width : -line.width / 2;
     if (!tr) { mode === 's' ? ctx.strokeText(line.text, lx, ly) : ctx.fillText(line.text, lx, ly); return; }

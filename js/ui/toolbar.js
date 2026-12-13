@@ -8,22 +8,23 @@ export const TOOL_LIST = [
   { id: 'brand', icon: 'palette', label: 'Marka' },
   { id: 'layers', icon: 'layers', label: 'Katmanlar' },
   { id: 'canvas', icon: 'frame', label: 'Tuval' },
-  { id: 'develop', icon: 'sun', label: 'Düzenle', extra: true },
-  { id: 'advanced', icon: 'brush', label: 'İleri', extra: true },
+  { id: 'develop', rail: true, icon: 'sun', label: 'Düzenle', extra: true },
+  { id: 'advanced', rail: true, icon: 'brush', label: 'İleri', extra: true },
   { id: 'draw', icon: 'pen', label: 'Çizim', extra: true },
-  { id: 'night', icon: 'moon', label: 'Gece', extra: true },
+  { id: 'night', rail: true, icon: 'moon', label: 'Gece', extra: true },
   { id: 'logostudio', icon: 'sparkle', label: 'Logo stüdyosu', extra: true },
   { id: 'versions', icon: 'restore', label: 'Sürümler', extra: true },
   { id: 'calendar', icon: 'clock', label: 'Takvime ekle', extra: true },
-  { id: 'fx', icon: 'fx', label: 'Efekt', extra: true },
-  { id: 'hide', icon: 'blur', label: 'Gizle', extra: true },
+  { id: 'fx', rail: true, icon: 'fx', label: 'Efekt', extra: true },
+  { id: 'hide', rail: true, icon: 'blur', label: 'Gizle', extra: true },
   { id: 'undo', icon: 'undo', label: 'Geri al', extra: true },
   { id: 'redo', icon: 'redo', label: 'Yinele', extra: true },
   { id: 'export', icon: 'share', label: 'Dışa aktar', extra: true },
   { id: 'finder', icon: 'search', label: 'Bul', extra: true },
 ];
 const IDS = TOOL_LIST.map(t => t.id);
-const DEFAULT_HIDDEN = TOOL_LIST.filter(t => t.extra).map(t => t.id);
+// Sol çubukta ilk açılışta görünenler: temel araçlar + sık kullanılan fotoğraf araçları (rail)
+export const DEFAULT_HIDDEN = TOOL_LIST.filter(t => t.extra && !t.rail).map(t => t.id);
 
 // settings.tools = { order: [...], hidden: [...] }
 export function toolOrder(settings = {}) {

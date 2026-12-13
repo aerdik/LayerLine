@@ -2,6 +2,7 @@
 import { h, icon, btn, iconBtn, toast, sheet, segmented, field, pickFiles, confirmBox, promptBox } from './dom.js';
 import { SIZE_PRESETS, createDoc } from '../core/doc.js';
 import { TEMPLATES, TPL_GROUPS, groupName, templatesFor, tplById } from '../core/templates.js';
+import { rememberTemplate } from './desk.js';
 import { showHint } from './hints.js';
 import { instantiate, applyBinding } from '../core/tplengine.js';
 import { listUserTemplates, instantiateUser, assetIdsOf, deleteUserTemplate, renameUserTemplate } from '../core/usertpl.js';
@@ -85,7 +86,7 @@ export function userFits(rec, sizeId) {
   return rec.preset === sizeId;
 }
 
-export async function openTemplates(app, { clientId = null, size = null, group = null, photos: quick = [] } = {}) {
+export async function openTemplates(app, { clientId = null, size = null, group = null, photos: quick = [], open = null } = {}) {
   const clients = await listClients();
   const last = (await kv.get('tplLast').catch(() => null)) || {};
   let client = clientId ? await getClient(clientId) : last.clientId ? await getClient(last.clientId) : null;
@@ -215,12 +216,14 @@ export async function openTemplates(app, { clientId = null, size = null, group =
         btn('Oluştur', async () => {
           const doc = it.build({ fields: { ...fields }, photos, name: [it.label, client?.name].filter(Boolean).join(' · ') });
           await saveProject(doc);
+          rememberTemplate({ key: it.key, label: it.label, clientId: client?.id || null, size: sizeId });
           s.close();
           app.openEditor(doc);
         }, { icon: 'check', cls: 'primary block', id: 'tpl-create' }),
         btn('Oluştur ve hemen dışa aktar', async () => {
           const doc = it.build({ fields: { ...fields }, photos, name: [it.label, client?.name].filter(Boolean).join(' · ') });
           await saveProject(doc);
+          rememberTemplate({ key: it.key, label: it.label, clientId: client?.id || null, size: sizeId });
           s.close();
           await app.openEditor(doc);
           app.editor?.api?.openExport();
@@ -252,8 +255,10 @@ export async function openTemplates(app, { clientId = null, size = null, group =
   showHint(app, 'templates', { parent: body, before: body.firstChild, title: 'Şablon nasıl kullanılır?', text: 'Üstten müşteriyi seç: logo, renk, telefon ve adres kendiliğinden gelir. Boyutu seç, şablona dokun, yazıları doldur. Boş bıraktığın satır tasarımdan çıkar.' });
   app.mount(h('div', { class: 'view' }, top, body));
   drawGrid();
+  const openById = id => { const t = tplById(id); if (t) return openDetail(builtin(t)); const r = mine.find(x => x.id === id); if (r) openDetail(user(r)); };
+  if (open) setTimeout(() => openById(open), 60); // çalışma masasındaki "Son şablon": doğrudan ayrıntı ekranı
   return {
-    openDetail: id => { const t = tplById(id); if (t) return openDetail(builtin(t)); const r = mine.find(x => x.id === id); if (r) openDetail(user(r)); },
+    openDetail: openById,
     setGroup: g => { groupId = g; drawGrid(); },
   };
 }

@@ -4,6 +4,7 @@
 import { parsePath } from './vector.js';
 import { lineToCmds, lineAdvance, pickFace } from './glyphs.js';
 import { trackingPx } from './text.js';
+import { bendPoint } from './curve.js';
 
 const K = 0.5522847498;
 const rad = d => (d * Math.PI) / 180;
@@ -99,7 +100,12 @@ export function textItems(L, { fonts, index, layout, fallback = null }) {
   const m = layerMatrix(L);
   const skew = L.italic ? 0.22 : 0;
   const cmds = [];
-  lay.lines.forEach((line, i) => {
+  if (lay.curve) { // kavisli yazı: harf noktaları yay üzerine bükülür
+    const line = lay.lines[0];
+    const lw = lineAdvance(font, line.text, size, tr, fallback);
+    const info = lay.curve, k = lw > 0 ? line.width / lw : 1;
+    lineToCmds(font, line.text, size, -lw / 2, 0, { tracking: tr, skew, map: (x, y) => { const p = bendPoint(info, x * k, y); return apply(m, p.x, p.y); }, out: cmds, fb: fallback });
+  } else lay.lines.forEach((line, i) => {
     const ly = top + i * lay.lineHeight + (lay.lineHeight - (asc + desc)) / 2 + asc;
     const lw = lineAdvance(font, line.text, size, tr, fallback);
     const lx = L.align === 'left' ? -L.w / 2 : L.align === 'right' ? L.w / 2 - lw : -lw / 2;

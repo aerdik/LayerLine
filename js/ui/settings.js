@@ -16,7 +16,7 @@ import { uid } from '../core/util.js';
 import { buildBackup, unpackBackup, restoreBackup, summarizeBackup, backupName } from '../core/backup.js';
 import { onAI, checkAI, downloadAI, deleteAI, aiDownloadSize } from '../core/ai.js';
 
-export const STARTUP = [{ value: 'start', label: 'Ana ekran' }, { value: 'last', label: 'Son çalışma' }, { value: 'batch', label: 'Toplu düzenleme' }, { value: 'sd', label: 'Karttan aktar' }, { value: 'clients', label: 'Müşteriler' }];
+export const STARTUP = [{ value: 'desk', label: 'Çalışma masası' }, { value: 'start', label: 'Ana ekran' }, { value: 'last', label: 'Son çalışma' }, { value: 'batch', label: 'Toplu düzenleme' }, { value: 'sd', label: 'Karttan aktar' }, { value: 'clients', label: 'Müşteriler' }];
 const LAYOUT_KEYS = ['tools', 'startOrder', 'startHidden', 'iconSize', 'uiScale', 'panelAlpha', 'accent', 'shortcuts', 'startup'];
 
 const ACCENTS = ['#4f8cff', '#7b61ff', '#2fbf8f', '#f5a524', '#ff5d8f', '#e5484d', '#ffffff'];
@@ -35,13 +35,16 @@ export async function openSettings(app, section) {
   // Genel
   const gen = group('general', 'Genel');
   gen.append(h('div', { class: 'lbl' }, 'Uygulama açılınca'),
-    segmented(STARTUP, app.settings.startup || 'start', v => app.setSetting('startup', v), { cls: 'scroll' }),
-    h('div', { class: 'tiny' }, 'Her açılışta doğrudan seçtiğin yerden başlar. Ana ekrana her zaman sol üstteki geri düğmesiyle dönebilirsin.'));
+    segmented(STARTUP, app.settings.startup || 'desk', v => app.setSetting('startup', v), { cls: 'scroll' }),
+    h('div', { class: 'tiny' }, 'Her açılışta doğrudan seçtiğin yerden başlar. Çalışma masası: boş tuval hazır, fotoğrafı seç ya da sürükle. Ana ekrana her zaman sol üstteki ev düğmesiyle dönebilirsin.'),
+    toggle('Fotoğraf açılınca otomatik düzelt (Otomatik gücüyle, ör. %70)', app.settings.autoOnOpen !== false, v => app.setSetting('autoOnOpen', v)));
 
   // Görünüm
   const look = group('look', 'Görünüm');
   const acc = h('div', { class: 'swatches' }, ACCENTS.map(c => h('button', { class: 'swatch', type: 'button', style: { background: c, outline: app.settings.accent === c ? '2px solid #fff' : 'none' }, 'aria-label': 'Vurgu rengi ' + c, onclick: async e => { await app.setSetting('accent', c); [...acc.children].forEach(b => (b.style.outline = 'none')); e.currentTarget.style.outline = '2px solid #fff'; } })));
-  look.append(h('div', { class: 'lbl' }, 'Vurgu rengi'), acc,
+  look.append(h('div', { class: 'lbl' }, 'Araç çubuğu (telefon dik tutulunca)'), segmented([{ value: 'left', label: 'Solda' }, { value: 'bottom', label: 'Altta' }], app.settings.railSide === 'bottom' ? 'bottom' : 'left', v => app.setSetting('railSide', v)),
+    h('div', { class: 'tiny' }, 'iPad ve yatay ekranda araçlar her zaman solda, katmanlar ve ayarlar sağda durur.'),
+    h('div', { class: 'lbl' }, 'Vurgu rengi'), acc,
     h('div', { class: 'lbl' }, 'Arayüz büyüklüğü'),
     segmented([{ value: 0.92, label: 'Küçük' }, { value: 1, label: 'Normal' }, { value: 1.1, label: 'Büyük' }], app.settings.uiScale || 1, v => app.setSetting('uiScale', v), { cls: 'full' }),
     h('div', { class: 'lbl' }, 'Simge büyüklüğü'),

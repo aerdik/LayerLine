@@ -4,6 +4,6 @@
 // Google "OAuth istemci kimliği" (clientId) de herkese açıktır.
 // Değerler boşsa uygulama bugünkü gibi hesapsız çalışır; Ayarlar › Hesap kurulum adımlarını gösterir.
 export const CLOUD = {
-  firebase: { apiKey: '', authDomain: '', projectId: '' },
-  google: { clientId: '' },
+  firebase: { apiKey: 'AIzaSyCPFWrUjNhdJsvbv_xKkbM0k7HtRUBGoSQ', authDomain: 'layerline-163d6.firebaseapp.com', projectId: 'layerline-163d6' },
+  google: { clientId: '387461783966-k2lea2a0jtnto25t1gb10o21mj2jft0p.apps.googleusercontent.com' },
 };

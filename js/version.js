@@ -1,6 +1,25 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.14.0';
+export const VERSION = '0.15.0';
 export const CHANGES = [
+  {
+    v: '0.15.0', date: '2026-12-12', title: 'Çalışma masası, Google ile giriş, solda araç çubuğu, kavisli yazı',
+    items: [
+      'Uygulama açılınca seçim ekranı yerine doğrudan çalışma masası açılır: boş tuval hazır, ortada "Fotoğraf seç" düğmesi',
+      'Fotoğrafı Fotoğraflar uygulamasından ya da Dosyalar’dan tuvalin üstüne sürükleyip bırakabilirsin. Birden çok fotoğraf seçersen hepsi katman olarak gelir',
+      'Tuval boyutu masada tek dokunuşla: Fotoğraf (fotoğrafın kendi boyutu), 4:5, Kare, Hikâye. Seçtiğin boyut hatırlanır',
+      'Fotoğraf gelince otomatik düzeltme kendiliğinden uygulanır (Otomatik gücü, %70). Masadaki düğmeden ya da Ayarlar › Genel’den kapatılabilir; istemezsen Düzenle › Sıfırla',
+      'Masada tek dokunuşla devam: son çalışman, son kullandığın şablon (müşterisiyle), Hızlı gönderi, Şablonlar. Eski ana ekran "Bütün başlangıçlar"da ve sol üstteki ev düğmesinde',
+      'Boş masa kaydedilmez: Son çalışmalar listesi boş tuvallerle dolmaz. Fotoğraf ya da yazı koyduğun anda çalışma kaydedilir',
+      'Araç çubuğu telefonda da solda, Photoshop gibi dikey. Düzenle, İleri, Gece, Efekt ve Gizle artık ilk açılışta çubukta',
+      'Çubuğun en altındaki "Tümü": bütün araçlar ve komutlar aranabilir tek listede. İğneye dokunduğun araç sol çubuğa sabitlenir, tekrar dokununca kalkar',
+      'iPad’de dik tutarken de araçlar solda, katmanlar ve ayarlar sağda. Telefonda çubuğu alta almak istersen Ayarlar › Görünüm › Araç çubuğu',
+      'Hesap artık açık: uygulama açılınca giriş istenir. Bir kere girdikten sonra internet olmadan da açılır. Telefondaki çalışmaların olduğu yerde kalır',
+      'Google ile tek dokunuşla giriş: iPhone, iPad ya da bilgisayar fark etmez, aynı Google hesabıyla girilir ve onay e-postası beklemen gerekmez. Firebase’de Google girişi açılana kadar bu düğme görünmez (Ayarlar › Hesap ve Google Drive › Kurulum, adım 8)',
+      'Bildirim yazıları telefonda artık üstte çıkıyor, alttaki ayar düğmelerini kapatmıyor. İlk kullanım ipucu da sol araç çubuğunun üstüne binmiyor',
+      'Kavisli yazı: yazıyı seç, Ayarlar › Kavis. Artı değer kemer, eksi değer gülümseme gibi bükülür, 100’de neredeyse tam daire. Mühür, rozet ve logo yazıları için. PDF ve SVG’de de bükülmüş çıkar',
+      'Açılış ayarı: Ayarlar › Genel › Uygulama açılınca. Çalışma masası, Ana ekran, Son çalışma, Toplu düzenleme, Karttan aktar ya da Müşteriler',
+    ],
+  },
   {
     v: '0.14.0', date: '2026-12-12', title: 'Hesap ve e-posta onayı, Google Drive, sosyal medya ikonları, QR kod, bütün platform boyutları',
     items: [

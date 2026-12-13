@@ -44,7 +44,7 @@ export function parseRedirect(hash, expectedState) {
   return { access: h.get('access_token'), exp: Date.now() + (Number(h.get('expires_in') || 3600) - 120) * 1000 };
 }
 export async function handleDriveRedirect() {
-  if (!/access_token=|error=/.test(location.hash)) return null;
+  if (!/access_token=|error=/.test(location.hash) || /(^|[#&])state=lg-/.test(location.hash)) return null;
   const st = localStorage.getItem('ll.driveState');
   const r = parseRedirect(location.hash, st);
   localStorage.removeItem('ll.driveState');

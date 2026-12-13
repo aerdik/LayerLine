@@ -1,6 +1,6 @@
 // Hesap ekranları: giriş / kayıt kapısı, e-posta onayı, Ayarlar › Hesap bölümü ve Google Drive.
 import { h, btn, toast, confirmBox, sheet, field, promptBox } from './dom.js';
-import { authConfigured, driveConfigured, getSession, signIn, signUp, signOut, sendVerify, sendReset, refreshVerified, revalidate, gateState, deleteAccount, changePassword, cloudConfig, parseFirebaseConfig, parseClientId, loadCloudConfig, validEmail } from '../cloud/auth.js';
+import { authConfigured, driveConfigured, getSession, signIn, signUp, signOut, sendVerify, sendReset, refreshVerified, revalidate, gateState, deleteAccount, changePassword, cloudConfig, parseFirebaseConfig, parseClientId, loadCloudConfig, validEmail, googleLoginReady, startGoogleLogin, handleLoginRedirect, googleProviderOn } from '../cloud/auth.js';
 import { SETUP_STEPS } from '../cloud/setup.js';
 import { kv, listProjects } from '../core/store.js';
 import { formatBytes, formatDateTR } from '../core/util.js';
@@ -10,11 +10,15 @@ import { formatBytes, formatDateTR } from '../core/util.js';
 export async function ensureSignedIn() {
   await loadCloudConfig();
   if (!authConfigured()) return { state: 'open' };
+  let note = '';
+  const back = await handleLoginRedirect().catch(e => ({ error: e.message }));
+  if (back?.session) { toast('Google hesabınla girdin. Hoş geldin!', { kind: 'ok' }); return { state: 'ok', session: back.session }; }
+  if (back?.error) note = back.error;
   let s = await getSession();
   if (s && navigator.onLine !== false) s = await revalidate();
   const st = gateState({ configured: true, session: s });
   if (st === 'ok') return { state: 'ok', session: s };
-  return showGate(st, s);
+  return showGate(st, s, note);
 }
 
 function passInput(id, ph, auto) {
@@ -23,7 +27,8 @@ function passInput(id, ph, auto) {
   return { i, el: h('div', { class: 'pw-row' }, i, eye) };
 }
 
-export function showGate(initial = 'signin', session = null) {
+export function showGate(initial = 'signin', session = null, note = '') {
+  let initialMsg = note;
   return new Promise(resolve => {
     let mode = initial === 'verify' ? 'verify' : 'signin';
     const wrap = h('div', { class: 'consent auth-gate', role: 'dialog', 'aria-modal': 'true', id: 'auth-gate' });
@@ -34,8 +39,17 @@ export function showGate(initial = 'signin', session = null) {
     const busy = async (b, fn) => { const lbl = b.textContent; b.disabled = true; b.textContent = 'Bekle…'; try { await fn(); } catch (e) { say(e.message || 'Olmadı', 'bad'); } finally { b.disabled = false; b.textContent = lbl; } };
     const finish = s => { wrap.remove(); resolve({ state: 'ok', session: s }); };
 
+    // Google ile tek dokunuş: aynı pencerede Google'a gidilir, dönünce oturum açılır (her cihazda aynı hesap)
+    // Firebase'de Google açılmadıysa düğme kendini gizler (bozuk düğme gösterilmez)
+    const googleBlock = () => {
+      if (!googleLoginReady()) return [];
+      const g = btn('Google ile devam et', () => { say('Google’a gidiliyor…'); try { startGoogleLogin(); } catch (e) { say(e.message, 'bad'); } }, { cls: 'block google-btn', id: 'auth-google', icon: 'google' });
+      const sep = h('div', { class: 'or-sep' }, h('span', {}, 'ya da e-postayla'));
+      googleProviderOn().then(on => { if (!on) { g.remove(); sep.remove(); } }).catch(() => {});
+      return [g, sep];
+    };
     const draw = async () => {
-      say('');
+      say(initialMsg); initialMsg = '';
       const head = [h('img', { class: 'logo', src: 'icons/icon-192.png', alt: '' })];
       if (mode === 'verify') {
         const s = session || await getSession();
@@ -61,7 +75,7 @@ export function showGate(initial = 'signin', session = null) {
         const submit = () => busy(go, async () => { if (!validEmail(email.value)) return say('E-posta adresini kontrol et.', 'bad'); const s = await signIn(email.value, pw.i.value); session = s; if (s.verified) finish(s); else { await sendVerify(s).catch(() => {}); mode = 'verify'; draw(); } });
         go.onclick = submit;
         const form = h('form', { class: 'col', onsubmit: e => { e.preventDefault(); submit(); } }, field('E-posta', email), field('Şifre', pw.el), msg, go);
-        card.replaceChildren(...head, h('h1', {}, 'Layerline’a hoş geldin'), h('p', { class: 'muted' }, 'Devam etmek için hesabınla giriş yap.'), tabs, form,
+        card.replaceChildren(...head, h('h1', {}, 'Layerline’a hoş geldin'), h('p', { class: 'muted' }, 'Devam etmek için hesabınla giriş yap.'), ...googleBlock(), tabs, form,
           btn('Şifremi unuttum', async () => { const e = email.value.trim() || await promptBox('Şifre sıfırlama', '', { ok: 'Bağlantı gönder', placeholder: 'E-posta adresin' }); if (!e) return; try { await sendReset(e); say('Şifre sıfırlama bağlantısını e-postana gönderdik.', 'ok'); } catch (er) { say(er.message, 'bad'); } }, { cls: 'ghost block', id: 'auth-forgot' }));
       } else {
         const pw2 = passInput('auth-pass2', 'Şifreyi tekrar yaz', 'new-password');
@@ -75,7 +89,7 @@ export function showGate(initial = 'signin', session = null) {
         });
         go.onclick = submit;
         const form = h('form', { class: 'col', onsubmit: e => { e.preventDefault(); submit(); } }, field('E-posta', email), field('Şifre', pw.el), field('Şifre tekrar', pw2.el), msg, go);
-        card.replaceChildren(...head, h('h1', {}, 'Hesap aç'), h('p', { class: 'muted' }, 'Hesap ücretsiz. Açtıktan sonra e-postana gelen bağlantıyla onaylaman gerekiyor.'), tabs, form,
+        card.replaceChildren(...head, h('h1', {}, 'Hesap aç'), h('p', { class: 'muted' }, 'Hesap ücretsiz. Google ile açarsan onay e-postası gerekmez; e-postayla açarsan gelen bağlantıyla onaylarsın.'), ...googleBlock(), tabs, form,
           h('p', { class: 'tiny' }, 'Çalışmaların yine bu cihazda saklanır. İstersen Ayarlar › Hesap’tan Google Drive’ına da kaydedebilirsin.'));
       }
       setTimeout(() => email.focus?.(), 50);
@@ -92,16 +106,16 @@ export async function accountSection(app, rerender) {
   const s = await getSession();
   if (authConfigured() && s) {
     box.append(
-      h('div', { class: 'acct-card' }, h('b', {}, s.email || ''), h('small', {}, s.verified ? 'E-posta onaylı' : 'E-posta onay bekliyor')),
+      h('div', { class: 'acct-card' }, h('b', {}, s.email || ''), h('small', {}, s.provider === 'google' ? 'Google hesabıyla giriş · her cihazda aynı hesap' : s.verified ? 'E-posta onaylı' : 'E-posta onay bekliyor')),
       h('div', { class: 'btnrow' },
-        btn('Çıkış yap', async () => { if (!(await confirmBox('Çıkış yapılsın mı?', 'Çalışmaların bu cihazda kalır. Tekrar girmek için e-posta ve şifren gerekir.', { ok: 'Çıkış yap' }))) return; await signOut(); location.reload(); }, { cls: 'sm', id: 'acct-out' }),
-        btn('Şifreyi değiştir', async () => { const p = await promptBox('Yeni şifre', '', { ok: 'Değiştir', placeholder: 'En az 8 karakter' }); if (!p) return; try { await changePassword(p); toast('Şifren değişti', { kind: 'ok' }); } catch (e) { if (e.code === 'CREDENTIAL_TOO_OLD_LOGIN_AGAIN') { await sendReset(s.email).catch(() => {}); toast('Güvenlik için şifre sıfırlama bağlantısını e-postana gönderdik.', { ms: 4000 }); } else toast(e.message, { kind: 'bad' }); } }, { cls: 'sm', id: 'acct-pass' }),
+        btn('Çıkış yap', async () => { if (!(await confirmBox('Çıkış yapılsın mı?', s.provider === 'google' ? 'Çalışmaların bu cihazda kalır. Tekrar girmek için Google ile devam et’e dokunman yeter.' : 'Çalışmaların bu cihazda kalır. Tekrar girmek için e-posta ve şifren gerekir.', { ok: 'Çıkış yap' }))) return; await signOut(); location.reload(); }, { cls: 'sm', id: 'acct-out' }),
+        s.provider === 'google' ? null : btn('Şifreyi değiştir', async () => { const p = await promptBox('Yeni şifre', '', { ok: 'Değiştir', placeholder: 'En az 8 karakter' }); if (!p) return; try { await changePassword(p); toast('Şifren değişti', { kind: 'ok' }); } catch (e) { if (e.code === 'CREDENTIAL_TOO_OLD_LOGIN_AGAIN') { await sendReset(s.email).catch(() => {}); toast('Güvenlik için şifre sıfırlama bağlantısını e-postana gönderdik.', { ms: 4000 }); } else toast(e.message, { kind: 'bad' }); } }, { cls: 'sm', id: 'acct-pass' }),
         btn('Hesabı sil', async () => {
           if (!(await confirmBox('Hesabın silinsin mi?', 'Hesabın kalıcı olarak silinir. Bu cihazdaki çalışmaların silinmez; Drive’daki dosyaların da senin Drive’ında kalır.', { ok: 'Hesabı sil', danger: true }))) return;
           try { await deleteAccount(); toast('Hesabın silindi'); location.reload(); } catch (e) { toast(e.code === 'CREDENTIAL_TOO_OLD_LOGIN_AGAIN' ? 'Güvenlik için çıkış yapıp tekrar gir, sonra yeniden dene.' : e.message, { kind: 'bad', ms: 4000 }); }
         }, { cls: 'sm danger', id: 'acct-del' })));
   } else if (!authConfigured()) {
-    box.append(h('p', { class: 'tiny' }, 'Hesap sistemi henüz kurulmadı: uygulama şu an hesapsız açılıyor. Kurulum bir kez, uygulama sahibi tarafından yapılır.'));
+    box.append(h('p', { class: 'tiny' }, 'Hesap sistemi henüz kurulmadı: uygulama şu an hesapsız açılıyor. Kurulum bir kez, uygulama sahibi tarafından yapılır. Kurulunca herkes iPhone, iPad ya da bilgisayarda aynı hesapla, isterse Google ile tek dokunuşla girer.'));
   }
   // Drive
   box.append(h('h4', {}, 'Google Drive'));
@@ -111,7 +125,7 @@ export async function accountSection(app, rerender) {
   const cfg = cloudConfig();
   const steps = h('ol', { class: 'setup-steps' }, SETUP_STEPS.map(([t, d]) => h('li', {}, h('b', {}, t), h('span', {}, d))));
   const det = h('details', { class: 'setup', id: 'acct-setup', open: !authConfigured() ? true : undefined }, h('summary', {}, 'Kurulum (uygulama sahibi için)'), steps,
-    h('p', { class: 'tiny' }, `Durum: giriş ${cfg.firebase.apiKey ? 'kurulu (' + cfg.firebase.projectId + ')' : 'kurulmadı'}, Drive ${cfg.google.clientId ? 'kurulu' : 'kurulmadı'}.`),
+    h('p', { class: 'tiny' }, `Durum: giriş ${cfg.firebase.apiKey ? 'kurulu (' + cfg.firebase.projectId + ')' : 'kurulmadı'}, Google ile giriş ve Drive ${cfg.google.clientId ? 'kimliği girildi (Google ile giriş için adım 8 de yapılmış olmalı)' : 'kurulmadı'}.`),
     btn('Kurulum değerlerini yapıştır', async () => {
       const t = await promptBox('Firebase yapılandırması', '', { ok: 'Kaydet', placeholder: 'firebaseConfig metninin tamamı (boş bırakırsan atlanır)' });
       const t2 = await promptBox('Google istemci kimliği', '', { ok: 'Kaydet', placeholder: '…apps.googleusercontent.com (boş bırakırsan atlanır)' });

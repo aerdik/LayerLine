@@ -7,7 +7,7 @@ import { initFonts } from './ui/fonts.js';
 import { initUpdates } from './ui/update.js';
 import { registerCommands } from './ui/commands.js';
 
-const DEFAULT_SETTINGS = { accent: '#4f8cff', uiScale: 1, showZones: true, snap: true, exportPrefs: null, iconSize: 'md', panelAlpha: 1, startup: 'start', tools: null, shortcuts: {}, startOrder: null, startHidden: [], layouts: [] };
+const DEFAULT_SETTINGS = { accent: '#4f8cff', uiScale: 1, showZones: true, snap: true, exportPrefs: null, iconSize: 'md', panelAlpha: 1, startup: 'desk', deskSize: 'photo', autoOnOpen: true, pins: [], tools: null, shortcuts: {}, startOrder: null, startHidden: [], layouts: [] };
 
 const app = {
   settings: { ...DEFAULT_SETTINGS },
@@ -19,6 +19,16 @@ const app = {
     this.editor = null;
     const { renderStart } = await import('./ui/start.js');
     await renderStart(this);
+  },
+  // Çalışma masası: boş, kaydedilmemiş bir tuvalle doğrudan editör (fotoğraf gelince kaydedilir)
+  async openDesk() {
+    const { deskSize, deskSizeId } = await import('./ui/desk.js');
+    const { createDoc } = await import('./core/doc.js');
+    const sid = deskSizeId(this.settings), z = deskSize(sid);
+    const doc = createDoc({ ...z, name: 'Yeni çalışma', workspace: 'post', preset: sid === 'photo' ? null : sid });
+    doc.desk = true;
+    const { openEditor } = await import('./ui/editor.js');
+    this.editor = await openEditor(this, doc);
   },
   async openEditor(docOrId) {
     let doc = docOrId;
@@ -84,13 +94,15 @@ window.addEventListener('unhandledrejection', e => logError('promise: ' + (e.rea
 async function boot() {
   app.root = $('#app');
   try { app.settings = { ...DEFAULT_SETTINGS, ...((await kv.get('settings')) || {}) }; } catch {}
+  // 0.15: açılış bir kere çalışma masasına alınır (Ahmet istedi). Sonra Ayarlar › Açılış'tan değiştirilebilir.
+  if (!app.settings.deskMoved) { if (app.settings.startup === 'start') app.settings.startup = 'desk'; app.settings.deskMoved = true; kv.set('settings', app.settings).catch(() => {}); }
   applyTheme();
   const fontsP = initFonts('fonts/');
   initUpdates(app);
   const consent = await kv.get('consent').catch(() => null);
   if (!consent || consent.version < CONSENT_VERSION) await showConsent(false);
   // Google Drive'dan dönüş (iPhone ana ekran uygulamasında aynı pencerede gidip gelinir)
-  if (/access_token=|error=/.test(location.hash)) import('./cloud/drive.js').then(d => d.handleDriveRedirect()).then(r => { if (r?.access) toast('Google Drive bağlandı. Kaydetmek için tekrar dokun.', { kind: 'ok', ms: 3500 }); else if (r?.error) toast('Google Drive bağlanamadı.', { kind: 'bad' }); }).catch(() => {});
+  if (/access_token=|error=/.test(location.hash) && !/(^|[#&])state=lg-/.test(location.hash)) import('./cloud/drive.js').then(d => d.handleDriveRedirect()).then(r => { if (r?.access) toast('Google Drive bağlandı. Kaydetmek için tekrar dokun.', { kind: 'ok', ms: 3500 }); else if (r?.error) toast('Google Drive bağlanamadı.', { kind: 'bad' }); }).catch(() => {});
   // Hesap kapısı: kurulum yapıldıysa onaylı e-postayla giriş gerekir (onaylı oturum internetsiz de açılır)
   try { const { ensureSignedIn } = await import('./ui/account.js'); await ensureSignedIn(); }
   catch (e) { logError('hesap: ' + (e && e.message)); }
@@ -106,20 +118,22 @@ async function boot() {
     settings: () => app.openSettings(), backup: () => app.openSettings('storage'), storage: () => app.openSettings('storage'),
     trash: () => app.openSettings('trash'), 'ai-model': () => app.openSettings('ai'), about: () => app.openSettings('about'), consent: () => app.showConsent(true),
     account: () => app.openSettings('account'), drive: () => import('./ui/account.js').then(m => m.openDrive(app, { doc: app.editor?.doc || null })),
-    update: () => app.openSettings('about'), accent: () => app.openSettings('look'), new: () => app.openStart(),
+    update: () => app.openSettings('about'), accent: () => app.openSettings('look'), new: () => app.openStart(), desk: () => app.openDesk(),
     batch: () => app.openBatch(), panorama: () => app.openPanorama(), highlights: () => app.openHighlights(), 'bulk-posts': () => app.openBulkPosts(), sd: () => app.openImport(), calendar: () => app.openCalendar(),
     clients: () => app.openClients(), templates: () => app.openTemplates({}), 'my-templates': () => app.openTemplates({ group: 'mine' }), 'client-new': () => app.openClients().then(() => document.getElementById('cl-new')?.click()),
   });
   // "?p=id" ile doğrudan açılış (kestirme / ana ekran kısayolu için)
   const params = new URLSearchParams(location.search);
   if (params.get('new')) { const { quickNew } = await import('./ui/start.js'); return quickNew(app, params.get('new')); }
-  const su = app.settings.startup || 'start';
+  if (params.get('home')) return app.openStart(); // "?home=1": doğrudan ana ekran (kısayol ve testler için)
+  const su = app.settings.startup || 'desk';
   const session = su === 'last' ? await kv.get('session').catch(() => null) : null;
   if (su === 'last' && session && session.projectId) await app.openEditor(session.projectId);
   else if (su === 'batch') await app.openBatch();
   else if (su === 'sd') await app.openImport();
   else if (su === 'clients') await app.openClients();
-  else await app.openStart();
+  else if (su === 'start') await app.openStart();
+  else await app.openDesk();
   if (storeMode === 'memory') toast('Bu ortamda cihaz depolaması kapalı: değişiklikler sayfa kapanınca kaybolur.', { kind: 'bad', ms: 6000 });
 }
 boot().catch(e => { logError(e && (e.stack || e.message)); document.body.append(h('pre', { style: { color: '#f88', padding: '20px', whiteSpace: 'pre-wrap' } }, 'Layerline açılamadı: ' + (e && e.message))); });

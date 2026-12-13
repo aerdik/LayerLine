@@ -55,6 +55,11 @@ const ERR = {
   INVALID_ID_TOKEN: 'Oturumun süresi doldu. Yeniden giriş yap.',
   CREDENTIAL_TOO_OLD_LOGIN_AGAIN: 'Güvenlik için yeniden giriş yapman gerekiyor.',
   OPERATION_NOT_ALLOWED: 'E-posta ile giriş Firebase’de açılmamış (kurulum adımı 2).',
+  GOOGLE_NOT_ALLOWED: 'Google ile giriş Firebase’de açılmamış (kurulum adımı 8).',
+  INVALID_IDP_RESPONSE: 'Google girişi Firebase’e tanıtılmamış. Kurulum adımı 8’deki istemci kimliği satırını kontrol et.',
+  GOOGLE_CANCELLED: 'Google ile giriş yarıda kaldı. Tekrar dokunabilirsin.',
+  GOOGLE_FAILED: 'Google ile giriş olmadı. Tekrar dene.',
+  NEED_PASSWORD_FIRST: 'Bu e-postayla şifreli bir hesap var. Önce e-posta ve şifrenle gir; sonra Google ile de girebilirsin.',
   API_KEY_INVALID: 'Firebase anahtarı geçersiz. Ayarlar › Hesap’taki yapılandırmayı kontrol et.',
   'API key not valid. Please pass a valid API key.': 'Firebase anahtarı geçersiz. Ayarlar › Hesap’taki yapılandırmayı kontrol et.',
 };
@@ -147,4 +152,71 @@ export async function revalidate() {
     if (!e.net && HARD_FAIL.some(k => String(e.code || '').startsWith(k))) { await signOut(); return null; }
     return s;
   }
+}
+
+// ——— Google ile giriş (her cihazda aynı hesap) ———
+// Açılır pencere yerine aynı pencerede Google'a gidip dönülür: iPhone ana ekran uygulamasında da çalışır.
+// Google yalnız kimlik bilgisini (openid, e-posta, ad) verir; Drive izni ayrıca, ilk kayıtta istenir.
+export const googleLoginReady = () => authConfigured() && !!cloudConfig().google.clientId;
+export const loginRedirectUri = () => location.origin + location.pathname.replace(/[^/]*$/, '');
+const rnd = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+export function googleLoginUrl({ clientId, state, nonce, hint = '', redirect = loginRedirectUri() }) {
+  const p = new URLSearchParams({ client_id: clientId, redirect_uri: redirect, response_type: 'id_token', scope: 'openid email profile', state, nonce, prompt: 'select_account' });
+  if (hint) p.set('login_hint', hint);
+  return 'https://accounts.google.com/o/oauth2/v2/auth?' + p.toString();
+}
+// JWT gövdesini oku (imza Firebase tarafında doğrulanır; burada yalnız nonce ve son kullanma kontrolü)
+export function jwtPayload(t) {
+  try { const b = String(t).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); return JSON.parse(decodeURIComponent(escape(atob(b + '==='.slice((b.length + 3) % 4))))); } catch { return null; }
+}
+export const isLoginHash = hash => /(^|[#&])state=lg-/.test(String(hash || ''));
+// Dönüşte adres çubuğundaki #id_token'ı al. Saf: test edilebilir.
+export function parseGoogleLogin(hash, expected) {
+  const h = new URLSearchParams(String(hash || '').replace(/^#/, ''));
+  const st = h.get('state') || '';
+  if (!st.startsWith('lg-')) return null;
+  if (!expected || st !== expected.state) return { error: 'state' };
+  if (h.get('error')) return { error: h.get('error') === 'access_denied' ? 'GOOGLE_CANCELLED' : 'GOOGLE_FAILED' };
+  const t = h.get('id_token'); const j = jwtPayload(t);
+  if (!t || !j) return { error: 'GOOGLE_FAILED' };
+  if (j.nonce !== expected.nonce) return { error: 'state' };
+  if (j.exp && j.exp * 1000 < Date.now() - 60000) return { error: 'GOOGLE_FAILED' };
+  return { idToken: t, email: j.email || '' };
+}
+// Google sağlayıcısı Firebase'de açık mı? (hesap oluşturmaz; yalnız sorar). İnternet yoksa "bilinmiyor" = açık say.
+let provP = null;
+export function googleProviderOn() {
+  if (!googleLoginReady()) return Promise.resolve(false);
+  if (!provP) provP = idt('accounts:createAuthUri', { providerId: 'google.com', continueUri: loginRedirectUri() })
+    .then(() => true, e => { if (!e.net && String(e.code || '').startsWith('OPERATION_NOT_ALLOWED')) return false; provP = null; return true; });
+  return provP;
+}
+export function startGoogleLogin({ hint = '' } = {}) {
+  const clientId = cloudConfig().google.clientId;
+  if (!clientId) throw new Error('Google ile giriş henüz kurulmadı (kurulum adımları 5–8).');
+  const exp = { state: 'lg-' + rnd(), nonce: rnd() };
+  localStorage.setItem('ll.loginState', JSON.stringify(exp));
+  location.assign(googleLoginUrl({ clientId, ...exp, hint }));
+}
+export async function signInWithGoogle(idToken) {
+  let j;
+  try { j = await idt('accounts:signInWithIdp', { postBody: 'id_token=' + encodeURIComponent(idToken) + '&providerId=google.com', requestUri: loginRedirectUri(), returnSecureToken: true, returnIdpCredential: true }); }
+  catch (e) { if (String(e.code || '').startsWith('OPERATION_NOT_ALLOWED')) throw new AuthError('GOOGLE_NOT_ALLOWED'); if (String(e.code || '').startsWith('INVALID_IDP_RESPONSE')) throw new AuthError('INVALID_IDP_RESPONSE'); throw e; }
+  if (j.needConfirmation) throw new AuthError('NEED_PASSWORD_FIRST');
+  // Google e-postası Google tarafından onaylıdır; ayrıca onay e-postası gerekmez.
+  const s = await setSession(sessFrom(j, { email: j.email, verified: j.emailVerified !== false, checkedAt: Date.now(), provider: 'google' }));
+  return refreshVerified(s).catch(() => s);
+}
+// Açılışta: Google'dan dönüldüyse oturumu aç. Sonuç: null (dönüş yok) | {session} | {error}
+export async function handleLoginRedirect() {
+  if (!isLoginHash(location.hash)) return null;
+  let exp = null; try { exp = JSON.parse(localStorage.getItem('ll.loginState') || 'null'); } catch {}
+  const r = parseGoogleLogin(location.hash, exp);
+  localStorage.removeItem('ll.loginState');
+  history.replaceState(null, '', location.pathname + location.search);
+  if (!r) return null;
+  if (r.error) return { error: r.error === 'state' ? authError('GOOGLE_FAILED') : authError(r.error) };
+  await loadCloudConfig();
+  try { return { session: await signInWithGoogle(r.idToken) }; }
+  catch (e) { return { error: e.message || authError('GOOGLE_FAILED') }; }
 }

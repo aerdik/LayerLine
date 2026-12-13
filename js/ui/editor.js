@@ -18,15 +18,18 @@ import { maybeAutoVersion } from '../core/versions.js';
 import { clamp, clone, debounce, deg2rad } from '../core/util.js';
 import { importImage, loadAssets, cache as assetCache } from './assets.js';
 import { ensureDocFonts, ensureFont, fontState } from './fonts.js';
-import { visibleTools, withLogoTool, shortcutMap, keyName } from './toolbar.js';
+import { visibleTools, withLogoTool, shortcutMap, keyName, DEFAULT_HIDDEN } from './toolbar.js';
+import { pinnedCommands, openAllTools, deskEmpty, deskSize, deskSizeId, autoOnOpen, imageFiles } from './desk.js';
 import { buildPanels } from './panels.js';
-import { registerCommands, unregisterCommands } from './commands.js';
+import { registerCommands, unregisterCommands, runCommand } from './commands.js';
 import { detachOnPatch, fillSlot, refit, emptySlots } from '../core/tplengine.js';
 import { linkedOf, followTransform, relink, unlink } from '../core/stickers.js';
 import { expandIds, selectionBox, alignUnits, distributeUnits, matchSize, groupIds, ungroupIds, idsInRect } from '../core/arrange.js';
 
 const ROT_OFFSET_PX = 34; // döndürme tutamacının kutudan uzaklığı (ekran pikseli)
 const HANDLE_R_PX = 22;   // parmakla dokunma yarıçapı
+// Sabitlenen komutun çubuktaki kısa adı: parantezi ve uzun açıklamayı at
+const shortLabel = t => { const s = t.replace(/\s*\(.*?\)\s*/g, ' ').split(/[,/:]/)[0].trim(); return s.length > 14 ? s.slice(0, 13) + '…' : s; };
 
 export async function openEditor(app, doc) {
   const E = {
@@ -77,12 +80,23 @@ export async function openEditor(app, doc) {
     fx: () => panels.focusLayerSetting('effects'), hide: () => addHide('blur'), undo: () => undo(), redo: () => redo(),
     export: () => openExport(), finder: () => app.openFinder(),
   };
-  const tools = h('nav', { class: 'tools', 'aria-label': 'Araçlar' }, (E.doc.workspace === 'logo' ? withLogoTool(visibleTools(app.settings)) : visibleTools(app.settings)).map(t => h('button', { class: 'tool', id: 'tool-' + t.id, type: 'button', onclick: toolFns[t.id] }, icon(t.icon), h('span', {}, t.label))));
-  // Tuval aracı gizlenmiş olsa da komutlar ve testler çalışsın diye görünmez bir yedek düğme
-  if (!tools.querySelector('#tool-canvas')) tools.append(h('button', { class: 'tool hidden', id: 'tool-canvas', type: 'button', tabindex: -1, 'aria-hidden': 'true', onclick: toolFns.canvas }));
+  const tools = h('nav', { class: 'tools', 'aria-label': 'Araçlar' });
+  // Sol araç çubuğu: görünen araçlar, sabitlenen komutlar, en sonda "Tüm araçlar"
+  function drawTools() {
+    const list = E.doc.workspace === 'logo' ? withLogoTool(visibleTools(app.settings)) : visibleTools(app.settings);
+    const pins = pinnedCommands(app.settings);
+    tools.replaceChildren(...[
+      ...list.map(t => h('button', { class: 'tool', id: 'tool-' + t.id, type: 'button', title: t.label, onclick: toolFns[t.id] }, icon(t.icon), h('span', {}, t.label))),
+      pins.length ? h('i', { class: 'tool-sep', 'aria-hidden': 'true' }) : null,
+      ...pins.map(c => h('button', { class: 'tool pinned', id: 'pin-' + c.id, type: 'button', title: c.title, onclick: () => { if (!runCommand(c.id)) toast(c.where); } }, icon(c.icon || 'dot'), h('span', {}, shortLabel(c.title)))),
+      h('button', { class: 'tool all', id: 'tool-all', type: 'button', title: 'Tüm araçlar', onclick: () => openAllTools(app, { hiddenDefault: DEFAULT_HIDDEN, onChange: drawTools, runTool: id => toolFns[id] && toolFns[id]() }) }, icon('tools'), h('span', {}, 'Tümü'))].filter(Boolean));
+    // Tuval aracı gizlenmiş olsa da komutlar ve testler çalışsın diye görünmez bir yedek düğme
+    if (!tools.querySelector('#tool-canvas')) tools.append(h('button', { class: 'tool hidden', id: 'tool-canvas', type: 'button', tabindex: -1, 'aria-hidden': 'true', onclick: toolFns.canvas }));
+  }
+  drawTools();
   const panels = buildPanels(E, api());
   E.panels = panels;
-  const root = h('div', { class: 'view ed' }, top, stage, panels.dock, tools);
+  const root = h('div', { class: 'view ed' + (app.settings.railSide === 'bottom' ? ' rail-bottom' : '') }, top, stage, panels.dock, tools);
   app.mount(root);
 
   // ---------- Çizim ----------
@@ -110,8 +124,24 @@ export async function openEditor(app, doc) {
     ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 24 * E.dpr; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, doc.w, doc.h); ctx.restore();
     renderDoc(ctx, doc, E.assets, { checker: true });
     drawOverlay(k);
+    syncEmpty();
     zoomTag.textContent = Math.round(view.zoom * 100) + '%';
   }
+  // Boş tuval: ortada "Fotoğraf seç veya sürükle" ve hızlı devam kısayolları
+  let emptyEl = null, emptyBusy = false;
+  async function syncEmpty() {
+    if (E.doc.layers.length) { if (emptyEl) { emptyEl.remove(); emptyEl = null; } return; }
+    if (emptyEl || emptyBusy) return;
+    emptyBusy = true;
+    try {
+      const el = await deskEmpty(app, api(), { onPick: () => addPhoto(), onSize: v => { if (!E.doc.desk) return; const z = deskSize(v); E.doc.w = z.w; E.doc.h = z.h; E.doc.preset = v === 'photo' ? null : v; fit(); updateUndo(); } });
+      if (!E.destroyed && !E.doc.layers.length) { emptyEl = el; stage.append(el); }
+    } catch (e) { console.warn('masa', e); } finally { emptyBusy = false; }
+  }
+  // Sürükle bırak: Fotoğraflar uygulamasından ya da dosyalardan tuvale
+  stage.addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; stage.classList.add('dropping'); } });
+  stage.addEventListener('dragleave', e => { if (e.target === stage || !stage.contains(e.relatedTarget)) stage.classList.remove('dropping'); });
+  stage.addEventListener('drop', e => { stage.classList.remove('dropping'); const fs = e.dataTransfer?.files; if (fs && fs.length) { e.preventDefault(); addPhotoFiles(fs); } });
   function px(n) { return n / E.view.zoom; } // ekran pikselini belge birimine çevir
   function drawOverlay() {
     const { doc } = E;
@@ -203,6 +233,7 @@ export async function openEditor(app, doc) {
   }
   const persist = debounce(async () => {
     if (E.destroyed && !E.dirty) return;
+    if (E.doc.desk && !E.doc.layers.length) return; // boş masa kaydedilmez, Son çalışmalar dolmasın
     try {
       const thumb = await makeThumb();
       await saveProject(E.doc, thumb); E.dirty = false;
@@ -215,6 +246,7 @@ export async function openEditor(app, doc) {
     return c.toDataURL('image/jpeg', 0.75);
   }
   function commit(key = null, { refresh = true } = {}) {
+    if (E.doc.desk && E.doc.layers.length) { delete E.doc.desk; kv.set('session', { projectId: E.doc.id, clean: false }).catch(() => {}); }
     syncFollowers(E.doc); touch(E.doc);
     E.hist.push(E.doc, key);
     E.dirty = true; persist();
@@ -250,26 +282,54 @@ export async function openEditor(app, doc) {
       L.w = Math.max(Math.ceil(Math.max(0, ...nat.lines.map(l => l.width)) + L.size * 0.12), L.size * 0.6);
     }
     const lay = textLayout(L); L.h = Math.max(lay.height, L.size * 0.5);
+    if (lay.curve) L.w = Math.ceil(lay.curve.width + L.size * 0.1);
   }
 
   // ---------- Ekleme ----------
   function centerOfView() { const c = screenToDoc(E.view, E.w / 2, E.h / 2); return { x: clamp(c.x, 0, E.doc.w), y: clamp(c.y, 0, E.doc.h) }; }
   async function addPhoto(kind = 'photo') {
     const files = await pickFiles({ accept: kind === 'logo' ? 'image/png,image/svg+xml,image/webp,image/*' : 'image/*', multiple: kind !== 'logo' });
-    if (!files.length) return;
-    let last = null;
-    for (const f of files) {
+    return addPhotoFiles(files, kind);
+  }
+  // Fotoğrafları katman olarak koyar. Boş tuvale ilk fotoğraf gelince: masa boyutu, kilit, otomatik düzeltme.
+  async function addPhotoFiles(files, kind = 'photo') {
+    files = imageFiles(files);
+    if (!files.length) return null;
+    const wasEmpty = !E.doc.layers.length && kind !== 'logo';
+    let last = null, first = null;
+    for (const f of files.slice(0, 20)) {
       try {
         toast('Açılıyor: ' + f.name, { ms: 1200 });
         const a = await importImage(f, { kind });
+        if (wasEmpty && !first && E.doc.desk && deskSizeId(app.settings) === 'photo') {
+          const z = deskSize('photo', a); E.doc.w = z.w; E.doc.h = z.h; E.fitted = true;
+        }
         const L = createImageLayer(E.doc, { assetId: a.id, natW: a.w, natH: a.h, name: kind === 'logo' ? 'Logo' : (f.name.replace(/\.[^.]+$/, '') || 'Fotoğraf').slice(0, 40), type: kind === 'logo' ? 'logo' : 'image' });
         L.name = uniqueName(E.doc, L.name);
         // Fotoğraflar yazıların altına girsin: en üstteki fotoğrafın üstüne, yazıların altına koy
         const idx = kind === 'logo' ? E.doc.layers.length : firstNonPhotoIndex();
         addLayer(E.doc, L, idx); last = L;
+        if (wasEmpty && !first) {
+          first = L;
+          if (E.doc.desk) { const nm = f.name.replace(/\.[^.]+$/, '').slice(0, 60); if (nm) E.doc.name = nm; if (deskSizeId(app.settings) === 'photo') L.locked = true; }
+          if (autoOnOpen(app.settings)) await autoFix(L);
+        }
       } catch (e) { toast((e && e.message) || 'Dosya açılamadı', { kind: 'bad' }); }
     }
-    if (last) { E.sel = last.id; commit(); }
+    if (files.length > 20) toast('İlk 20 fotoğraf alındı');
+    if (last) { E.sel = first && files.length === 1 ? null : last.id; commit(); if (first) fit(); }
+    return last;
+  }
+  // Otomatik düzeltme (Otomatik gücü ayarıyla; Düzenle ekranında değiştirilebilir ya da sıfırlanabilir)
+  async function autoFix(L) {
+    try {
+      const a = assetCache.get(L.assetId); if (!a || !a.img) return;
+      const dv = await import('./develop.js');
+      const parts = await dv.autoParts();
+      L.adjust = dv.compactAdjust(dv.autoFor(a.img, a.w, a.h, parts, {}, { strength: parts.strength }));
+      L.autoOpened = true;
+      toast(`Otomatik düzeltildi (%${parts.strength}). İstemezsen Düzenle › Sıfırla.`, { ms: 2600 });
+    } catch (e) { console.warn('otomatik', e); }
   }
   function firstNonPhotoIndex() {
     let i = 0; while (i < E.doc.layers.length && E.doc.layers[i].type === 'image') i++; return i;
@@ -397,7 +457,7 @@ export async function openEditor(app, doc) {
   async function rename() { const n = await promptBox('Çalışmanın adı', E.doc.name); if (n) { E.doc.name = n.slice(0, 80); commit(); } }
   async function openExport() { await flush(); app.openExport(E.doc); }
   async function openBrand() { const { openBrandSheet } = await import('./brandsheet.js'); return openBrandSheet(app, E.api); }
-  async function flush() { persist.flush?.(); try { await saveProject(E.doc, await makeThumb()); E.dirty = false; } catch {} }
+  async function flush() { persist.flush?.(); if (E.doc.desk && !E.doc.layers.length) return; try { await saveProject(E.doc, await makeThumb()); E.dirty = false; } catch {} }
   async function close() { await flush(); destroy(); app.openStart(); }
 
   // ---------- Dokunma ve fare ----------
@@ -615,14 +675,14 @@ export async function openEditor(app, doc) {
     document.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', onHide);
     document.fonts?.removeEventListener?.('loadingdone', onFonts);
     unregisterCommands('editor');
-    kv.set('session', { projectId: E.doc.id, clean: true }).catch(() => {});
+    if (!E.doc.desk) kv.set('session', { projectId: E.doc.id, clean: true }).catch(() => {});
   }
 
   function api() {
     return {
       get doc() { return E.doc; }, selected, select, commit, patch, livePatch, draw, undo, redo, addText, addShape, addHide, addPhoto, duplicate, del, unlinkSel, openAdd: () => openAdd(), arrange, align,
       get multi() { return E.msel ? multiIds() : null; }, startMulti, endMulti, selectAll, alignSel, distributeSel, matchSel, groupSel, ungroupSel, savePartSel, placePart: p => placePartById(p),
-      syncTextBox, fit, openExport, rename, flush, refreshFonts: () => onFonts(),
+      syncTextBox, fit, openExport, rename, flush, refreshFonts: () => onFonts(), addPhotoFiles,
       replaceImage: async () => {
         const L = selected(); if (!L || !(L.type === 'image' || L.type === 'logo')) return;
         const [f] = await pickFiles({ accept: 'image/*' }); if (!f) return;
@@ -655,6 +715,7 @@ export async function openEditor(app, doc) {
 
   // Nerede bulurum? komutları: editör açıkken çalışanlar
   registerCommands('editor', {
+    'all-tools': () => tools.querySelector('#tool-all')?.click(),
     'add-text': () => addText(), 'add-photo': () => addPhoto(), 'add-logo': () => addPhoto('logo'),
     'add-menu': () => openAdd(), 'add-sticker': () => openAdd(), 'add-contact': () => openAdd(), 'unlink': () => unlinkSel(), 'add-rect': () => addShape('rect'), 'add-ellipse': () => addShape('ellipse'), 'add-line': () => addShape('line'), 'add-star': () => addShape('star'), 'add-arrow': () => addShape('arrow'), 'add-triangle': () => addShape('triangle'),
     'undo': () => undo(), 'redo': () => redo(), 'duplicate': () => duplicate(), 'delete': () => del(),
@@ -663,7 +724,7 @@ export async function openEditor(app, doc) {
     'zones': () => { zonesB.click(); }, 'grid': () => gridB.click(), 'fit': () => fit(), 'zen': () => zenB.click(),
     'export': () => openExport(), 'watermark': () => openExport(), 'rename': () => rename(),
     'blend': () => panels.focusLayerSetting('blend'), 'opacity': () => panels.focusLayerSetting('opacity'),
-    'font': () => panels.focusLayerSetting('font'), 'text-shadow': () => panels.focusLayerSetting('shadow'), 'text-stroke': () => panels.focusLayerSetting('stroke'),
+    'font': () => panels.focusLayerSetting('font'), 'text-shadow': () => panels.focusLayerSetting('shadow'), 'text-stroke': () => panels.focusLayerSetting('stroke'), 'text-curve': () => panels.focusLayerSetting('font'),
     'align': () => panels.focusLayerSetting('align'), 'resize': () => panels.focusLayerSetting('size'), 'rotate': () => panels.focusLayerSetting('size'), 'flip': () => panels.focusLayerSetting('flip'), 'lock': () => panels.focusLayerSetting('lock'),
     'brand': () => openBrand(), 'other-sizes': () => openBrand().then(() => setTimeout(() => document.getElementById('brand-sizes')?.scrollIntoView({ behavior: 'smooth' }), 300)), 'fill-photo': () => E.api.fillEmptySlots(), 'save-template': async () => { const [{ saveAsTemplate }, { getClient }] = await Promise.all([import('./brandsheet.js'), import('../core/clients.js')]); saveAsTemplate(E.api, await getClient(E.doc.clientId)); },
     'draw': () => toolFns.draw(), 'night': () => toolFns.night(), 'behind': () => toolFns.behind(), 'versions': () => toolFns.versions(), 'calendar': () => toolFns.calendar(),
@@ -678,12 +739,12 @@ export async function openEditor(app, doc) {
     'front': () => arrange('front'), 'back': () => arrange('back'), 'gradient-text': () => panels.focusLayerSetting('fill'),
   });
 
-  kv.set('session', { projectId: doc.id, clean: false }).catch(() => {});
+  if (!doc.desk) kv.set('session', { projectId: doc.id, clean: false }).catch(() => {});
   await kv.set('lastOpen', doc.id).catch(() => {});
   updateUndo();
   panels.refresh();
   requestAnimationFrame(resize);
   E.api = api();
-  import('./hints.js').then(m => m.showHint(app, 'editor', { parent: root, float: true, title: 'Düzenleme', text: 'Yazıya dokun, değiştir. Fotoğrafa dokun, alttan Değiştir ile yenisini koy. İki parmakla yakınlaştır. Bitince sağ üstte Dışa aktar.' })).catch(() => {});
+  if (!doc.desk) import('./hints.js').then(m => m.showHint(app, 'editor', { parent: root, float: true, title: 'Düzenleme', text: 'Yazıya dokun, değiştir. Fotoğrafa dokun, alttan Değiştir ile yenisini koy. İki parmakla yakınlaştır. Bitince sağ üstte Dışa aktar.' })).catch(() => {});
   return E;
 }
