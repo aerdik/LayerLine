@@ -12,6 +12,8 @@ import { BG_KINDS, BG_PATTERNS, BG_PRESETS, normBg, bgAverage } from '../core/bg
 import { openDevelop, adjustClip, pasteInto, compactAdjust, autoParts, autoFor } from './develop.js';
 import { cache as assetCache } from './assets.js';
 import { fxSection } from './fxpanel.js';
+import { materialSection } from './materials.js';
+import { materialGroup } from '../core/materials.js';
 import { FONT_PAIRS, pairPatches, pairFamilies } from '../core/fontpairs.js';
 import { fontState, CATEGORIES, ensureFont, nearestWeight, getFavorites, toggleFavorite, getRecent, pushRecent, addCustomFont, turkishCheck } from './fonts.js';
 
@@ -94,6 +96,7 @@ export function buildPanels(E, ed) {
       if (L.type === 'image' || L.type === 'logo') items.push(q('image', L.assetId ? 'Değiştir' : L.type === 'logo' ? 'Logo koy' : 'Fotoğraf koy', () => ed.replaceImage(), 'q-replace'));
       items.push(q('blend', 'Karışım', () => { showTab('props', true); setTimeout(() => focusLayerSetting('blend'), 260); }));
       items.push(q('fx', 'Efekt', () => { showTab('props', true); setTimeout(() => focusLayerSetting('effects'), 260); }, 'q-fx'));
+      if (materialGroup(ed.doc, L)) items.push(q('star', 'Materyal', () => { showTab('props', true); setTimeout(() => focusLayerSetting('material'), 260); }, 'q-mat'));
       if (L.link) items.push(q('unlink', 'Ayır', () => ed.unlinkSel(), 'q-unlink'));
       if (L.type === 'text' && (L.tf || L.tk || L.row || L.iconBind)) items.push(q('unlink', 'Şablondan ayır', () => { ed.patch(L.id, { tf: null, tk: null, row: null, stack: null, iconBind: null, hideEmpty: false }); toast('Bu yazı artık kendiliğinden küçülüp büyümez'); refresh(); }, 'q-detach'));
       items.push(q('multi', 'Çoklu seç', () => ed.startMulti(), 'q-multi'));
@@ -199,6 +202,8 @@ export function buildPanels(E, ed) {
     pane.append(h('div', { class: 'row' }, nameB, h('span', { class: 'badge' }, TYPE_LABEL[L.type])));
     if (L.locked) pane.append(h('div', { class: 'banner warn', style: { margin: 0 } }, icon('lock'), h('span', { class: 'grow' }, 'Bu katman kilitli, tuvalde kaymaz.'), btn('Kilidi aç', () => P({ locked: false }), { cls: 'sm' })));
 
+    // Materyal: renk, stil, biçim
+    if (materialGroup(ed.doc, L)) { const ms = materialSection(ed, L, refresh); if (ms) pane.append(ms); }
     // Türe özel
     if (L.type === 'text') textProps(pane, L, P, live);
     if (L.type === 'shape') shapeProps(pane, L, P, live);

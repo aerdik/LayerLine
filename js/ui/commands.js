@@ -13,6 +13,7 @@ export function canRun(id) { for (const map of handlers.values()) if (map[id]) r
 // group: nerede durur; where: kısa yol tarifi; soon: hangi adımda geliyor
 export const COMMANDS = [
   { id: 'add-menu', title: 'Ekle menüsü (yazı, etiket, ikon, logo, bilgi)', icon: 'plus', where: 'Alttaki araçlar › Ekle', key: 'A', keywords: 'ekle serbest koy yerleştir yanına üstüne şablona ekle eleman öğe sticker' },
+  { id: 'add-materials', title: 'Materyaller (rozet, fiyat etiketi, kurdele, balon, ok, çip)', icon: 'star', where: 'Ekle › Materyaller', keywords: 'materyal sticker çıkartma cikartma rozet patlama kurdele bant fiyat etiketi balon ok çağrı cagri çerçeve konum pin ikon çip satılık satilik kiralık kiralik satıldı indirim kampanya fırsat acil yatırımlık takaslı krediye uygun yemek menü kargo' },
   { id: 'add-sticker', title: 'Hazır etiket ekle (YENİ, İNDİRİM, SATILDI…)', icon: 'star', where: 'Ekle › Hazır etiketler', keywords: 'etiket rozet sticker badge yeni indirim satıldı satildi fırsat firsat kampanya kargo açıldık acildik acil sıfır km yüzde' },
   { id: 'add-contact', title: 'Telefon, adres, web ekle', icon: 'text', where: 'Ekle › Müşteri bilgisi', keywords: 'telefon numara adres konum web site instagram e-posta mail saat iletişim iletisim bilgi' },
   { id: 'multi-select', title: 'Çoklu seçim (birden çok öğeyi seç)', icon: 'multi', where: 'Öğeyi seç › Çoklu seç (boşken: Seç)', keywords: 'çoklu coklu seç sec birden fazla toplu seçim hepsini seç çerçeve' },

@@ -1000,3 +1000,25 @@ html.ap-mode #app{position:static;height:auto;overflow:visible}
 @media (orientation: landscape) and (min-width: 560px) {
   .adv-sheet .sheet-b > .has-stage > .adv-actions { position: sticky; top: 0; bottom: auto; padding: 10px 0 8px; box-shadow: 0 10px 14px -10px #000c; }
 }
+/* Materyaller */
+.mat-open { justify-content: flex-start; gap: 10px; min-height: 52px; }
+.mat-menu .mat-cats { flex-wrap: nowrap; overflow-x: auto; margin-top: 4px; padding-bottom: 4px; scrollbar-width: none; }
+.mat-menu .mat-cats .chip, .mat-menu .mat-styles .chip { white-space: nowrap; flex-shrink: 0; }
+.mat-menu .mat-styles { flex-wrap: nowrap; overflow-x: auto; margin-top: 0; padding-bottom: 4px; scrollbar-width: none; }
+.mat-sws { display: flex; align-items: center; gap: 8px; overflow-x: auto; padding: 4px 2px; scrollbar-width: none; flex-shrink: 0; }
+.mat-sw { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--line2); cursor: pointer; padding: 0; }
+.mat-sw.on { outline: 2px solid var(--acc); outline-offset: 2px; border-color: #fff; }
+.mat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.mat-cell { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 6px; border-radius: var(--r2); background: var(--panel); border: 1px solid var(--line); cursor: pointer; }
+.mat-cell:hover, .mat-cell:focus-visible { border-color: var(--acc); }
+.mat-prev { aspect-ratio: 150 / 104; border-radius: 8px; background: #4a4f5a; overflow: hidden; display: flex; }
+.mat-cv { width: 100%; height: 100%; display: block; }
+.mat-name { font-size: .78em; color: var(--tx2); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 18px; }
+.mat-star { position: absolute; right: 4px; bottom: 2px; width: 26px; height: 26px; border: 0; background: none; color: var(--tx3, #8a8f99); cursor: pointer; padding: 3px; }
+.mat-star .ic { width: 18px; height: 18px; }
+.mat-star.on { color: #ffc928; }
+.mat-star.on .ic path { fill: currentColor; }
+.mat-shapes { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; }
+.mat-shape { height: 40px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--tx2); cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 2px; }
+.mat-shape.on { border-color: var(--acc); color: var(--acc); }
+.mat-edit h4 { margin: 4px 0 0; }

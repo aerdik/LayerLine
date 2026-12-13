@@ -3,6 +3,8 @@
 // Koordinatlar katmanın viewBox'ı (vb = [genişlik, yükseklik]) içindedir; katman kutusuna ölçeklenir,
 // böylece logo her boyutta net çizilir.
 
+import { ICONS2 } from './icons2.js';
+
 const NUM = /-?\d*\.?\d+(?:e[-+]?\d+)?/gi;
 const parseCache = new Map();
 
@@ -191,6 +193,8 @@ export const ICONS = [
   { id: 'cami', label: 'Cami', s: ['emlak'], d: P(`M24 56 C24 36 36 26 50 22 C64 26 76 36 76 56 Z`, S.rect(20, 56, 60, 34), S.rect(44, 70, 12, 20, true), S.rect(84, 26, 8, 64), S.poly([[84, 26], [88, 10], [92, 26]]), S.rect(48, 10, 4, 12)) },
   { id: 'deniz', label: 'Deniz', s: ['emlak', 'genel'], d: P(S.circle(70, 26, 12), `M4 56 C16 46 28 46 40 56 C52 66 64 66 76 56 C84 50 90 48 96 50 L96 60 C90 58 84 60 76 66 C64 76 52 76 40 66 C28 56 16 56 4 66 Z`, `M4 76 C16 66 28 66 40 76 C52 86 64 86 76 76 C84 70 90 68 96 70 L96 80 C90 78 84 80 76 86 C64 96 52 96 40 86 C28 76 16 76 4 86 Z`) },
 ];
+// Ek ikonlar (icons2.js): aynı kimlik iki kez olmasın
+for (const ic of ICONS2) if (!ICONS.some(o => o.id === ic.id)) ICONS.push(ic);
 export const iconById = id => ICONS.find(i => i.id === id) || null;
 export const iconsFor = sector => {
   const own = ICONS.filter(i => i.s.includes(sector)), rest = ICONS.filter(i => !i.s.includes(sector));

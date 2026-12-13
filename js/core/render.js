@@ -2,6 +2,7 @@
 import { bgItems, isSolidBg } from './bgfill.js';
 import { NATIVE, isNative, blendInto } from './blend.js';
 import { layoutText, fontString, trackingPx } from './text.js';
+import { genShape } from './matshapes.js';
 import { deg2rad } from './util.js';
 import { aabb } from './geometry.js';
 import { developedSource } from './devcache.js';
@@ -68,7 +69,7 @@ function shapePath(ctx, L) {
       }
       ctx.closePath(); break;
     }
-    case 'path': emitPath(ctx, L.d, w, h, L.vb); break;
+    case 'path': { const g = L.gen && genShape(L.gen, w, h); if (g) emitPath(ctx, g.d, w, h, [g.W, g.H]); else emitPath(ctx, L.d, w, h, L.vb); break; }
     case 'arrow': {
       const hw = Math.min(w * 0.45, h * 1.2), t = h * 0.36;
       ctx.moveTo(x, -t / 2); ctx.lineTo(x + w - hw, -t / 2); ctx.lineTo(x + w - hw, y); ctx.lineTo(x + w, 0);
@@ -213,7 +214,12 @@ export function drawLayerShape(ctx, L, assets) {
     }
     case 'shape': {
       shapePath(ctx, L);
-      if (L.fill && L.fill.on && L.kind !== 'line') { ctx.fillStyle = gradientFor(ctx, L.fill, L.w, L.h); ctx.fill(); }
+      if (L.fill && L.fill.on && L.kind !== 'line') {
+        const fa = L.fill.alpha ?? 1, ga = ctx.globalAlpha;
+        if (fa < 1) ctx.globalAlpha = ga * Math.max(0, fa);
+        ctx.fillStyle = gradientFor(ctx, L.fill, L.w, L.h); ctx.fill();
+        ctx.globalAlpha = ga;
+      }
       if (L.stroke && L.stroke.on && L.stroke.width > 0) {
         ctx.strokeStyle = L.stroke.color; ctx.lineWidth = L.stroke.width; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
       }
@@ -328,7 +334,7 @@ function paintHide(ctx, doc, L, T) {
   ctx.save();
   ctx.translate(L.x, L.y); if (L.rot) ctx.rotate(deg2rad(L.rot));
   const feather = !pixel && L.hide.soft;
-  shapePath(ctx, { ...L, kind: L.kind === 'ellipse' ? 'ellipse' : 'rect' });
+  shapePath(ctx, { ...L, kind: L.kind === 'ellipse' || L.kind === 'path' ? L.kind : 'rect' });
   ctx.clip();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = L.opacity;

@@ -3,6 +3,7 @@
 // Fotoğraf, efektli ya da özel karışımlı katmanlar yüksek çözünürlüklü resim olarak gömülür.
 import { bgItems } from './bgfill.js';
 import { parsePath } from './vector.js';
+import { genShape } from './matshapes.js';
 import { lineToCmds, lineAdvance, pickFace } from './glyphs.js';
 import { trackingPx } from './text.js';
 import { bendPoint } from './curve.js';
@@ -55,8 +56,9 @@ export function shapeCmds(L) {
       return [['M', x, -t / 2], ['L', x + w - hw, -t / 2], ['L', x + w - hw, y], ['L', x + w, 0], ['L', x + w - hw, y + h], ['L', x + w - hw, t / 2], ['L', x, t / 2], ['Z']];
     }
     case 'path': {
-      const vb = L.vb || [100, 100], sx = w / (vb[0] || 100), sy = h / (vb[1] || 100);
-      return mapCmds(parsePath(L.d), (px, py) => [x + px * sx, y + py * sy]);
+      const g = L.gen && genShape(L.gen, w, h);
+      const vb = g ? [g.W, g.H] : (L.vb || [100, 100]), sx = w / (vb[0] || 100), sy = h / (vb[1] || 100);
+      return mapCmds(parsePath(g ? g.d : L.d), (px, py) => [x + px * sx, y + py * sy]);
     }
     default: return rectCmds(w, h, L.radius || 0);
   }
@@ -141,7 +143,11 @@ export function buildDisplayList(doc, { fonts, index, layout, raster, hasFx, isN
         const cmds = mapCmds(shapeCmds(L), (x, y) => apply(m, x, y));
         const fill = L.fill && L.fill.on && L.kind !== 'line' ? paint(L.fill, L.w, L.h, m) : null;
         const stroke = L.stroke && L.stroke.on && L.stroke.width > 0 ? { color: L.stroke.color, width: L.stroke.width, join: 'round', cap: 'round' } : null;
-        if (fill || stroke) items.push({ kind: 'path', cmds, fill, stroke, opacity: L.opacity ?? 1, lid: L.id });
+        const fa = L.fill?.alpha ?? 1;
+        if (fill && stroke && fa < 1) { // yarı saydam dolgu ile tam kontur ayrı çizilir
+          items.push({ kind: 'path', cmds, fill, stroke: null, opacity: (L.opacity ?? 1) * fa, lid: L.id });
+          items.push({ kind: 'path', cmds, fill: null, stroke, opacity: L.opacity ?? 1, lid: L.id });
+        } else if (fill || stroke) items.push({ kind: 'path', cmds, fill, stroke, opacity: (L.opacity ?? 1) * (fill && !stroke ? fa : 1), lid: L.id });
         continue;
       }
     } else notes.add(why);

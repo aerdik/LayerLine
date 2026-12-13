@@ -14,6 +14,7 @@ import { loadAssets } from './assets.js';
 import { SOCIAL_ICONS } from '../core/socialicons.js';
 import { socialIconLayers, nextIconSpot } from '../core/social.js';
 import { kv } from '../core/store.js';
+import { MAT_COUNT } from '../core/materials.js';
 
 // Yazıyı kutusuna gerçekten sığdır (ölçerek küçült)
 export function fitInto(T, maxW, maxH) {
@@ -110,6 +111,8 @@ export async function openAddMenu(ed) {
     h('h4', {}, 'Müşteri bilgisi'),
     info.length ? h('div', { class: 'chips wrap' }, info) : h('p', { class: 'tiny' }, client ? 'Müşteri kartında telefon, adres gibi bilgiler boş.' : 'Çalışmaya müşteri seçilirse telefon, adres, web, Instagram tek dokunuşla eklenir.'),
     h('h4', {}, 'Sosyal medya ve QR'), h('div', { class: 'grid add-grid' }, sosyal),
+    h('h4', {}, 'Materyaller'),
+    h('button', { class: 'btn block mat-open', type: 'button', id: 'add-materials', onclick: done(() => import('./materials.js').then(m => m.openMaterials(ed))) }, icon('star'), h('span', {}, `${MAT_COUNT} rozet, fiyat etiketi, kurdele, balon, ok ve ikon`)),
     h('h4', {}, 'Hazır etiketler'), h('div', { class: 'stk-grid' }, stickers),
     h('p', { class: 'tiny' }, 'Etiketin yazısına iki kez dokunup değiştirebilirsin. Etiket tek parça taşınır; ayırmak için alttaki Ayır.'),
     h('h4', {}, 'Şekil, çizgi, ikon'), h('div', { class: 'grid add-grid' }, sekil),

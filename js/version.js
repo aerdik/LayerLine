@@ -1,6 +1,20 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.32.0';
+export const VERSION = '0.33.0';
 export const CHANGES = [
+  {
+    v: '0.33.0', date: '2026-12-13', title: 'Materyaller: 624 rozet, etiket ve süs',
+    items: [
+      'Ekle › Materyaller: satış rozetleri (SATILIK, KİRALIK, SATILDI, FIRSAT, ACİL, YATIRIMLIK, TAKASLI, KREDİYE UYGUN…), patlamalar, kurdeleler, köşe bantları, fiyat etiketleri, konuşma balonları, oklar, çağrı çizgileri, çerçeveler, konum iğneleri ve ikonlu özellik çipleri',
+      'Emlak, araç, yemek ve kafe, mağaza ve giyim, güzellik, iletişim, özel gün ve mevsim için ayrı gruplar; boş biçimler ve süsler de var',
+      'Hepsi vektör: büyütünce bulanıklaşmaz. Renk “Marka” iken müşterinin renkleriyle gelir; tek dokunuşla kırmızı, sarı, yeşil, altın gibi satış renklerine geçer',
+      '8 stil: Düz, Geçişli, Çizgi, Çıkartma, Sert gölge, Cam, Neon, Kenarlı',
+      'İçindeki yazı düzenlenir: yazı uzayınca kutu da uzar, kısalınca daralır. Genişliği elle değiştirirsen o genişlik korunur',
+      'Seçince alttaki Materyal düğmesi: rengini, stilini ve biçimini değiştir (bant, rozet, patlama, kalkan…), yazı yerinde kalır',
+      'Arama (Türkçe harf yazmasan da bulur), favoriler ve son kullanılanlar',
+      'Tasarımların hepsi Layerline için baştan çizildi; hiçbir markanın çizimi kopyalanmadı',
+      'Eklediğin öğe artık panelin kapatmadığı görünen alanın ortasına konuyor',
+    ],
+  },
   {
     v: '0.32.0', date: '2026-12-13', title: 'Yeni şablon: Arsa / tarla ilanı',
     items: [

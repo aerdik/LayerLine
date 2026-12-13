@@ -28,6 +28,7 @@ import { buildPanels } from './panels.js';
 import { registerCommands, unregisterCommands, runCommand } from './commands.js';
 import { detachOnPatch, fillSlot, refit, emptySlots, flowBoxes } from '../core/tplengine.js';
 import { linkedOf, followTransform, relink, unlink } from '../core/stickers.js';
+import { onMaterialPatch, afterMaterialEdit } from '../core/materials.js';
 import { expandIds, selectionBox, alignUnits, distributeUnits, matchSize, groupIds, ungroupIds, idsInRect } from '../core/arrange.js';
 
 const ROT_OFFSET_PX = 34; // döndürme tutamacının kutudan uzaklığı (ekran pikseli)
@@ -336,8 +337,11 @@ export async function openEditor(app, doc) {
   }
   function undo() { if (!E.hist.canUndo) return; applyState(E.hist.undo()); toast('Geri alındı', { ms: 900 }); }
   function redo() { if (!E.hist.canRedo) return; applyState(E.hist.redo()); toast('Yinelendi', { ms: 900 }); }
-  function patch(id, p, key) { detachOnPatch(findLayer(E.doc, id), p); updateLayer(E.doc, id, p); const L = findLayer(E.doc, id); if (L && L.type === 'text') { syncTextBox(L); reflow(); } if (L && L.fit && ('w' in p || 'h' in p || 'fit' in p)) refit(L); commit(key, { refresh: false }); }
-  function livePatch(id, p) { detachOnPatch(findLayer(E.doc, id), p); updateLayer(E.doc, id, p); const L = findLayer(E.doc, id); if (L && L.type === 'text') { syncTextBox(L); reflow(); } if (L && L.fit && ('w' in p || 'h' in p || 'fit' in p)) refit(L); draw(); }
+  function patch(id, p, key) { const old = { size: findLayer(E.doc, id)?.size }; detachOnPatch(findLayer(E.doc, id), p); updateLayer(E.doc, id, p); const L = findLayer(E.doc, id); if (L && L.type === 'text') { syncTextBox(L); reflow(); } if (L && L.fit && ('w' in p || 'h' in p || 'fit' in p)) refit(L); matPatch(L, p, old); commit(key, { refresh: false }); }
+  function livePatch(id, p) { const old = { size: findLayer(E.doc, id)?.size }; detachOnPatch(findLayer(E.doc, id), p); updateLayer(E.doc, id, p); const L = findLayer(E.doc, id); if (L && L.type === 'text') { syncTextBox(L); reflow(); } if (L && L.fit && ('w' in p || 'h' in p || 'fit' in p)) refit(L); matPatch(L, p, old); draw(); }
+  // Materyal (rozet, etiket, balon…): yazı değişince gövde büyür, renk markaya bağlı kalır
+  function matPatch(L, p, old) { if (L && (L.mat || L.mt) && onMaterialPatch(E.doc, L, p, old, textLayout)) for (const o of E.doc.layers) if (o.link && o.link === L.link && o.type === 'text') syncMatText(o); }
+  function syncMatText(o) { const lay = textLayout(o); o.h = Math.max(lay.height, o.size * 0.5); }
   // Şablondaki saran kutular ve alt alta dizilen yazılar: yazı değişince düzen kendini toplar
   function reflow() { if (E.doc.layers.some(L => L.hug || L.stack)) flowBoxes(E.doc, textLayout); }
   // Tuvalde elle taşıma/boyutlandırma sonrası: şablon bağlantısını kullanıcının yaptığına uydur
@@ -355,6 +359,7 @@ export async function openEditor(app, doc) {
       else if (kind !== 'rotate') L.cbox = [L.x - L.w / 2, L.y - L.h / 2, L.w, L.h];
     }
     if (L.fit && L.assetId) refit(L);
+    if ((L.mat || L.mt) && L.link && afterMaterialEdit(E.doc, L, kind, textLayout)) invalidateTextCache();
   }
   function syncTextBox(L) {
     if (L.autoW !== false) { // kutu yazıya sarılsın (tek tıkla eklenen başlıklar için)
@@ -366,7 +371,7 @@ export async function openEditor(app, doc) {
   }
 
   // ---------- Ekleme ----------
-  function centerOfView() { const c = screenToDoc(E.view, E.w / 2, E.h / 2); return { x: clamp(c.x, 0, E.doc.w), y: clamp(c.y, 0, E.doc.h) }; }
+  function centerOfView() { const c = screenToDoc(E.view, (E.w - (E.cover?.r || 0)) / 2, (E.h - (E.cover?.b || 0)) / 2); return { x: clamp(c.x, 0, E.doc.w), y: clamp(c.y, 0, E.doc.h) }; }
   async function addPhoto(kind = 'photo') {
     const files = await pickFiles({ accept: kind === 'logo' ? 'image/png,image/svg+xml,image/webp,image/*' : 'image/*', multiple: kind !== 'logo' });
     return addPhotoFiles(files, kind);
@@ -811,7 +816,7 @@ export async function openEditor(app, doc) {
 
   function api() {
     return {
-      get doc() { return E.doc; }, get view() { return { ...E.view, w: E.w, h: E.h, cover: { ...E.cover } }; }, selected, select, commit, patch, livePatch, draw, undo, redo, addText, addShape, addHide, addPhoto, duplicate, del, unlinkSel, openAdd: () => openAdd(), arrange, align,
+      get doc() { return E.doc; }, get view() { return { ...E.view, w: E.w, h: E.h, cover: { ...E.cover } }; }, selected, select, commit, patch, livePatch, draw, undo, redo, addText, addShape, addHide, addPhoto, duplicate, del, unlinkSel, openAdd: () => openAdd(), arrange, align, center: () => centerOfView(), openMaterials: o => import('./materials.js').then(m => m.openMaterials(api(), o)),
       get multi() { return E.msel ? multiIds() : null; }, startMulti, endMulti, selectAll, alignSel, distributeSel, matchSel, groupSel, ungroupSel, savePartSel, placePart: p => placePartById(p),
       syncTextBox, fit, openExport, rename, flush, refreshFonts: () => onFonts(), addPhotoFiles,
       replaceImage: async () => {
@@ -860,7 +865,7 @@ export async function openEditor(app, doc) {
       for (const L of E.doc.layers) if (L.type === 'text' && L.text) { const r = formatText(L.text); if (r.changes) { L.text = r.text; syncTextBox(L); n += r.changes; } }
       if (n) { invalidateTextCache(); commit('numfmt'); toast(`${n} yer düzeltildi`); } else toast('Biçimlenecek fiyat ya da ölçü bulunamadı');
     },
-    'add-menu': () => openAdd(), 'add-sticker': () => openAdd(), 'add-contact': () => openAdd(), 'unlink': () => unlinkSel(), 'add-rect': () => addShape('rect'), 'add-ellipse': () => addShape('ellipse'), 'add-line': () => addShape('line'), 'add-star': () => addShape('star'), 'add-arrow': () => addShape('arrow'), 'add-triangle': () => addShape('triangle'),
+    'add-menu': () => openAdd(), 'add-sticker': () => openAdd(), 'add-materials': () => import('./materials.js').then(m => m.openMaterials(api())), 'add-contact': () => openAdd(), 'unlink': () => unlinkSel(), 'add-rect': () => addShape('rect'), 'add-ellipse': () => addShape('ellipse'), 'add-line': () => addShape('line'), 'add-star': () => addShape('star'), 'add-arrow': () => addShape('arrow'), 'add-triangle': () => addShape('triangle'),
     'undo': () => undo(), 'redo': () => redo(), 'duplicate': () => duplicate(), 'delete': () => del(),
     'layers': () => panels.showTab('layers', true), 'canvas-size': () => { select(null); panels.showTab('props', true); panels.focus('canvas-size'); },
     'bg-color': () => { select(null); panels.showTab('props', true); panels.focus('bg'); },
