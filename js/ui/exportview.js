@@ -10,6 +10,7 @@ import { clone, debounce, formatBytes, rgba } from '../core/util.js';
 import { fullResAssets, cache as assetCache, importImage, loadAssets } from './assets.js';
 import { shareOrDownload, copyText } from './share.js';
 import { getClient } from '../core/clients.js';
+import { captionFacts, writeCaption, suggestHashtags, TONES } from '../core/captionwriter.js';
 
 const MAX_PIXELS = 16.7e6; // iPhone Safari tuval sınırı
 const POS_LABEL = { tl: '↖', tc: '↑', tr: '↗', ml: '←', c: '•', mr: '→', bl: '↙', bc: '↓', br: '↘' };
@@ -20,6 +21,7 @@ export async function openExport(app, docIn) {
   const doc = { ...docIn, layers: docIn.layers.filter(L => !(!L.assetId && (L.slot || (L.type === 'logo' && !L.wm)))) };
   const client = docIn.clientId ? await getClient(docIn.clientId).catch(() => null) : null;
   const vars = { musteri: client?.name || '' };
+  const cw = { tone: 'detayli', emoji: true, variant: -1, ...((await kv.get('captionWriter').catch(() => null)) || {}) }; cw.variant = -1;
   const saved = (await kv.get('exportLast').catch(() => null)) || {};
   const opt = { ...clone(EXPORT_DEFAULTS), ...clone(saved), watermark: { ...EXPORT_DEFAULTS.watermark, ...(saved.watermark || {}) }, sharpen: { ...EXPORT_DEFAULTS.sharpen, ...(saved.sharpen || {}) } };
   opt.caption = doc.caption || '';
@@ -104,7 +106,17 @@ export async function openExport(app, docIn) {
     const cap = h('textarea', { class: 'inp', rows: 4, placeholder: 'Gönderi açıklaması ve etiketler (isteğe bağlı)', oninput: () => { opt.caption = captionTrim(cap.value); capInfo.textContent = `${opt.caption.length} / 2200`; refreshPreviewSoon(); } });
     cap.value = opt.caption;
     const capInfo = h('span', { class: 'tiny grow' }, `${opt.caption.length} / 2200`);
-    opts.append(h('h4', {}, 'Açıklama'), cap, h('div', { class: 'row' }, capInfo, btn('Panoya kopyala', async () => { toast((await copyText(opt.caption)) ? 'Açıklama kopyalandı' : 'Kopyalanamadı', { kind: 'ok' }); }, { icon: 'clipboard', cls: 'sm' })));
+    const setCap = v => { opt.caption = captionTrim(v); cap.value = opt.caption; capInfo.textContent = `${opt.caption.length} / 2200`; refreshPreviewSoon(); persistOpts(); };
+    const facts = () => captionFacts(docIn);
+    const writeNow = () => { cw.variant++; kv.set('captionWriter', { tone: cw.tone, emoji: cw.emoji }).catch(() => {}); setCap(writeCaption({ facts: facts(), client, tone: cw.tone, emoji: cw.emoji, variant: cw.variant })); };
+    const writer = h('div', { class: 'capwriter', id: 'ex-capwriter' },
+      h('div', { class: 'tiny' }, 'Tasarımdaki başlık, fiyat, konum ve özelliklerden; müşteri kartındaki telefon, adres, kapanış yazısı ve etiketlerden açıklama yazar. Her basışta başka bir cümle dener.'),
+      Object.assign(segmented(TONES, cw.tone, v => { cw.tone = v; }), { id: 'ex-cap-tone' }),
+      Object.assign(toggle('Emoji kullan', cw.emoji, v => { cw.emoji = v; }), { id: 'ex-cap-emoji' }),
+      h('div', { class: 'row' },
+        btn(opt.caption ? 'Yeniden yaz' : 'Açıklama yaz', () => writeNow(), { icon: 'sparkle', cls: 'sm primary', id: 'ex-cap-write' }),
+        btn('Sadece etiket ekle', () => { const tags = suggestHashtags({ facts: facts(), client, max: 20 }).filter(t => !opt.caption.toLocaleLowerCase('tr-TR').split(/\s+/).includes(t)); if (!tags.length) { toast('Eklenecek yeni etiket yok'); return; } setCap((opt.caption ? opt.caption.trimEnd() + '\n\n' : '') + tags.join(' ')); }, { icon: 'hash', cls: 'sm', id: 'ex-cap-tags' })));
+    opts.append(h('h4', {}, 'Açıklama'), writer, cap, h('div', { class: 'row' }, capInfo, btn('Panoya kopyala', async () => { toast((await copyText(opt.caption)) ? 'Açıklama kopyalandı' : 'Kopyalanamadı', { kind: 'ok' }); }, { icon: 'clipboard', cls: 'sm' })));
     opts.append(h('div', { class: 'tiny' }, 'Kaydedilen dosyalara konum ve cihaz bilgisi (EXIF) eklenmez. Renkler sRGB olarak kaydedilir; Instagram’da renk kayması olmaz.'));
     // Düğmeler
     // Onay etiketi

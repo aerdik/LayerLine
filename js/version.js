@@ -1,6 +1,18 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.15.1';
+export const VERSION = '0.16.0';
 export const CHANGES = [
+  {
+    v: '0.16.0', date: '2026-12-13', title: 'Kolaj, açıklama yazıcı, damlalık ve yeni arka planlar',
+    items: [
+      'Kolaj: 2–9 fotoğrafı tek seferde seç, 26 hazır düzenden birini seç; aralık, kenar payı ve köşe yuvarlaklığı ayarlanır (Ekle › Kolaj)',
+      'Kolajda fotoğraf sayısı artırılıp azaltılır, sırası karıştırılır, boş hücreye dokununca fotoğraf eklenir',
+      'Açıklama ve etiket yazıcı: ilan bilgilerinden ve müşteri kartından Instagram açıklaması yazar; kısa, detaylı, samimi ve kurumsal ton (Paylaş › Açıklama)',
+      'Etiket önerisi: müşterinin kendi etiketleri, şehir ve sektör etiketleri; aynı etiket iki kez eklenmez',
+      'Damlalık: renk seçen her yerde, tuvalden dokunarak renk al',
+      'Arka plan: düz renk yanında renk geçişli, dairesel ve 8 desenli arka plan; 8 hazır renk geçişi. SVG, PDF ve EPS çıktısında da korunur',
+      'Bir çalışmadan diğerine geçince eski panellerin açık kalması düzeltildi',
+    ],
+  },
   {
     v: '0.15.1', date: '2026-12-13', title: 'Onay e-postası ve Google Drive düzeltmeleri',
     items: [

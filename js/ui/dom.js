@@ -115,6 +115,11 @@ export function segmented(options, value, onChange, { cls = '' } = {}) {
   return wrap;
 }
 
+// Damlalık: editör açıkken tuvalden renk almayı sağlayan işlev (editör kaydeder)
+let eyedropFn = null;
+export function setEyedropper(fn) { eyedropFn = fn; }
+export const hasEyedropper = () => !!eyedropFn;
+
 export function colorField(label, value, onInput, onChange, { swatches = [] } = {}) {
   // Şablon renkleri saydamlık içerebilir (#rrggbbaa): renk seçici 6 haneyi düzenler, saydamlık korunur
   value = String(value || '#000000');
@@ -131,7 +136,9 @@ export function colorField(label, value, onInput, onChange, { swatches = [] } = 
     else hex.value = c.value;
   });
   const sw = swatches.length ? h('div', { class: 'swatches' }, swatches.map(s => { const b = h('button', { type: 'button', class: 'swatch', style: { background: s }, title: s, 'aria-label': s }); b.addEventListener('click', () => { c.value = s; hex.value = s; onInput(out(s)); onChange && onChange(out(s)); }); return b; })) : null;
-  return h('div', { class: 'color-field' }, h('span', { class: 'lbl' }, label), h('div', { class: 'row' }, c, hex, alpha ? h('span', { class: 'tiny' }, '%' + Math.round(parseInt(alpha, 16) / 2.55)) : null), sw);
+  const pick = eyedropFn ? iconBtn('eyedrop', 'Tuvalden renk al', async () => { const fn = eyedropFn; if (!fn) return; const v = await fn().catch(() => null); if (!v) return; c.value = v; hex.value = v; onInput(out(v)); onChange && onChange(out(v)); }) : null;
+  if (pick) pick.classList.add('eyedrop-btn');
+  return h('div', { class: 'color-field' }, h('span', { class: 'lbl' }, label), h('div', { class: 'row' }, c, hex, pick, alpha ? h('span', { class: 'tiny' }, '%' + Math.round(parseInt(alpha, 16) / 2.55)) : null), sw);
 }
 
 export function field(label, input) { return h('label', { class: 'field' }, h('span', { class: 'lbl' }, label), input); }

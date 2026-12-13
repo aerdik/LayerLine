@@ -1,5 +1,5 @@
 // Katmanlı editör: tuval, dokunmatik hareketler, seçim tutamaçları, geri al, otomatik kayıt.
-import { h, $, icon, btn, iconBtn, toast, confirmBox, promptBox, pickFiles, segmented } from './dom.js';
+import { h, $, icon, btn, iconBtn, toast, confirmBox, promptBox, pickFiles, segmented, setEyedropper } from './dom.js';
 import { renderDoc, textLayout, invalidateTextCache, renderToCanvas } from '../core/render.js';
 import { History } from '../core/history.js';
 import {
@@ -98,6 +98,7 @@ export async function openEditor(app, doc) {
   E.panels = panels;
   const root = h('div', { class: 'view ed' + (app.settings.railSide === 'bottom' ? ' rail-bottom' : '') }, top, stage, panels.dock, tools);
   app.mount(root);
+  app._cleanup = () => destroy(); // başka bir çalışma doğrudan açılırsa bu editör düzgün kapansın
 
   // ---------- Çizim ----------
   function resize() {
@@ -139,6 +140,29 @@ export async function openEditor(app, doc) {
     } catch (e) { console.warn('masa', e); } finally { emptyBusy = false; }
   }
   // Sürükle bırak: Fotoğraflar uygulamasından ya da dosyalardan tuvale
+  // Damlalık: renk alanındaki damla düğmesine basınca tuvale dokunulan yerin rengi alınır
+  function pickColor() {
+    return new Promise(resolve => {
+      const s = Math.min(1, 2048 / Math.max(E.doc.w, E.doc.h));
+      let snap; try { snap = renderToCanvas(E.doc, E.assets, Math.max(1, Math.round(E.doc.w * s)), Math.max(1, Math.round(E.doc.h * s))); } catch { return resolve(null); }
+      const sx = snap.getContext('2d', { willReadFrequently: true });
+      const at = (cx, cy) => {
+        const r = cv.getBoundingClientRect(), d = screenToDoc(E.view, cx - r.left, cy - r.top);
+        if (d.x < 0 || d.y < 0 || d.x >= E.doc.w || d.y >= E.doc.h) return null;
+        const px = sx.getImageData(Math.min(snap.width - 1, Math.floor(d.x * s)), Math.min(snap.height - 1, Math.floor(d.y * s)), 1, 1).data;
+        return '#' + [px[0], px[1], px[2]].map(v => v.toString(16).padStart(2, '0')).join('');
+      };
+      const dot = h('div', { class: 'eyedrop-dot' }), tip = h('div', { class: 'eyedrop-tip' }, 'Rengini almak istediğin yere dokun', btn('Vazgeç', () => done(null), { cls: 'sm', id: 'eyedrop-cancel' }));
+      const ov = h('div', { class: 'eyedrop-ov', id: 'eyedrop-ov' }, dot, tip);
+      const show = e => { const v = at(e.clientX, e.clientY), r = stage.getBoundingClientRect(); dot.style.left = (e.clientX - r.left) + 'px'; dot.style.top = (e.clientY - r.top) + 'px'; dot.style.background = v || 'transparent'; dot.classList.toggle('on', !!v); return v; };
+      ov.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; ov.setPointerCapture?.(e.pointerId); show(e); });
+      ov.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'touch') show(e); });
+      ov.addEventListener('pointerup', e => { if (e.target.closest('button')) return; const v = show(e); if (v) done(v); });
+      function done(v) { ov.remove(); document.body.classList.remove('eyedropping'); setEyedropper(pickColor); resolve(v); if (v) toast('Renk alındı: ' + v, { kind: 'ok' }); }
+      document.body.classList.add('eyedropping'); stage.append(ov);
+    });
+  }
+  setEyedropper(pickColor);
   stage.addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; stage.classList.add('dropping'); } });
   stage.addEventListener('dragleave', e => { if (e.target === stage || !stage.contains(e.relatedTarget)) stage.classList.remove('dropping'); });
   stage.addEventListener('drop', e => { stage.classList.remove('dropping'); const fs = e.dataTransfer?.files; if (fs && fs.length) { e.preventDefault(); addPhotoFiles(fs); } });
@@ -671,7 +695,10 @@ export async function openEditor(app, doc) {
   document.fonts?.addEventListener?.('loadingdone', onFonts);
 
   function destroy() {
-    E.destroyed = true; ro.disconnect();
+    if (E.destroyed) return;
+    if (app._cleanup) app._cleanup = null;
+    E.destroyed = true; ro.disconnect(); setEyedropper(null);
+    document.querySelectorAll('.sheet-wrap.ed-sheet, #eyedrop-ov').forEach(w => w.remove()); document.body.classList.remove('eyedropping'); // açık panel eski çalışmaya bağlı kalmasın
     document.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', onHide);
     document.fonts?.removeEventListener?.('loadingdone', onFonts);
     unregisterCommands('editor');
@@ -733,7 +760,7 @@ export async function openEditor(app, doc) {
     'add-icon': () => import('./logo.js').then(m => m.openIconPicker(api())), 'add-social': () => import('./social.js').then(m => m.openSocial(api())), 'add-qr': () => import('./qr.js').then(m => m.openQR(api())), 'vectorize': () => import('./logo.js').then(m => m.openVectorize(api())), 'logo-kit': () => import('./logo.js').then(m => m.openLogoKit(api())), 'logo-studio': () => toolFns.logostudio(), 'logo-starter': () => import('./logo.js').then(m => m.openLogoStarter(app, { clientId: E.doc.clientId })),
     'export-vector': () => import('./vexportui.js').then(m => m.openVectorExport(api())), 'logo-package': () => import('./logo.js').then(m => m.openLogoKit(api())),
     'text-to-shape': () => import('./vectortools.js').then(m => m.textToShape(api())), 'shape-combine': () => import('./vectortools.js').then(m => m.openCombine(api())),
-    'pen': () => import('./vectortools.js').then(m => m.openPen(api())), 'parcel': () => import('./parcel.js').then(m => m.openParcel(api(), null)), 'plate': () => import('./plate.js').then(m => m.openPlate(api())), 'floorplan': () => import('./floorplan.js').then(m => m.openFloorPlan(api())), 'mockups': () => import('./mockups.js').then(m => m.openMockups(api())),
+    'pen': () => import('./vectortools.js').then(m => m.openPen(api())), 'parcel': () => import('./parcel.js').then(m => m.openParcel(api(), null)), 'plate': () => import('./plate.js').then(m => m.openPlate(api())), 'floorplan': () => import('./floorplan.js').then(m => m.openFloorPlan(api())), 'collage': () => import('./collage.js').then(m => m.openCollage(api())), 'mockups': () => import('./mockups.js').then(m => m.openMockups(api())),
     'hide-area': () => addHide('blur'), 'effects': () => panels.focusLayerSetting('effects'),
     'multi-select': () => startMulti(), 'group': () => { if (!E.msel) startMulti(); else groupSel(); }, 'distribute': () => { if (!E.msel) startMulti(); else distributeSel('x'); }, 'save-part': () => savePartSel(), 'my-parts': () => openAdd(),
     'front': () => arrange('front'), 'back': () => arrange('back'), 'gradient-text': () => panels.focusLayerSetting('fill'),

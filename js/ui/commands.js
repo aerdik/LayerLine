@@ -109,6 +109,7 @@ export const COMMANDS = [
   { id: 'grass', title: 'Çim yeşillendirme', icon: 'palette', where: 'Fotoğrafı seç › İleri › Çim yeşillendirme', keywords: 'çim yeşil bahçe kuru çimen' },
   { id: 'recolor', title: 'Renk değiştirme (duvar, araba…)', icon: 'palette', where: 'Fotoğrafı seç › İleri › Renk değiştirme', keywords: 'renk değiştir duvar boya araba kıyafet' },
   { id: 'upscale', title: 'Fotoğrafı büyüt (2 kat)', icon: 'move', where: 'Fotoğrafı seç › İleri › Büyütme', keywords: 'büyüt çözünürlük küçük fotoğraf netleştir upscale' },
+  { id: 'collage', title: 'Kolaj (çok fotoğraf, hazır düzen)', icon: 'collage', where: 'Ekle › Kolaj', keywords: 'kolaj collage ızgara grid çoklu fotoğraf birleştir yan yana mozaik düzen çerçeve 2li 3lü 4lü albüm' },
   { id: 'floorplan', title: 'Kat planı (oda ölçüleriyle)', icon: 'grid', where: 'Ekle › Kat planı ya da Başlangıç › Kat planı', keywords: 'kat planı plan kroki oda metrekare m2 daire salon mutfak yatak odası banyo ölçü çizim emlak' },
   { id: 'plate', title: 'Plaka kapat (dokun, bulsun)', icon: 'blur', where: 'Fotoğrafı seç › Plaka ya da Ekle › Plaka kapat', keywords: 'plaka kapat kapama gizle bulanık piksel logo galeri araba otomobil araç sansür numara' },
   { id: 'hide-area', title: 'Plaka / yüz gizleme', icon: 'blur', where: 'Araçlar › Şekil › Gizle', keywords: 'plaka yüz bulanık piksel sansür gizle numara' },

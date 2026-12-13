@@ -1,6 +1,7 @@
 // Vektör dışa aktarma: belgeyi çizim listesine çevirir, sonra PDF, SVG veya EPS olarak yazar.
 // Şekiller ve yazılar gerçek vektördür (yazılar çizgiye çevrilir, yazı tipi gerekmez).
 // Fotoğraf, efektli ya da özel karışımlı katmanlar yüksek çözünürlüklü resim olarak gömülür.
+import { bgItems } from './bgfill.js';
 import { parsePath } from './vector.js';
 import { lineToCmds, lineAdvance, pickFace } from './glyphs.js';
 import { trackingPx } from './text.js';
@@ -124,7 +125,7 @@ export function textItems(L, { fonts, index, layout, fallback = null }) {
 // raster(L) → { canvas|data, x, y, w, h } (belge koordinatında, eksene hizalı) — tarayıcıda render.js ile yapılır.
 export function buildDisplayList(doc, { fonts, index, layout, raster, hasFx, isNative, fallback = null, includeBg = true } = {}) {
   const items = [], notes = new Set();
-  if (includeBg && !doc.bg.transparent) items.push({ kind: 'path', cmds: [['M', 0, 0], ['L', doc.w, 0], ['L', doc.w, doc.h], ['L', 0, doc.h], ['Z']], fill: { type: 'solid', color: doc.bg.color || '#ffffff' }, opacity: 1, bg: true });
+  if (includeBg && !doc.bg.transparent) items.push(...bgItems(doc));
   for (const L of doc.layers) {
     if (!L.visible || L.opacity <= 0) continue;
     if (L.type !== 'text' && L.type !== 'shape' && L.type !== 'image' && L.type !== 'logo') continue;
@@ -302,6 +303,10 @@ export function toSVG(list, { box = pageBox(list), title = 'Layerline', imageDat
       const id = 'g' + gi++, f = it.fill;
       defs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${num(f.x1)}" y1="${num(f.y1)}" x2="${num(f.x2)}" y2="${num(f.y2)}"><stop offset="0" stop-color="${esc(f.color)}"/><stop offset="1" stop-color="${esc(f.color2)}"/></linearGradient>`);
       fill = `url(#${id})`;
+    } else if (it.fill && it.fill.type === 'radial') {
+      const id = 'g' + gi++, f = it.fill;
+      defs.push(`<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${num(f.cx)}" cy="${num(f.cy)}" r="${num(f.r)}"><stop offset="0" stop-color="${esc(f.color)}"/><stop offset="1" stop-color="${esc(f.color2)}"/></radialGradient>`);
+      fill = `url(#${id})`;
     } else if (it.fill) fill = esc(it.fill.color);
     const st = it.stroke ? ` stroke="${esc(it.stroke.color)}" stroke-width="${num(it.stroke.width)}" stroke-linejoin="${it.stroke.join || 'round'}" stroke-linecap="${it.stroke.cap || 'round'}"` : '';
     body.push(`<path d="${cmdsToSvgD(it.cmds)}" fill="${fill}"${st}${op}/>`);
@@ -331,7 +336,7 @@ export async function toPDF(list, { box = pageBox(list), title = 'Layerline', pp
       s += `${num(it.w)} 0 0 ${num(-it.h)} ${num(it.x)} ${num(it.y + it.h)} cm /${name} Do\n`;
     } else {
       const p = pathOps(it.cmds);
-      if (it.fill && it.fill.type === 'linear') {
+      if (it.fill && (it.fill.type === 'linear' || it.fill.type === 'radial')) {
         const name = `P${pats.length}`; pats.push({ name, f: it.fill });
         s += `${p}\n/Pattern cs /${name} scn\n`;
       } else if (it.fill) s += `${p}\n${rgb01(it.fill.color).join(' ')} rg\n`;
@@ -353,7 +358,8 @@ export async function toPDF(list, { box = pageBox(list), title = 'Layerline', pp
   if (pats.length) {
     const ents = pats.map(({ name, f }) => {
       const fn = add(`<< /FunctionType 2 /Domain [0 1] /C0 [${rgb01(f.color).join(' ')}] /C1 [${rgb01(f.color2).join(' ')}] /N 1 >>`);
-      const sh = add(`<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [${[f.x1, f.y1, f.x2, f.y2].map(num).join(' ')}] /Function ${fn} 0 R /Extend [true true] >>`);
+      const sh = f.type === 'radial' ? add(`<< /ShadingType 3 /ColorSpace /DeviceRGB /Coords [${[f.cx, f.cy, 0, f.cx, f.cy, f.r].map(num).join(' ')}] /Function ${fn} 0 R /Extend [true true] >>`)
+        : add(`<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [${[f.x1, f.y1, f.x2, f.y2].map(num).join(' ')}] /Function ${fn} 0 R /Extend [true true] >>`);
       return `/${name} ${add(`<< /PatternType 2 /Shading ${sh} 0 R /Matrix [${ctm}] >>`)} 0 R`;
     });
     res.push('/Pattern << ' + ents.join(' ') + ' >>');
@@ -429,6 +435,9 @@ export async function toEPS(list, { box = pageBox(list), title = 'Layerline', pp
     if (it.fill && it.fill.type === 'linear') {
       const f = it.fill;
       L.push('gsave', 'newpath ' + p, 'clip newpath', `<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [${[f.x1, f.y1, f.x2, f.y2].map(num).join(' ')}] /Function << /FunctionType 2 /Domain [0 1] /C0 [${rgb01(f.color).join(' ')}] /C1 [${rgb01(f.color2).join(' ')}] /N 1 >> /Extend [true true] >> shfill`, 'grestore');
+    } else if (it.fill && it.fill.type === 'radial') {
+      const f = it.fill;
+      L.push('gsave', 'newpath ' + p, 'clip newpath', `<< /ShadingType 3 /ColorSpace /DeviceRGB /Coords [${[f.cx, f.cy, 0, f.cx, f.cy, f.r].map(num).join(' ')}] /Function << /FunctionType 2 /Domain [0 1] /C0 [${rgb01(f.color).join(' ')}] /C1 [${rgb01(f.color2).join(' ')}] /N 1 >> /Extend [true true] >> shfill`, 'grestore');
     } else if (it.fill) L.push('newpath ' + p, `${rgb01(it.fill.color).join(' ')} setrgbcolor fill`);
     if (it.stroke) L.push('newpath ' + p, `${rgb01(it.stroke.color).join(' ')} setrgbcolor ${num(it.stroke.width)} setlinewidth ${it.stroke.join === 'miter' ? 0 : 1} setlinejoin ${it.stroke.cap === 'butt' ? 0 : 1} setlinecap stroke`);
   }

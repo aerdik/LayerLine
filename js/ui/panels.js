@@ -7,6 +7,7 @@ import { bgStats, legibility, fitSize } from '../core/legible.js';
 import { createShapeLayer, addLayer } from '../core/doc.js';
 import { debounce, clamp } from '../core/util.js';
 import { splitSpec } from '../core/split.js';
+import { BG_KINDS, BG_PATTERNS, BG_PRESETS, normBg, bgAverage } from '../core/bgfill.js';
 import { openDevelop, adjustClip, pasteInto, compactAdjust, autoParts, autoFor } from './develop.js';
 import { cache as assetCache } from './assets.js';
 import { fxSection } from './fxpanel.js';
@@ -167,7 +168,25 @@ export function buildPanels(E, ed) {
       pane.append(h('div', { class: 'btnrow' }, btn('Parça çıkar', () => setCols(sp.cols - 1), { icon: 'minus', cls: 'sm', id: 'set-parts-minus' }), h('b', { class: 'grow', style: { textAlign: 'center' } }, `${sp.cols} parça`), btn('Parça ekle', () => setCols(sp.cols + 1), { icon: 'plus', cls: 'sm', id: 'set-parts-plus' })));
     }
     pane.append(h('h4', { id: 'set-bg' }, 'Arka plan'));
-    pane.append(colorField('Renk', d.bg.color, v => { d.bg.color = v; d.bg.transparent = false; ed.draw(); }, () => ed.commit('bg'), { swatches: SW }));
+    const bgBox = h('div', { class: 'bgbox', id: 'bg-box' });
+    const drawBg = () => {
+      const b = normBg(d.bg), kind = d.bg.kind || 'solid';
+      const set = (p, draw = true) => { Object.assign(d.bg, p); if (p.kind || p.color || p.color2) d.bg.transparent = false; if (draw) ed.draw(); };
+      const commit = () => ed.commit('bg');
+      bgBox.replaceChildren(h('div', { id: 'bg-kind' }, segmented(BG_KINDS, kind, v => { set({ kind: v, color2: d.bg.color2 || (v === 'pattern' ? '#000000' : '#1b1f27') }); commit(); drawBg(); }, { cls: 'full' })));
+      bgBox.append(colorField(kind === 'solid' ? 'Renk' : kind === 'pattern' ? 'Zemin rengi' : 'Başlangıç rengi', d.bg.color, v => set({ color: v }), commit, { swatches: SW }));
+      if (kind !== 'solid') bgBox.append(colorField(kind === 'pattern' ? 'Desen rengi' : 'Bitiş rengi', b.color2, v => set({ color2: v }), commit, { swatches: SW }));
+      if (kind === 'linear') bgBox.append(slider({ label: 'Açı', value: b.angle, min: 0, max: 359, unit: '°', onInput: v => set({ angle: v }), onChange: commit }));
+      if (kind === 'radial') bgBox.append(h('div', { class: 'grid2' }, slider({ label: 'Merkez yatay', value: Math.round(b.cx * 100), min: 0, max: 100, unit: '%', onInput: v => set({ cx: v / 100 }), onChange: commit }), slider({ label: 'Merkez dikey', value: Math.round(b.cy * 100), min: 0, max: 100, unit: '%', onInput: v => set({ cy: v / 100 }), onChange: commit })));
+      if (kind === 'pattern') {
+        bgBox.append(h('div', { class: 'chips bg-patterns', id: 'bg-patterns' }, BG_PATTERNS.map(pt => btn(pt.label, () => { set({ pattern: pt.id }); commit(); drawBg(); }, { cls: 'sm chip' + (b.pattern === pt.id ? ' on' : ''), id: 'bg-pat-' + pt.id }))),
+          slider({ label: 'Desen boyu', value: Math.round(b.scale * 100), min: 30, max: 400, unit: '%', onInput: v => set({ scale: v / 100 }), onChange: commit }),
+          slider({ label: 'Desen gücü', value: Math.round(b.strength * 100), min: 5, max: 100, unit: '%', onInput: v => set({ strength: v / 100 }), onChange: commit }));
+      }
+      if (kind === 'linear' || kind === 'radial') bgBox.append(h('div', { class: 'lbl' }, 'Hazır geçişler'), h('div', { class: 'bg-presets', id: 'bg-presets' }, BG_PRESETS.filter(x => x.kind === kind || kind === 'linear').map((pr, i) => h('button', { type: 'button', class: 'bg-preset', id: 'bg-preset-' + i, 'aria-label': 'Hazır geçiş ' + (i + 1), style: { background: pr.kind === 'radial' ? `radial-gradient(circle, ${pr.color}, ${pr.color2})` : `linear-gradient(${(pr.angle + 90) % 360}deg, ${pr.color}, ${pr.color2})` }, onclick: () => { set({ ...pr }); commit(); drawBg(); } }))));
+    };
+    drawBg();
+    pane.append(bgBox);
     pane.append(toggle('Saydam arka plan (PNG için)', d.bg.transparent, v => { d.bg.transparent = v; ed.commit(); }));
   }
 
@@ -417,7 +436,7 @@ export function buildPanels(E, ed) {
       list.append(row);
     }
     const bg = h('li', { class: 'lrow bgrow' + (!sel ? ' sel' : ''), onclick: () => { ed.select(null); showTab('props', !isLand() && !!openSheet); } },
-      h('span', { class: 'grip', style: { visibility: 'hidden' } }, icon('move')), h('div', { class: 'lth', style: { background: d.bg.transparent ? 'repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0/12px 12px' : d.bg.color } }),
+      h('span', { class: 'grip', style: { visibility: 'hidden' } }, icon('move')), h('div', { class: 'lth', style: { background: d.bg.transparent ? 'repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0/12px 12px' : bgCss(d.bg) } }),
       h('div', { class: 'lname' }, h('b', {}, 'Arka plan'), h('small', {}, `${d.w}×${d.h}`)));
     list.append(bg);
     const head = h('div', { class: 'pane-title' }, icon('layers'), `Katmanlar (${d.layers.length})`);
@@ -547,4 +566,12 @@ export function buildPanels(E, ed) {
   function refresh() { if (!ed.multi && openSheet?.multi) { openSheet.close(); openSheet = null; } renderQuick(); renderProps(); renderLayers(); }
   place();
   return { dock, refresh, refreshLayers, showTab, editText, openFontSheet, openShapePicker, focusLayerSetting, focus };
+}
+
+// Katman listesindeki arka plan küçük resmi
+function bgCss(bg) {
+  const b = normBg(bg);
+  if (b.kind === 'linear') return `linear-gradient(${(b.angle + 90) % 360}deg, ${b.color}, ${b.color2})`;
+  if (b.kind === 'radial') return `radial-gradient(circle at ${b.cx * 100}% ${b.cy * 100}%, ${b.color}, ${b.color2})`;
+  return b.kind === 'pattern' ? bgAverage(b) : b.color;
 }

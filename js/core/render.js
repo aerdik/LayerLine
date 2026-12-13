@@ -1,4 +1,5 @@
 // Çizim motoru: belgeyi bir canvas bağlamına çizer. Editör, küçük resim ve dışa aktarma aynı motoru kullanır.
+import { bgItems, isSolidBg } from './bgfill.js';
 import { NATIVE, isNative, blendInto } from './blend.js';
 import { layoutText, fontString, trackingPx } from './text.js';
 import { deg2rad } from './util.js';
@@ -230,6 +231,29 @@ export function paintLayer(ctx, L, assets) {
   drawWithEffects(ctx, L, assets, drawLayerShape, box);
 }
 
+// Arka plan: düz renk, geçiş ya da desen (bgfill.js ile vektör dışa aktarmayla aynı liste)
+const bgPathCache = new Map();
+function cmdsPath(cmds) {
+  const p = new Path2D();
+  for (const c of cmds) { if (c[0] === 'M') p.moveTo(c[1], c[2]); else if (c[0] === 'L') p.lineTo(c[1], c[2]); else if (c[0] === 'C') p.bezierCurveTo(c[1], c[2], c[3], c[4], c[5], c[6]); else if (c[0] === 'Q') p.quadraticCurveTo(c[1], c[2], c[3], c[4]); else if (c[0] === 'Z') p.closePath(); }
+  return p;
+}
+export function paintBg(ctx, doc) {
+  const bg = doc.bg;
+  if (isSolidBg(bg)) { ctx.fillStyle = bg.color; ctx.fillRect(0, 0, doc.w, doc.h); return; }
+  for (const it of bgItems(doc)) {
+    const f = it.fill;
+    if (f.type === 'linear') { const g = ctx.createLinearGradient(f.x1, f.y1, f.x2, f.y2); g.addColorStop(0, f.color); g.addColorStop(1, f.color2); ctx.fillStyle = g; }
+    else if (f.type === 'radial') { const g = ctx.createRadialGradient(f.cx, f.cy, 0, f.cx, f.cy, f.r); g.addColorStop(0, f.color); g.addColorStop(1, f.color2); ctx.fillStyle = g; }
+    else ctx.fillStyle = f.color;
+    if (it.cmds.length === 5) { ctx.globalAlpha = it.opacity; ctx.fillRect(0, 0, doc.w, doc.h); ctx.globalAlpha = 1; continue; }
+    const key = doc.w + 'x' + doc.h + ':' + bg.pattern + ':' + bg.scale;
+    let path = bgPathCache.get(key);
+    if (!path) { path = cmdsPath(it.cmds); if (bgPathCache.size > 12) bgPathCache.clear(); bgPathCache.set(key, path); }
+    ctx.globalAlpha = it.opacity; ctx.fill(path); ctx.globalAlpha = 1;
+  }
+}
+
 // Ana çizim. ctx üzerinde "belge koordinatı → cihaz pikseli" dönüşümü önceden kurulmuş olmalı.
 export function renderDoc(ctx, doc, assets, { checker = false, override = null, hide = null } = {}) {
   const T = ctx.getTransform();
@@ -237,7 +261,7 @@ export function renderDoc(ctx, doc, assets, { checker = false, override = null, 
   ctx.beginPath(); ctx.rect(0, 0, doc.w, doc.h); ctx.clip();
   if (doc.bg.transparent) {
     if (checker) drawChecker(ctx, doc.w, doc.h, T);
-  } else { ctx.fillStyle = doc.bg.color; ctx.fillRect(0, 0, doc.w, doc.h); }
+  } else paintBg(ctx, doc);
   for (let L of doc.layers) {
     if (override && override.id === L.id) L = { ...L, ...override.patch };
     if (!L.visible || (hide && hide.has(L.id)) || L.opacity <= 0) continue;

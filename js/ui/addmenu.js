@@ -60,6 +60,7 @@ export async function openAddMenu(ed) {
     tile('icon', 'sparkle', 'İkon', 'Ev, araba, çatal…', () => import('./logo.js').then(x => x.openIconPicker(ed))),
     tile('pen', 'pen', 'Kalem', 'Kendi şeklin', () => import('./vectortools.js').then(x => x.openPen(ed))),
     tile('draw', 'brush', 'Serbest çizim', 'Parmakla çiz', () => import('./draw.js').then(x => x.openDraw(ed, null))),
+    tile('collage', 'collage', 'Kolaj', 'Çok fotoğraf, hazır düzen', () => import('./collage.js').then(x => x.openCollage(ed))),
     tile('floorplan', 'grid', 'Kat planı', 'Oda ölçüleriyle', () => import('./floorplan.js').then(x => x.openFloorPlan(ed))),
     tile('plate', 'blur', 'Plaka kapat', 'Dokun, bulsun', () => import('./plate.js').then(x => x.openPlate(ed))),
     tile('hide', 'blur', 'Gizle', 'Yüz, yazı', () => ed.addHide('blur')),
