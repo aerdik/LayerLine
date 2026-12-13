@@ -8,6 +8,7 @@ import { ART_TOOLS, runArt } from './art.js';
 import { replaceSky, SKIES } from './sky.js';
 import { applyWeather } from './weather.js';
 import { smartSharpen, upscale } from './detail.js';
+import { denoiseImage } from './denoise.js';
 import { skinRetouch, glareReduce, moireRemove, warpField, placeScreen } from './retouch.js';
 import { hdrMerge, focusStack } from './stack.js';
 import { colorMatch, wallClean } from './colormatch.js';
@@ -16,35 +17,8 @@ const mk = (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h *
 const copy = img => ({ width: img.width, height: img.height, data: new Uint8ClampedArray(img.data) });
 const lumaArr = img => { const { data } = img, n = img.width * img.height, Y = new Float32Array(n); for (let i = 0, p = 0; i < n; i++, p += 4) Y[i] = (0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2]) / 255; return Y; };
 
-// ——— Kumlanma silme: renk (kroma) ve ışık (luma) kumlanması ayrı ayrı ———
-// Kroma: Cb/Cr kanalları bulanıklaştırılır (göz renk detayına az duyarlı).
-// Luma: kenar koruyan yumuşatma (yerel varyansa göre ağırlıklı, guided filter mantığı).
-export function denoise(img, { luma = 0.5, chroma = 0.6 } = {}) {
-  const { width: w, height: h, data } = img, n = w * h, out = copy(img);
-  const Y = new Float32Array(n), Cb = new Float32Array(n), Cr = new Float32Array(n);
-  for (let i = 0, p = 0; i < n; i++, p += 4) {
-    const r = data[p], g = data[p + 1], b = data[p + 2];
-    Y[i] = 0.299 * r + 0.587 * g + 0.114 * b; Cb[i] = b - Y[i]; Cr[i] = r - Y[i];
-  }
-  const cr = 1 + chroma * Math.max(2, Math.min(w, h) / 220);
-  const Cb2 = chroma > 0 ? gaussBlur(Cb, w, h, cr) : Cb, Cr2 = chroma > 0 ? gaussBlur(Cr, w, h, cr) : Cr;
-  let Y2 = Y;
-  if (luma > 0) {
-    const r = 1 + Math.round(luma * 2);
-    const m = gaussBlur(Y, w, h, r), YY = new Float32Array(n); for (let i = 0; i < n; i++) YY[i] = Y[i] * Y[i];
-    const mm = gaussBlur(YY, w, h, r);
-    const eps = (6 + luma * 40) ** 2; // gürültü düzeyi (0-255 ölçeğinde)
-    Y2 = new Float32Array(n);
-    for (let i = 0; i < n; i++) { const v = Math.max(0, mm[i] - m[i] * m[i]), a = v / (v + eps); Y2[i] = m[i] + a * (Y[i] - m[i]); }
-  }
-  const o = out.data;
-  for (let i = 0, p = 0; i < n; i++, p += 4) {
-    const y = Y2[i], cb = Cb2[i], crr = Cr2[i];
-    const r = y + crr, b = y + cb, g = (y - 0.299 * r - 0.114 * b) / 0.587;
-    o[p] = r; o[p + 1] = g; o[p + 2] = b;
-  }
-  return out;
-}
+// ——— Kumlanma silme: motor js/core/denoise.js (dalgacık + yerel Wiener, gürültü fotoğraftan ölçülür) ———
+export function denoise(img, o = {}) { return denoiseImage(img, o); }
 
 // ——— Sis ve pus kaldırma: karanlık kanal yöntemi (He ve ark.) ———
 export function dehaze(img, amount = 0.6) {
@@ -395,7 +369,8 @@ export function cutout(img, tolerance = 0.5, feather = 0.5) {
 export const ADVANCED_TOOLS = [
   { id: 'erase', label: 'Silme (içerikten doldur)', hint: 'Kablo, priz, çöp, araba, insan', group: 'Silme ve değiştirme', brush: true },
   { id: 'spots', label: 'Toz ve leke temizleme', hint: 'Sensör tozu ve küçük lekeleri kendisi bulur', group: 'Temizlik ve kalite' },
-  { id: 'denoise', label: 'Kumlanma silme', hint: 'Gece ve iç mekan çekimleri', group: 'Temizlik ve kalite', sliders: [['luma', 'Işık kumlanması', 50], ['chroma', 'Renk kumlanması', 60]] },
+  { id: 'denoise', label: 'Kumlanma silme', hint: 'Gece ve iç mekan çekimlerindeki kumlanmayı ayrıntıyı kaybetmeden siler', group: 'Temizlik ve kalite', zoom: true, zoomDefault: true,
+    sliders: [['luma', 'Işık kumlanması', 50], ['chroma', 'Renk kumlanması', 60], ['detail', 'Ayrıntıyı koru', 50], ['grain', 'Doğal doku', 10]] },
   { id: 'dehaze', label: 'Sis ve pus kaldırma', hint: 'Soluk gökyüzü, uzak manzara', group: 'Temizlik ve kalite', sliders: [['amount', 'Güç', 60]] },
   { id: 'deband', label: 'JPEG bozulması ve renk bandı', hint: 'WhatsApp\'tan gelen sıkışmış fotoğraflar', group: 'Temizlik ve kalite', sliders: [['amount', 'Güç', 60]] },
   { id: 'fringe', label: 'Renk saçağı düzeltme', hint: 'Kenarlardaki mor ve yeşil çizgi', group: 'Temizlik ve kalite', sliders: [['amount', 'Güç', 80]] },
@@ -434,7 +409,7 @@ export const ADVANCED_TOOLS = [
 export function runTool(id, img, o = {}) {
   const p = k => (o[k] ?? 50) / 100;
   switch (id) {
-    case 'denoise': return denoise(img, { luma: p('luma'), chroma: p('chroma') });
+    case 'denoise': return denoiseImage(img, { luma: p('luma'), chroma: p('chroma'), detail: (o.detail ?? 50) / 100, grain: (o.grain ?? 10) / 100 });
     case 'dehaze': return dehaze(img, p('amount'));
     case 'deband': return deband(img, p('amount'));
     case 'fringe': return fringeFix(img, p('amount'));

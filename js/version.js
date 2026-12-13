@@ -1,6 +1,18 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.28.0';
+export const VERSION = '0.29.0';
 export const CHANGES = [
+  {
+    v: '0.29.0', date: '2026-12-13', title: 'Yeni: Kumlanma silme baştan yazıldı',
+    items: [
+      'Kumlanma silme fotoğraftaki kumlanmayı kendisi ölçer: karanlık köşelere daha çok, aydınlık yerlere daha az dokunur',
+      'Işık kumlanması ve renk kumlanması ayrı ayrı silinir; renkli benekler yok olur, renkler solmaz',
+      'Ayrıntıyı koru: tuğla, yaprak, kumaş gibi dokular silinip düzleşmez',
+      'Doğal doku: istersen hafif bir film dokusu bırakır, fotoğraf plastik gibi görünmez',
+      'Gece çekimlerindeki parlak tek noktalar (sıcak piksel) kendiliğinden temizlenir, lambalar ve ışıklar yerinde kalır',
+      'Araç Yakından bak (1:1) görünümüyle açılır, o bölgedeki kumlanma miktarı yazılır',
+      '"Nerede bulurum?" aramasında: kumlanma, gren, parazit, gürültü',
+    ],
+  },
   {
     v: '0.28.0', date: '2026-12-13', title: 'Yeni: Akıllı netlik ve 2-4 kat büyütme',
     items: [

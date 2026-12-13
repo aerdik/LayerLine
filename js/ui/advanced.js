@@ -4,6 +4,7 @@
 import { h, btn, toast, sheet, slider, colorField, segmented } from './dom.js';
 import { ADVANCED_TOOLS, ALTERS_REALITY, runTool, dilate } from '../core/advanced.js';
 import { upscaleSize } from '../core/detail.js';
+import { measureNoise } from '../core/denoise.js';
 import { cache as assetCache, assetCanvas, importCanvasAsset, downscale, decode as decodeImage } from './assets.js';
 import { getAsset } from '../core/store.js';
 import { clamp } from '../core/util.js';
@@ -57,7 +58,7 @@ export async function openAdvanced(ed, layerId, startTool = null) {
   // sıvılaştırma alanı, ekran değiştirme (görsel + köşeler), birden çok fotoğraf
   let field = null, quad = null, screenImg = null, others = [];
   // yakından bakış (1:1): netlik ve büyütmede fotoğrafın aslından bir parça işlenir, sürükleyerek gezilir
-  let zoomOn = false, zsrc = null, zc = null, zimg = null, zcx = 0.5, zcy = 0.5, zinfo = null, zloading = null;
+  let zoomOn = !!ADVANCED_TOOLS.find(x => x.id === (startTool || 'denoise'))?.zoomDefault, noiseInfo = null, zsrc = null, zc = null, zimg = null, zcx = 0.5, zcy = 0.5, zinfo = null, zloading = null;
   let dims = { w: a.w, h: a.h }; getAsset(L0.assetId).then(r => { if (r?.w && r?.h) dims = { w: r.w, h: r.h }; }).catch(() => {});
   const capOf = t => t === 'upscale' ? 3000 : (ADVANCED_TOOLS.find(x => x.id === t)?.cap || FULL_CAP);
   const fullSideOf = t => Math.min(capOf(t), Math.max(dims.w, dims.h));
@@ -123,6 +124,7 @@ export async function openAdvanced(ed, layerId, startTool = null) {
       try {
         if (!(await zoomCrop())) throw new Error('Fotoğrafın aslı açılamadı');
         const zo = tool === 'upscale' ? { ...opts, W: Math.round(zimg.width * zinfo.f), H: Math.round(zimg.height * zinfo.f) } : { ...opts, ...extraOpts() };
+        if (tool === 'denoise' && noiseInfo?.key !== zinfo.key) { noiseInfo = { ...measureNoise(zimg), key: zinfo.key }; const el = controls.querySelector('#adv-noise-level'); if (el) el.textContent = noiseText(); }
         result = await runAsync(tool, zimg, zo);
       } catch (e) { toast('Önizleme yapılamadı: ' + (e.message || e), { kind: 'bad' }); result = null; }
       busy = false; busyTag.classList.add('hidden'); paint(); return;
@@ -149,6 +151,10 @@ export async function openAdvanced(ed, layerId, startTool = null) {
       zimg = zx.getImageData(0, 0, cw, ch); zinfo = { key, f, cw, ch, SW, SH };
     }
     return true;
+  }
+  function noiseText() {
+    if (!noiseInfo) return 'Kumlanmayı ölçüyorum…';
+    return `Bu bölgede kumlanma: ${noiseInfo.level}${noiseInfo.level === 'çok az' ? ' (silmeye pek gerek yok)' : ''}.`;
   }
   const soon = (ms = 220) => { clearTimeout(timer); timer = setTimeout(preview, ms); };
 
@@ -205,7 +211,7 @@ export async function openAdvanced(ed, layerId, startTool = null) {
   const drawChips = () => {
     chips.replaceChildren(...groups.map(g => h('div', { class: 'adv-group' }, h('div', { class: 'tiny' }, g),
       h('div', { class: 'chips' }, visible.filter(t => t.group === g).map(t => h('button', { type: 'button', class: 'chip' + (t.id === tool ? ' on' : ''), 'data-tool': t.id, id: 'adv-t-' + t.id, title: t.hint,
-        onclick: () => { tool = t.id; opts = optsFor(t.id); result = null; subj = null; subjMask = null; mask.fill(0); if (tool === 'screen' && !quad) quad = defaultQuad(); drawChips(); drawControls(); soon(0); } }, t.label))))));
+        onclick: () => { tool = t.id; opts = optsFor(t.id); result = null; zoomOn = !!t.zoomDefault; subj = null; subjMask = null; mask.fill(0); if (tool === 'screen' && !quad) quad = defaultQuad(); drawChips(); drawControls(); soon(0); } }, t.label))))));
   };
   const controls = h('div', { class: 'col adv-controls', id: 'adv-controls' });
   function drawControls() {
@@ -279,14 +285,16 @@ export async function openAdvanced(ed, layerId, startTool = null) {
     for (const [k, label] of (t.colors2 || [])) controls.append(colorField(label, opts[k], v => { opts[k] = v; soon(); }, v => { opts[k] = v; soon(0); }));
     if (tool === 'art-duotone' && brand()?.primary) controls.append(h('div', { class: 'tiny' }, 'Renkler müşterinin marka renklerinden geldi.'));
     for (const [k, label] of (t.sliders || [])) if (!(useModelCut() && k === 'tolerance')) controls.append(slider({ label, value: opts[k], min: 0, max: 100, unit: '%', onInput: v => { opts[k] = v; soon(); }, onChange: v => { opts[k] = v; soon(0); } }));
-    if (tool === 'sharpen') {
+    if (tool === 'denoise') controls.append(h('div', { class: 'tiny', id: 'adv-noise-level' }, noiseText()),
+      h('div', { class: 'tiny' }, 'Işık kumlanması gri karıncalanmayı, renk kumlanması kırmızı-yeşil benekleri siler. Ayrıntıyı koru ince dokuyu (tuğla, yaprak, kumaş) yerinde bırakır; Doğal doku fotoğrafın plastik görünmesini engeller. Tek tek parlayan sıcak pikselleri de kendim temizlerim.'));
+    if (tool === 'sharpen' || tool === 'denoise') {
       controls.append(h('div', { class: 'chips', id: 'adv-zoom' },
         h('button', { type: 'button', class: 'chip' + (!zoomOn ? ' on' : ''), id: 'adv-zoom-off', onclick: () => { zoomOn = false; result = null; drawControls(); soon(0); } }, 'Bütün fotoğraf'),
         h('button', { type: 'button', class: 'chip' + (zoomOn ? ' on' : ''), id: 'adv-zoom-on', onclick: () => { zoomOn = true; result = null; drawControls(); soon(0); } }, 'Yakından bak (1:1)')),
-        h('div', { class: 'tiny' }, opts.mode === 'deblur' ? 'Hafif odak kaçması ve el titremesini geri toplar. Yarıçapı bulanıklığın büyüklüğüne göre artır; fazlası kenarlarda çizgi yapar.'
+        tool !== 'sharpen' ? null : h('div', { class: 'tiny' }, opts.mode === 'deblur' ? 'Hafif odak kaçması ve el titremesini geri toplar. Yarıçapı bulanıklığın büyüklüğüne göre artır; fazlası kenarlarda çizgi yapar.'
           : opts.mode === 'edges' ? 'Yalnızca belirgin kenarları netleştirir; gökyüzü, duvar ve cilt gibi düz yerler kumlanmaz.'
           : 'İnce doku ve ayrıntıyı ortaya çıkarır. Hâle koruması kenarlardaki beyaz/siyah çizgiyi engeller, kumlanma koruması düz yerleri sakin tutar.'),
-        zoomOn ? h('div', { class: 'tiny' }, 'Netliği gerçek boyda görmek için fotoğrafın aslından bir parça gösteriyorum. Parmağınla sürükleyerek başka yere bak.') : null);
+        zoomOn ? h('div', { class: 'tiny' }, (tool === 'denoise' ? 'Kumlanmayı' : 'Netliği') + ' gerçek boyda görmek için fotoğrafın aslından bir parça gösteriyorum. Parmağınla sürükleyerek başka yere bak.') : null);
     }
     if (tool === 'upscale') {
       const f = Number(opts.factor) || 2, fs = fullSideOf('upscale'), k = fs / Math.max(dims.w, dims.h);
