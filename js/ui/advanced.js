@@ -141,6 +141,13 @@ export async function openAdvanced(ed, layerId, startTool = null) {
     if (opts.mode === 'full' && !i.yaw) t += ' Karşıdan bakılan bir cephe bulamadığım için yataylara dokunmadım.';
     return t;
   }
+  function hdrText(i) {
+    if (i.single) return 'Tek fotoğraftan HDR: gölgeleri açtım, parlak yerleri yumuşattım. Tamamen beyaz yanmış yerler tek fotoğrafta geri gelmez.';
+    const parts = [`${i.frames} çekimi birleştirdim.`];
+    if (i.windows > 0.002) parts.push('Pencere ve parlak yerleri karanlık çekimden aldım.');
+    if (i.ghost > 0.002) parts.push('Hareket eden şeyleri tek çekimden aldım, iz kalmadı.');
+    return parts.join(' ');
+  }
   async function preview() {
     clearTimeout(timer);
     if (tool === 'erase' && !mask.some(v => v)) { result = null; paint(); return; }
@@ -149,7 +156,7 @@ export async function openAdvanced(ed, layerId, startTool = null) {
     if (Tool().refPhoto && !opts.refImg) { result = null; paint(); return; }
     if (tool === 'liquify') { result = field && !fieldIsEmpty(field) ? warpField(base, field) : null; paint(); return; }
     if (tool === 'screen' && (!screenImg || !quad)) { result = null; paint(); return; }
-    if (Tool().multi && !others.length) { result = null; paint(); return; }
+    if (Tool().multi && !Tool().multiOptional && !others.length) { result = null; paint(); return; }
     if (Tool().maskable && opts.region === 'paint' && !mask.some(v => v)) { result = null; paint(); return; }
     busy = true; busyTag.classList.remove('hidden');
     if (useModelCut()) {
@@ -344,14 +351,15 @@ export async function openAdvanced(ed, layerId, startTool = null) {
           btn('Ekranı yeniden bul', () => { quad = defaultQuad(); paint(); soon(0); }, { cls: 'sm ghost', id: 'adv-screen-find' })));
     }
     if (t.multi) {
-      controls.append(h('div', { class: 'tiny' }, tool === 'hdr' ? 'Aynı yerden farklı pozlamayla çektiğin fotoğrafları ekle (karanlık, normal, aydınlık). Pencere dışı da iç mekan da düzgün görünür.' : 'Aynı yerden farklı noktalara netleyerek çektiğin fotoğrafları ekle. Her yerin net olduğu tek fotoğraf çıkar.'),
+      controls.append(h('div', { class: 'tiny' }, tool === 'hdr' ? 'Tek fotoğrafla da çalışır: gölgeleri açar, parlak yerleri yumuşatır. Pencere dışı bembeyazsa aynı yerden farklı pozlamayla çektiğin fotoğrafları ekle (karanlık, normal, aydınlık); manzarayı karanlık çekimden geri getiririm, hareket eden insan ve arabadan iz bırakmam.' : 'Aynı yerden farklı noktalara netleyerek çektiğin fotoğrafları ekle. Her yerin net olduğu tek fotoğraf çıkar.'),
         h('div', { class: 'btnrow' }, btn(others.length ? 'Başka çekim ekle' : 'Diğer çekimleri ekle', () => pickOthers(), { icon: 'image', cls: 'sm', id: 'adv-multi-pick' }),
           others.length ? btn('Çekimleri temizle', () => { others = []; result = null; drawControls(); paint(); }, { cls: 'sm ghost', id: 'adv-multi-clear' }) : null),
-        h('div', { class: 'tiny', id: 'adv-multi-count' }, others.length ? `Bu fotoğrafla birlikte ${others.length + 1} çekim birleşiyor. Küçük el titremelerini kendim hizalıyorum.` : 'Henüz ek çekim yok.'));
+        h('div', { class: 'tiny', id: 'adv-multi-count' }, others.length ? `Bu fotoğrafla birlikte ${others.length + 1} çekim birleşiyor. Küçük el titremelerini kendim hizalıyorum.` : tool === 'hdr' ? 'Şimdilik tek fotoğraftan HDR yapıyorum.' : 'Henüz ek çekim yok.'));
+      if (tool === 'hdr' && result?.info) controls.append(h('div', { class: 'tiny', id: 'adv-hdr-info' }, hdrText(result.info)));
     }
     for (const [k, label] of (t.colors2 || [])) controls.append(colorField(label, opts[k], v => { opts[k] = v; soon(); }, v => { opts[k] = v; soon(0); }));
     if (tool === 'art-duotone' && brand()?.primary) controls.append(h('div', { class: 'tiny' }, 'Renkler müşterinin marka renklerinden geldi.'));
-    for (const [k, label, , mn = 0, mx = 100, un = '%', st = 1] of (t.sliders || [])) if (!(useModelCut() && k === 'tolerance')) controls.append(slider({ label, value: opts[k], min: mn, max: mx, step: st, unit: un, onInput: v => { opts[k] = v; soon(); }, onChange: v => { opts[k] = v; soon(0); } }));
+    for (const [k, label, , mn = 0, mx = 100, un = '%', st = 1] of (t.sliders || [])) if (!(useModelCut() && k === 'tolerance') && !(tool === 'hdr' && k === 'ghost' && !others.length)) controls.append(slider({ label, value: opts[k], min: mn, max: mx, step: st, unit: un, onInput: v => { opts[k] = v; soon(); }, onChange: v => { opts[k] = v; soon(0); } }));
     if (tool === 'denoise') controls.append(h('div', { class: 'tiny', id: 'adv-noise-level' }, noiseText()),
       h('div', { class: 'tiny' }, 'Işık kumlanması gri karıncalanmayı, renk kumlanması kırmızı-yeşil benekleri siler. Ayrıntıyı koru ince dokuyu (tuğla, yaprak, kumaş) yerinde bırakır; Doğal doku fotoğrafın plastik görünmesini engeller. Tek tek parlayan sıcak pikselleri de kendim temizlerim.'));
     if (tool === 'sharpen' || tool === 'denoise') {
@@ -493,7 +501,7 @@ export async function openAdvanced(ed, layerId, startTool = null) {
     if (tool === 'screen' && !screenImg) return toast('Önce ekrana konacak görseli seç');
     if (Tool().refPhoto && !opts.refImg) return toast('Önce örnek fotoğrafı seç');
     if (tool === 'liquify' && (!field || fieldIsEmpty(field))) return toast('Önce fotoğrafın üstünde parmağını sürükle');
-    if (Tool().multi && !others.length) return toast('Önce diğer çekimleri ekle');
+    if (Tool().multi && !Tool().multiOptional && !others.length) return toast('Önce diğer çekimleri ekle');
     if (Tool().maskable && opts.region === 'paint' && !mask.some(v => v)) return toast('Önce uygulanacak yeri boya');
     busy = true; applyBtn.disabled = true; busyTag.textContent = 'Tam çözünürlükte uygulanıyor…'; busyTag.classList.remove('hidden');
     try {

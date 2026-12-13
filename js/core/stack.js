@@ -4,7 +4,7 @@
 import { clamp } from './util.js';
 
 // ——— piramit yardımcıları (tek kanal Float32) ———
-function blur5(a, w, h) {
+export function blur5(a, w, h) {
   const t = new Float32Array(w * h), o = new Float32Array(w * h);
   for (let y = 0; y < h; y++) { const r = y * w; for (let x = 0; x < w; x++) { const xm2 = Math.max(0, x - 2), xm1 = Math.max(0, x - 1), xp1 = Math.min(w - 1, x + 1), xp2 = Math.min(w - 1, x + 2); t[r + x] = (a[r + xm2] + 4 * a[r + xm1] + 6 * a[r + x] + 4 * a[r + xp1] + a[r + xp2]) / 16; } }
   for (let y = 0; y < h; y++) { const ym2 = Math.max(0, y - 2) * w, ym1 = Math.max(0, y - 1) * w, r = y * w, yp1 = Math.min(h - 1, y + 1) * w, yp2 = Math.min(h - 1, y + 2) * w; for (let x = 0; x < w; x++) o[r + x] = (t[ym2 + x] + 4 * t[ym1 + x] + 6 * t[r + x] + 4 * t[yp1 + x] + t[yp2 + x]) / 16; }
@@ -23,7 +23,7 @@ function expand(a, w, h, W, H) {
   }
   return o;
 }
-function gaussPyr(a, w, h, L) { const p = [{ a, w, h }]; for (let l = 1; l < L; l++) { const q = p[l - 1]; p.push(reduce(q.a, q.w, q.h)); } return p; }
+export function gaussPyr(a, w, h, L) { const p = [{ a, w, h }]; for (let l = 1; l < L; l++) { const q = p[l - 1]; p.push(reduce(q.a, q.w, q.h)); } return p; }
 function lapPyr(a, w, h, L) {
   const g = gaussPyr(a, w, h, L), p = [];
   for (let l = 0; l < L - 1; l++) { const e = expand(g[l + 1].a, g[l + 1].w, g[l + 1].h, g[l].w, g[l].h), d = new Float32Array(g[l].a.length); for (let i = 0; i < d.length; i++) d[i] = g[l].a[i] - e[i]; p.push({ a: d, w: g[l].w, h: g[l].h }); }
@@ -35,9 +35,9 @@ function collapse(p) {
   for (let l = p.length - 2; l >= 0; l--) { const e = expand(cur.a, cur.w, cur.h, p[l].w, p[l].h); for (let i = 0; i < e.length; i++) e[i] += p[l].a[i]; cur = { a: e, w: p[l].w, h: p[l].h }; }
   return cur.a;
 }
-const levelsFor = (w, h) => clamp(Math.floor(Math.log2(Math.min(w, h))) - 3, 2, 8);
-const chan = (img, c) => { const n = img.width * img.height, o = new Float32Array(n), d = img.data; for (let i = 0, p = c; i < n; i++, p += 4) o[i] = d[p] / 255; return o; };
-const gray = img => { const n = img.width * img.height, o = new Float32Array(n), d = img.data; for (let i = 0, p = 0; i < n; i++, p += 4) o[i] = (0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2]) / 255; return o; };
+export const levelsFor = (w, h) => clamp(Math.floor(Math.log2(Math.min(w, h))) - 3, 2, 8);
+export const chan = (img, c) => { const n = img.width * img.height, o = new Float32Array(n), d = img.data; for (let i = 0, p = c; i < n; i++, p += 4) o[i] = d[p] / 255; return o; };
+export const gray = img => { const n = img.width * img.height, o = new Float32Array(n), d = img.data; for (let i = 0, p = 0; i < n; i++, p += 4) o[i] = (0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2]) / 255; return o; };
 
 // ——— hizalama: medyan eşik bit haritası (farklı pozlamalarda da çalışır), kaba-ince kaydırma araması ———
 function mtb(g, w, h) {
@@ -73,7 +73,7 @@ export function shiftImage(img, dx, dy) {
   for (let y = 0; y < h; y++) { const sy = clamp(y - dy, 0, h - 1); for (let x = 0; x < w; x++) { const sx = clamp(x - dx, 0, w - 1), s = (sy * w + sx) * 4, d = (y * w + x) * 4; o[d] = data[s]; o[d + 1] = data[s + 1]; o[d + 2] = data[s + 2]; o[d + 3] = data[s + 3]; } }
   return { width: w, height: h, data: o };
 }
-function sameSize(list) { const w = list[0].width, h = list[0].height; return list.every(i => i.width === w && i.height === h); }
+export function sameSize(list) { const w = list[0].width, h = list[0].height; return list.every(i => i.width === w && i.height === h); }
 function alignAll(list) {
   const shifts = [{ dx: 0, dy: 0 }];
   const out = [list[0]];
@@ -81,13 +81,13 @@ function alignAll(list) {
   return { imgs: out, shifts };
 }
 // Kaydırma yüzünden kenarda kalan boş şerit: en büyük kaymalar kadar kırpılacak alan (bilgi için)
-function cropFor(shifts, w, h) {
+export function cropFor(shifts, w, h) {
   let l = 0, r = 0, t = 0, b = 0; for (const s of shifts) { l = Math.max(l, s.dx); r = Math.max(r, -s.dx); t = Math.max(t, s.dy); b = Math.max(b, -s.dy); }
   return { x: l / w, y: t / h, w: (w - l - r) / w, h: (h - t - b) / h };
 }
 
 // Ağırlıklarla piramit karıştırma; ağırlıklar her pikselde toplamı 1 olacak şekilde normalize edilir
-function blendWeighted(imgs, W, levels, mode = 'avg') {
+export function blendWeighted(imgs, W, levels, mode = 'avg') {
   const w = imgs[0].width, h = imgs[0].height, n = w * h, N = imgs.length;
   const sum = new Float32Array(n); for (const Wk of W) for (let i = 0; i < n; i++) sum[i] += Wk[i];
   for (const Wk of W) for (let i = 0; i < n; i++) Wk[i] = sum[i] > 1e-12 ? Wk[i] / sum[i] : 1 / N;
@@ -104,31 +104,6 @@ function blendWeighted(imgs, W, levels, mode = 'avg') {
     for (let i = 0, p = c; i < n; i++, p += 4) out.data[p] = clamp(r[i], 0, 1) * 255;
   }
   for (let i = 3; i < out.data.length; i += 4) out.data[i] = 255;
-  return out;
-}
-
-// ——— HDR: pozlama birleştirme (ton eşleme gerektirmez, doğal görünür) ———
-export function hdrMerge(base, others = [], o = {}) {
-  const list = [base, ...others.filter(Boolean)];
-  if (list.length < 2) { const r = { width: base.width, height: base.height, data: new Uint8ClampedArray(base.data) }; r.note = 'need'; return r; }
-  if (!sameSize(list)) throw new Error('Fotoğrafların boyutu aynı değil');
-  const { imgs, shifts } = o.align === false ? { imgs: list, shifts: list.map(() => ({ dx: 0, dy: 0 })) } : alignAll(list);
-  const w = base.width, h = base.height, n = w * h, sigma = 0.2;
-  const wc = (o.contrast ?? 100) / 100, ws = (o.saturation ?? 100) / 100, we = 1;
-  const W = imgs.map(img => {
-    const g = gray(img), d = img.data, Wk = new Float32Array(n);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = y * w + x, p = i * 4;
-      const lap = Math.abs(4 * g[i] - g[y * w + Math.max(0, x - 1)] - g[y * w + Math.min(w - 1, x + 1)] - g[Math.max(0, y - 1) * w + x] - g[Math.min(h - 1, y + 1) * w + x]);
-      const r = d[p] / 255, gg = d[p + 1] / 255, b = d[p + 2] / 255, mu = (r + gg + b) / 3;
-      const sat = Math.sqrt(((r - mu) ** 2 + (gg - mu) ** 2 + (b - mu) ** 2) / 3);
-      const ex = Math.exp(-((r - 0.5) ** 2) / (2 * sigma * sigma)) * Math.exp(-((gg - 0.5) ** 2) / (2 * sigma * sigma)) * Math.exp(-((b - 0.5) ** 2) / (2 * sigma * sigma));
-      Wk[i] = Math.pow(lap + 1e-3, wc) * Math.pow(sat + 1e-3, ws) * Math.pow(ex + 1e-6, we) + 1e-12;
-    }
-    return Wk;
-  });
-  const out = blendWeighted(imgs, W, levelsFor(w, h));
-  out.note = 'ok'; out.shifts = shifts; out.crop = cropFor(shifts, w, h);
   return out;
 }
 

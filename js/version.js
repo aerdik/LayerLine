@@ -1,6 +1,17 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.30.0';
+export const VERSION = '0.31.0';
 export const CHANGES = [
+  {
+    v: '0.31.0', date: '2026-12-13', title: 'Yeni: HDR motoru',
+    items: [
+      'İleri › HDR artık tek fotoğrafla da çalışıyor: gölgeleri açar, parlak yerleri yumuşatır, renkleri doğal tutar',
+      'Farklı pozlamalı çekimleri (karanlık, normal, aydınlık) ekleyince pencere dışındaki manzarayı karanlık çekimden geri getirir',
+      'Hareket giderme: çekimler arasında yürüyen insan ya da geçen araba iz ya da hayalet bırakmaz; beyaz yanmış zeminin önünden geçse bile bulunur',
+      'Çekimler arasındaki el titremesini kendim hizalıyorum, pozlama farkını her çekim için ayrı ölçüyorum',
+      'Yeni kaydırıcılar: Pencere ve parlak yerler, Gölgeleri aç, Ayrıntı, Renk canlılığı, Hareket giderme',
+      'Önizlemenin altında ne yaptığımı yazıyorum: kaç çekim birleşti, pencere ve hareket düzeltildi mi',
+    ],
+  },
   {
     v: '0.30.0', date: '2026-12-13', title: 'Yeni: Perspektif düzeltme',
     items: [

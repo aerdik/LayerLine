@@ -126,7 +126,7 @@ export const COMMANDS = [
   { id: 'skin', title: 'Cilt rötuşu', icon: 'wand', where: 'Fotoğrafı seç › İleri › Cilt rötuşu', keywords: 'cilt rötuş rotus sivilce leke pürüz yüz portre ten güzelleştir pürüzsüz skin retouch' },
   { id: 'glare', title: 'Parlama azaltma', icon: 'wand', where: 'Fotoğrafı seç › İleri › Parlama azaltma', keywords: 'parlama yansıma ışıltı flaş parlak alın yağlı cam yansıması tabak parlaması glare shine' },
   { id: 'moire', title: 'Moire giderme', icon: 'wand', where: 'Fotoğrafı seç › İleri › Moire giderme', keywords: 'moire hare dalga desen kumaş ekran çizgi gökkuşağı desen giderme' },
-  { id: 'hdr', title: 'HDR birleştirme', icon: 'image', where: 'Fotoğrafı seç › İleri › HDR birleştirme', keywords: 'hdr pozlama birleştir bracket pencere dışı karanlık aydınlık iç mekan emlak exposure' },
+  { id: 'hdr', title: 'HDR', icon: 'image', where: 'Fotoğrafı seç › İleri › HDR (tek fotoğrafla ya da farklı pozlamalı çekimlerle)', keywords: 'hdr pozlama birleştir bracket pencere dışı manzara karanlık aydınlık iç mekan emlak exposure tek fotoğraf gölge aç gölgeleri aç hayalet hareket iz flambient' },
   { id: 'focus', title: 'Odak birleştirme', icon: 'image', where: 'Fotoğrafı seç › İleri › Odak birleştirme', keywords: 'odak birleştir netlik net focus stack ürün yemek makro her yer net' },
   { id: 'screen', title: 'Ekran değiştirme', icon: 'image', where: 'Fotoğrafı seç › İleri › Ekran değiştirme', keywords: 'ekran telefon bilgisayar televizyon tablet ekrana görsel koy mockup web sitesi uygulama' },
   { id: 'liquify', title: 'Sıvılaştırma', icon: 'wand', where: 'Fotoğrafı seç › İleri › Sıvılaştırma', keywords: 'sıvılaştır sivilastir it çek şişir büz incelt kıvır şekil düzelt liquify warp' },

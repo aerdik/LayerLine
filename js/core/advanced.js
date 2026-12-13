@@ -11,7 +11,8 @@ import { smartSharpen, upscale } from './detail.js';
 import { denoiseImage } from './denoise.js';
 import { perspectiveImage } from './perspective.js';
 import { skinRetouch, glareReduce, moireRemove, warpField, placeScreen } from './retouch.js';
-import { hdrMerge, focusStack } from './stack.js';
+import { focusStack } from './stack.js';
+import { hdrFuse } from './hdr.js';
 import { colorMatch, wallClean } from './colormatch.js';
 
 const mk = (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
@@ -404,7 +405,8 @@ export const ADVANCED_TOOLS = [
   { id: 'glare', label: 'Parlama azaltma', hint: 'Yemekte, cam ve metalde beyaz yansımalar', group: 'Ürün, yemek ve kişi', maskable: true, sliders: [['amount', 'Güç', 70], ['sens', 'Hassasiyet', 50]] },
   { id: 'liquify', label: 'Sıvılaştırma', hint: 'Parmakla it, şişir, büz: şekil düzeltme', group: 'Ürün, yemek ve kişi', liquify: true,
     choices: ['mode', [['push', 'İt'], ['bloat', 'Şişir'], ['pinch', 'Büz'], ['twirl', 'Döndür'], ['restore', 'Geri al']], 'push'], sliders: [['size', 'Fırça boyu', 30], ['strength', 'Güç', 50]] },
-  { id: 'hdr', label: 'HDR birleştirme', hint: 'Farklı pozlamalı çekimleri tek fotoğrafta birleştirir', group: 'Birden çok fotoğraf', multi: true, cap: 2400, sliders: [['contrast', 'Ayrıntı', 100], ['saturation', 'Renk canlılığı', 100]] },
+  { id: 'hdr', label: 'HDR', hint: 'Tek fotoğrafa HDR görünüm verir; farklı pozlamalı çekimleri de birleştirir', group: 'Birden çok fotoğraf', multi: true, multiOptional: true, cap: 2400,
+    sliders: [['windows', 'Pencere ve parlak yerler', 60], ['shadows', 'Gölgeleri aç', 40], ['contrast', 'Ayrıntı', 100, 0, 200], ['saturation', 'Renk canlılığı', 100, 0, 200], ['ghost', 'Hareket giderme', 60]] },
   { id: 'focus', label: 'Odak birleştirme', hint: 'Farklı netlikteki çekimleri tamamen net tek fotoğrafa çevirir', group: 'Birden çok fotoğraf', multi: true, cap: 2400, sliders: [['smooth', 'Geçiş yumuşaklığı', 50]] },
   ...ART_TOOLS,
 ];
@@ -435,7 +437,7 @@ export function runTool(id, img, o = {}) {
     case 'glare': return glareReduce(img, { ...o, mask: o.mask || null });
     case 'liquify': return o.field ? warpField(img, o.field) : copy(img);
     case 'screen': return placeScreen(img, o.screenImg || null, o.quad || null, o);
-    case 'hdr': return hdrMerge(img, o.others || [], o);
+    case 'hdr': return hdrFuse(img, o.others || [], o);
     case 'focus': return focusStack(img, o.others || [], o);
     case 'wallclean': return wallClean(img, { amount: p('amount'), warm: (o.warm ?? 30) / 100, whites: (o.whites ?? 30) / 100 });
     case 'colormatch': return o.refImg ? colorMatch(img, o.refImg, { amount: p('amount'), luma: p('luma') }) : copy(img);
