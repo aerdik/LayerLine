@@ -1,6 +1,19 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.25.0';
+export const VERSION = '0.26.0';
 export const CHANGES = [
+  {
+    v: '0.26.0', date: '2026-12-13', title: 'Çalışma alanı yenilendi: ayar yaparken fotoğraf hep görünür',
+    items: [
+      'Editörde bir panel açıldığında tasarım küçülüp panelin kapatmadığı yere sığar; panel kapanınca eski yakınlaştırmana döner',
+      'Dikey ekranda panel alttan açılır ve ekranın yarısını geçmez; yatay ekranda panel yanda durur, tasarım solda tam görünür',
+      'Gece stüdyosu, ileri araçlar, yazıyı arkaya al, plaka kapat, parsel ve çizim ekranlarında önizleme üstte sabit kalır; ayarları en alta kaydırsan da fotoğraf kaybolmaz',
+      'iPhone ve iPad yatay tutulunca önizleme solda tam boy, ayarlar sağda kayar',
+      'Fotoğrafı düzenle ekranı yatayda geniş açılır; önizleme büyür',
+      'Plaka kapat ve parsel ekranında fotoğraf artık soluk değil, tam parlaklıkta görünür',
+      'Uygula, Geri al gibi düğmeler hep elinin altında: dikeyde altta sabit, yatayda ayarların üstünde sabit durur',
+      'iPhone dikey/yatay ve iPad dikey/yatay boyutlarında tek tek denendi',
+    ],
+  },
   {
     v: '0.25.0', date: '2026-12-13', title: 'Gece stüdyosu: yeni pencere ışığı motoru',
     items: [

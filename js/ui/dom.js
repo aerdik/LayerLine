@@ -79,16 +79,27 @@ export function promptBox(title, value = '', { ok = 'Kaydet', placeholder = '' }
 }
 
 // Alttan kayan / sağdan açılan sayfa
+// Çalışma alanını kaplayan paneller açılıp kapanınca ve boyu değişince editöre haber verilir;
+// editör fotoğrafı/tasarımı panelin kapatmadığı alana sığdırır (görüntü hep tam görünür).
+const notifySheet = () => window.dispatchEvent(new CustomEvent('layerline:sheet'));
 export function sheet({ title, body, onClose, cls = '', full = false }) {
-  const close = () => { wrap.classList.remove('open'); setTimeout(() => wrap.remove(), 220); onClose && onClose(); document.removeEventListener('keydown', esc); };
+  let ro = null; const covers = /\bed-sheet\b/.test(cls);
+  const close = () => { wrap.classList.remove('open'); ro?.disconnect(); setTimeout(() => { wrap.remove(); if (covers) notifySheet(); }, 220); if (covers) setTimeout(notifySheet, 0); onClose && onClose(); document.removeEventListener('keydown', esc); };
   const esc = e => { if (e.key === 'Escape') close(); };
   const wrap = h('div', { class: 'sheet-wrap ' + cls, onclick: e => { if (e.target === wrap) close(); } },
     h('section', { class: 'sheet' + (full ? ' full' : ''), role: 'dialog', 'aria-label': title },
       h('header', { class: 'sheet-h' }, h('div', { class: 'grab' }), h('h2', {}, title), iconBtn('x', 'Kapat', () => close())),
       h('div', { class: 'sheet-b' }, body)));
   document.body.append(wrap);
+  // en-boy oranlı çizim sahneleri: oran CSS'e aktarılır ki sahne ekrana sığarken şekli bozulmasın
+  for (const el of wrap.querySelectorAll('.sheet-b > * > .adv-stage')) el.parentElement.classList.add('has-stage');
+  for (const el of wrap.querySelectorAll('.draw-stage')) { const m = /([\d.]+)\s*\/\s*([\d.]+)/.exec(el.style.aspectRatio || ''); if (m && +m[2]) el.style.setProperty('--ar', String(+m[1] / +m[2])); }
   requestAnimationFrame(() => wrap.classList.add('open'));
   document.addEventListener('keydown', esc);
+  if (covers) {
+    setTimeout(notifySheet, 240); // açılış kayması bitince
+    if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(() => { if (wrap.classList.contains('open')) notifySheet(); }); ro.observe(wrap.firstChild); }
+  }
   return { close, el: wrap };
 }
 

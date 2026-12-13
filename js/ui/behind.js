@@ -194,7 +194,7 @@ export async function openBehind(ed, layerId) {
   const softS = slider({ label: 'Kenar yumuşaklığı', value: soft, min: 0, max: 100, onChange: v => { soft = v; base = { object: null, sky: null }; paint(); } });
   const brushS = slider({ label: 'Fırça boyu', value: brush, min: 1, max: 100, onInput: v => { brush = v; } });
   const s = sheet({ title: 'Yazıyı arkaya al', cls: 'adv-sheet', full: true, body: h('div', { class: 'col' },
-    modeRow, hint, h('div', { class: 'adv-stage' }, pv), tag, toolRow, brushS, softS,
+    h('div', { class: 'adv-stage' }, pv), modeRow, hint, tag, toolRow, brushS, softS,
     h('div', { class: 'row wrap' }, viewBtn, resetBtn), applyB,
     h('div', { class: 'tiny' }, 'Öne alınan parça fotoğrafın üstüne şeffaf kopya olarak konur; aradaki yazılar arkasında görünür. Geri almak için "Önde" katmanını sil.')) });
   drawModes(); drawTools();

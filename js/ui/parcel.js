@@ -29,7 +29,7 @@ export async function openParcel(ed, layerId = null) {
   const k = Math.min(1, MAX_SIDE / Math.max(doc.w, doc.h));
   const W = Math.round(doc.w * k), H = Math.round(doc.h * k);
   const under = renderToCanvas({ ...doc, layers: doc.layers.filter(l => !group || l.parcel !== group) }, assetCache, Math.max(1, Math.round(W / 2)), Math.max(1, Math.round(H / 2)));
-  under.className = 'draw-under';
+  under.className = 'draw-under full';
   const cv = h('canvas', { class: 'draw-canvas parcel-canvas', id: 'parcel-canvas', width: W, height: H });
   const ctx = cv.getContext('2d');
   const hist = [];

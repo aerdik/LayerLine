@@ -38,7 +38,7 @@ export async function openPlate(ed) {
   const k = Math.min(1, MAX_SIDE / Math.max(doc.w, doc.h));
   const W = Math.max(1, Math.round(doc.w * k)), H = Math.max(1, Math.round(doc.h * k));
   const under = renderToCanvas(doc, assetCache, W, H);
-  under.className = 'draw-under';
+  under.className = 'draw-under full';
   let pix = null;
   const pixels = () => { if (!pix) { const c = under.getContext('2d', { willReadFrequently: true }); pix = c.getImageData(0, 0, W, H); } return pix; };
   const cv = h('canvas', { class: 'draw-canvas plate-canvas', id: 'plate-canvas', width: W, height: H });

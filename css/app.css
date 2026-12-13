@@ -471,6 +471,7 @@ input[type=color]::-webkit-color-swatch-wrapper { padding: 3px; } input[type=col
 .draw-stage { position: relative; width: 100%; max-height: 62vh; background: repeating-conic-gradient(#2a2f3a 0 25%, #20242d 0 50%) 0 0 / 16px 16px; touch-action: none; }
 .draw-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .draw-stage .draw-under { opacity: .55; pointer-events: none; }
+.draw-stage .draw-under.full { opacity: 1; }
 .draw-stage .draw-canvas { touch-action: none; cursor: crosshair; }
 
 /* 0.6 Logo stüdyosu */
@@ -951,3 +952,50 @@ html.ap-mode #app{position:static;height:auto;overflow:visible}
 #bh-modes .bh-sug { font-size: 10px; color: var(--acc); font-weight: 600; letter-spacing: .02em; }
 #bh-modes button.dim { opacity: .45; }
 #bh-tools button { min-height: 38px; }
+
+/* ——— 0.26 Çalışma alanı: ayar yaparken görüntü hep tam görünür ———
+   Editör panelleri görüntüyü karartmaz; editör tasarımı panelin kapatmadığı alana sığdırır (editor.js onSheet).
+   Araç ekranlarında (gece, ileri araçlar, arkaya yazı, plaka, parsel...) önizleme üstte sabit kalır, ayarlar altında kayar;
+   yatay ekranda önizleme solda tam boy, ayarlar sağda kayar. */
+.ed-sheet.open { background: transparent; }
+.ed-sheet .sheet { box-shadow: 0 -8px 28px #0007; }
+@media (orientation: portrait), (max-width: 699px) {
+  .ed-sheet .sheet { max-height: 50vh; max-height: 50dvh; }
+  .ed-sheet .sheet.full { height: 62vh; height: 62dvh; max-height: 62dvh; }
+}
+.adv-sheet .sheet-b { padding-top: 0; overscroll-behavior: contain; }
+.adv-sheet .sheet-b .adv-stage {
+  position: sticky; top: 0; z-index: 5; flex: none; align-self: center;
+  box-shadow: 0 0 0 100vmax var(--panel), 0 10px 14px -8px #000c; clip-path: inset(0 -100vmax -18px -100vmax);
+  margin-top: 10px;
+}
+.adv-sheet .adv-canvas { max-height: 46vh; max-height: 46dvh; }
+.adv-sheet .draw-stage { max-height: none; width: min(100%, calc(46dvh * var(--ar, 1.5))); margin-inline: auto; }
+@media (orientation: landscape) and (min-width: 560px) {
+  .adv-sheet .sheet, .adv-sheet .sheet.full { width: min(1400px, 100%); }
+  .adv-sheet .sheet-b > .has-stage { display: block !important; }
+  .adv-sheet .sheet-b > .has-stage::after { content: ''; display: block; clear: both; }
+  .adv-sheet .sheet-b > .has-stage > .adv-stage { float: left; max-width: 58%; margin: 10px 2% 10px 0; top: 10px; box-shadow: none; clip-path: none; }
+  .adv-sheet .sheet-b > .has-stage > :not(.adv-stage) { margin-left: 60%; margin-bottom: 10px; }
+  .adv-sheet .adv-canvas { max-height: calc(92vh - 96px); max-height: calc(92dvh - 96px); }
+  .adv-sheet .draw-stage { width: min(100%, calc((92dvh - 96px) * var(--ar, 1.5))); margin-inline: 0; }
+}
+.dv-sheet .sheet-b { padding-top: 0; overscroll-behavior: contain; }
+.dv-sheet .dv-view { box-shadow: 0 0 0 100vmax var(--panel); clip-path: inset(0 -100vmax -10px -100vmax); background: var(--panel); padding-top: 10px; }
+.dv-sheet .dv-pv { height: 40vh; height: 40dvh; }
+@media (orientation: landscape) and (min-width: 560px) {
+  .dv-sheet .sheet, .dv-sheet .sheet.full { width: min(1400px, 100%); }
+  .dv-sheet .dv { flex-direction: row; align-items: flex-start; }
+  .dv-sheet .dv-view { flex: 1 1 60%; clip-path: none; box-shadow: none; }
+  .dv-sheet .dv-pv { height: calc(92vh - 96px); height: calc(92dvh - 96px); }
+  .dv-sheet .dv-side { flex: 0 0 min(360px, 42%); max-width: 42%; }
+}
+/* Uygula/geri al düğmeleri hep elinin altında: dikeyde altta sabit çubuk, yatayda sağ sütunun üstünde sabit. */
+.adv-sheet .sheet-b > .has-stage > .adv-actions {
+  order: 99; position: sticky; bottom: 0; z-index: 4; background: var(--panel);
+  padding: 8px 0 calc(8px + env(safe-area-inset-bottom, 0px)); margin-bottom: 0;
+  box-shadow: 0 -10px 14px -10px #000c;
+}
+@media (orientation: landscape) and (min-width: 560px) {
+  .adv-sheet .sheet-b > .has-stage > .adv-actions { position: sticky; top: 0; bottom: auto; padding: 10px 0 8px; box-shadow: 0 10px 14px -10px #000c; }
+}

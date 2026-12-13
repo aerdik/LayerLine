@@ -117,7 +117,31 @@ export async function openEditor(app, doc) {
     cv.width = Math.round(r.width * E.dpr); cv.height = Math.round(r.height * E.dpr);
     if (first || E.fitted) fit(); else draw();
   }
-  function fit() { E.view = fitView(E.doc.w, E.doc.h, E.w, E.h, Math.min(28, E.w * 0.05)); E.fitted = true; draw(); }
+  // panelin kapattığı kısım (alttan ya da sağdan): tasarım kalan görünür alana sığdırılır
+  E.cover = { b: 0, r: 0 };
+  function fit() {
+    const bw = Math.max(60, E.w - E.cover.r), bh = Math.max(60, E.h - E.cover.b);
+    E.view = fitView(E.doc.w, E.doc.h, bw, bh, Math.min(28, bw * 0.05, bh * 0.06)); E.fitted = true; draw();
+  }
+  function onSheet() {
+    if (E.destroyed) return;
+    const wrap = [...document.querySelectorAll('.sheet-wrap.ed-sheet.open')].pop(), st = stage.getBoundingClientRect();
+    let b = 0, r = 0;
+    if (wrap && st.width && st.height) {
+      const s = wrap.querySelector('.sheet').getBoundingClientRect();
+      if (s.left > st.left + st.width * 0.3 && s.top <= st.top + 24) r = Math.max(0, Math.min(st.width - 60, st.right - s.left)); // yandaki panel
+      else b = Math.max(0, Math.min(st.height - 60, st.bottom - s.top)); // alttan açılan panel
+    }
+    b = Math.round(b); r = Math.round(r);
+    if (b === E.cover.b && r === E.cover.r) return;
+    const had = E.cover.b || E.cover.r;
+    if (!had && (b || r)) E.preSheet = E.fitted ? null : { ...E.view }; // kullanıcı yakınlaştırmışsa panel kapanınca geri dönülür
+    E.cover = { b, r };
+    if (b || r) fit();
+    else if (E.preSheet) { E.view = E.preSheet; E.preSheet = null; E.fitted = false; draw(); }
+    else fit();
+  }
+  window.addEventListener('layerline:sheet', onSheet);
   function draw() { if (!E.raf) E.raf = requestAnimationFrame(paint); }
   function paint() {
     E.raf = 0; if (E.destroyed) return;
@@ -768,7 +792,7 @@ export async function openEditor(app, doc) {
     if (E.destroyed) return;
     if (app._cleanup) app._cleanup = null;
     persist.flush(); saver.close();
-    E.destroyed = true; ro.disconnect(); setEyedropper(null);
+    E.destroyed = true; ro.disconnect(); setEyedropper(null); window.removeEventListener('layerline:sheet', onSheet);
     document.querySelectorAll('.sheet-wrap.ed-sheet, #eyedrop-ov').forEach(w => w.remove()); document.body.classList.remove('eyedropping'); // açık panel eski çalışmaya bağlı kalmasın
     document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKeyUp); hideKeys(); document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', onHide);
     document.fonts?.removeEventListener?.('loadingdone', onFonts);
@@ -778,7 +802,7 @@ export async function openEditor(app, doc) {
 
   function api() {
     return {
-      get doc() { return E.doc; }, selected, select, commit, patch, livePatch, draw, undo, redo, addText, addShape, addHide, addPhoto, duplicate, del, unlinkSel, openAdd: () => openAdd(), arrange, align,
+      get doc() { return E.doc; }, get view() { return { ...E.view, w: E.w, h: E.h, cover: { ...E.cover } }; }, selected, select, commit, patch, livePatch, draw, undo, redo, addText, addShape, addHide, addPhoto, duplicate, del, unlinkSel, openAdd: () => openAdd(), arrange, align,
       get multi() { return E.msel ? multiIds() : null; }, startMulti, endMulti, selectAll, alignSel, distributeSel, matchSel, groupSel, ungroupSel, savePartSel, placePart: p => placePartById(p),
       syncTextBox, fit, openExport, rename, flush, refreshFonts: () => onFonts(), addPhotoFiles,
       replaceImage: async () => {
