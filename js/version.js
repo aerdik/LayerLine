@@ -1,6 +1,17 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.23.0';
+export const VERSION = '0.24.0';
 export const CHANGES = [
+  {
+    v: '0.24.0', date: '2026-12-13', title: 'Yeni renk ve ışık motoru: karanlık yerinde açılır, renk kayması düzelir',
+    items: [
+      'Akıllı ışık: içeride pencere önü ya da güneşe karşı çekimde karanlık kalan yerleri tek tek açar; beyaz duvar griye dönmez, pencere ve gökyüzü patlamaz',
+      'Işık her bölgeye ayrı uygulanır ama kenarda hâle bırakmaz; renkler solmaz, ton aynı kalır',
+      'Otomatik ayar fotoğrafın ışık farkına bakar, gerekiyorsa Akıllı ışığı kendisi açar; normal karelere dokunmaz',
+      'Geliştir › Işık bölümünde yeni “Akıllı ışık” kaydırıcısı (0–100)',
+      'Daha güçlü otomatik beyaz dengesi: fotoğraftaki gerçek gri yüzeyleri bulup sarı, mavi, yeşil ve eflatun kaymaları düzeltir',
+      'Sonbahar, gün batımı, sıcak salon gibi bilerek renkli çekilmiş kareler kendi havasını korur',
+    ],
+  },
   {
     v: '0.23.0', date: '2026-12-13', title: 'Güçlü ayırma motoru: konu arka plandan saç teline kadar temiz ayrılıyor',
     items: [

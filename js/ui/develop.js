@@ -11,7 +11,7 @@ import { uid } from '../core/util.js';
 
 // ——— Ayar grupları (kopyala/yapıştırda seçmek için de kullanılır) ———
 export const ADJ_GROUPS = [
-  { id: 'light', label: 'Işık', keys: ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks'] },
+  { id: 'light', label: 'Işık', keys: ['exposure', 'smartLight', 'contrast', 'highlights', 'shadows', 'whites', 'blacks'] },
   { id: 'color', label: 'Renk', keys: ['temp', 'tint', 'vibrance', 'saturation'] },
   { id: 'detail', label: 'Ayrıntı', keys: ['clarity', 'dehaze', 'sharpen', 'noise', 'vignette'] },
   { id: 'hsl', label: 'Renk kanalları', keys: ['hsl'] },
@@ -20,7 +20,7 @@ export const ADJ_GROUPS = [
   { id: 'lut', label: 'Atmosfer paketi', keys: ['lut', 'protect'] },
 ];
 const S = {
-  exposure: ['Pozlama', -4, 4, 0.05, 'EV'], contrast: ['Kontrast', -100, 100], highlights: ['Parlak alanlar', -100, 100], shadows: ['Gölgeler', -100, 100],
+  exposure: ['Pozlama', -4, 4, 0.05, 'EV'], smartLight: ['Akıllı ışık (karanlığı yerinde aç)', 0, 100], contrast: ['Kontrast', -100, 100], highlights: ['Parlak alanlar', -100, 100], shadows: ['Gölgeler', -100, 100],
   whites: ['Beyazlar', -100, 100], blacks: ['Siyahlar', -100, 100], temp: ['Sıcaklık (mavi ↔ sarı)', -100, 100], tint: ['Ton (yeşil ↔ eflatun)', -100, 100],
   vibrance: ['Canlılık', -100, 100], saturation: ['Doygunluk', -100, 100], clarity: ['Netlik', -100, 100], dehaze: ['Pus giderme', -100, 100],
   sharpen: ['Keskinlik', 0, 100], noise: ['Gürültü azaltma', 0, 100], vignette: ['Kenar karartma', -100, 100],
