@@ -332,6 +332,19 @@ export function cmdsToSvgD(cmds) {
   return s;
 }
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// Renk: Illustrator 8 haneli (#rrggbbaa) ve rgba() rengi okumaz; renk + ayrı saydamlık (fill-opacity, stop-opacity) yazılır
+export function svgPaint(attr, c) {
+  const s = String(c || '').trim();
+  let hex = s, a = 1, m;
+  if (/^#[0-9a-f]{8}$/i.test(s)) { hex = s.slice(0, 7); a = parseInt(s.slice(7, 9), 16) / 255; }
+  else if (/^#[0-9a-f]{4}$/i.test(s)) { hex = '#' + s.slice(1, 4); a = parseInt(s[4] + s[4], 16) / 255; }
+  else if ((m = s.match(/^rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:[ ,/]+([\d.]+%?))?\s*\)$/i))) {
+    hex = '#' + [m[1], m[2], m[3]].map(v => Math.max(0, Math.min(255, Math.round(+v))).toString(16).padStart(2, '0')).join('');
+    if (m[4] != null) a = m[4].endsWith('%') ? parseFloat(m[4]) / 100 : +m[4];
+  } else if (s === 'transparent') { hex = '#000000'; a = 0; }
+  const op = attr === 'stop-color' ? 'stop-opacity' : attr + '-opacity';
+  return ` ${attr}="${esc(hex)}"${a < 0.999 ? ` ${op}="${num(a)}"` : ''}`;
+}
 
 // ——— SVG ———
 // imageData(it) → 'data:image/png;base64,…'
@@ -340,26 +353,27 @@ export function toSVG(list, { box = pageBox(list), title = 'Layerline', imageDat
   let gi = 0;
   const one = it => {
     const op = it.opacity < 1 ? ` opacity="${num(it.opacity)}"` : '';
-    if (it.kind === 'image') return `<image x="${num(it.x)}" y="${num(it.y)}" width="${num(it.w)}" height="${num(it.h)}" preserveAspectRatio="none"${op} href="${imageData(it)}"/>`;
+    // Illustrator yalnız xlink:href okur (href boş bağlantı sanılır); veri yoksa resim yerine gri kutu
+    if (it.kind === 'image') { const d = imageData(it); return /^data:image\//.test(d || '') ? `<image x="${num(it.x)}" y="${num(it.y)}" width="${num(it.w)}" height="${num(it.h)}" preserveAspectRatio="none"${op} xlink:href="${d}"/>` : `<rect x="${num(it.x)}" y="${num(it.y)}" width="${num(it.w)}" height="${num(it.h)}" fill="#9a9a9a"${op}/>`; }
     if (it.kind === 'text') {
-      const m = it.m, st = it.stroke ? ` stroke="${esc(it.stroke.color)}" stroke-width="${num(it.stroke.width)}" stroke-linejoin="round" paint-order="stroke"` : '';
+      const m = it.m, st = it.stroke ? `${svgPaint('stroke', it.stroke.color)} stroke-width="${num(it.stroke.width)}" stroke-linejoin="round" paint-order="stroke"` : '';
       const ls = it.spacing ? ` letter-spacing="${num(it.spacing)}"` : '';
-      const seg = g => `<tspan${g.fill ? ` fill="${esc(g.fill)}"` : ''}${g.weight ? ` font-weight="${g.weight}"` : ''}${g.italic ? ' font-style="italic"' : ''}${g.scale ? ` font-size="${num(it.size * g.scale)}"` : ''}>${esc(g.text)}</tspan>`;
+      const seg = g => `<tspan${g.fill ? svgPaint('fill', g.fill) : ''}${g.weight ? ` font-weight="${g.weight}"` : ''}${g.italic ? ' font-style="italic"' : ''}${g.scale ? ` font-size="${num(it.size * g.scale)}"` : ''}>${esc(g.text)}</tspan>`;
       const tsp = it.lines.map(l => `<tspan x="${num(l.x)}" y="${num(l.y)}">${l.segs ? l.segs.map(seg).join('') : esc(l.text)}</tspan>`).join('');
-      return `<text transform="matrix(${m.map(num).join(' ')})" font-family="'${esc(it.ps)}', '${esc(it.family)}'" font-size="${num(it.size)}" font-weight="${it.weight}"${it.italic ? ' font-style="italic"' : ''} text-anchor="${it.anchor}" fill="${esc(it.fill)}"${ls}${st}${op} xml:space="preserve">${tsp}</text>`;
+      return `<text transform="matrix(${m.map(num).join(' ')})" font-family="'${esc(it.ps)}', '${esc(it.family)}'" font-size="${num(it.size)}" font-weight="${it.weight}"${it.italic ? ' font-style="italic"' : ''} text-anchor="${it.anchor}"${svgPaint('fill', it.fill)}${ls}${st}${op} xml:space="preserve">${tsp}</text>`;
     }
-    let fill = 'none';
+    let fill = 'none', fillAttr = null;
     if (it.fill && it.fill.type === 'linear') {
       const id = 'g' + gi++, f = it.fill;
-      defs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${num(f.x1)}" y1="${num(f.y1)}" x2="${num(f.x2)}" y2="${num(f.y2)}"><stop offset="0" stop-color="${esc(f.color)}"/><stop offset="1" stop-color="${esc(f.color2)}"/></linearGradient>`);
+      defs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${num(f.x1)}" y1="${num(f.y1)}" x2="${num(f.x2)}" y2="${num(f.y2)}"><stop offset="0"${svgPaint('stop-color', f.color)}/><stop offset="1"${svgPaint('stop-color', f.color2)}/></linearGradient>`);
       fill = `url(#${id})`;
     } else if (it.fill && it.fill.type === 'radial') {
       const id = 'g' + gi++, f = it.fill;
-      defs.push(`<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${num(f.cx)}" cy="${num(f.cy)}" r="${num(f.r)}"><stop offset="0" stop-color="${esc(f.color)}"/><stop offset="1" stop-color="${esc(f.color2)}"/></radialGradient>`);
+      defs.push(`<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${num(f.cx)}" cy="${num(f.cy)}" r="${num(f.r)}"><stop offset="0"${svgPaint('stop-color', f.color)}/><stop offset="1"${svgPaint('stop-color', f.color2)}/></radialGradient>`);
       fill = `url(#${id})`;
-    } else if (it.fill) fill = esc(it.fill.color);
-    const st = it.stroke ? ` stroke="${esc(it.stroke.color)}" stroke-width="${num(it.stroke.width)}" stroke-linejoin="${it.stroke.join || 'round'}" stroke-linecap="${it.stroke.cap || 'round'}"` : '';
-    return `<path d="${cmdsToSvgD(it.cmds)}" fill="${fill}"${st}${op}/>`;
+    } else if (it.fill) fillAttr = svgPaint('fill', it.fill.color);
+    const st = it.stroke ? `${svgPaint('stroke', it.stroke.color)} stroke-width="${num(it.stroke.width)}" stroke-linejoin="${it.stroke.join || 'round'}" stroke-linecap="${it.stroke.cap || 'round'}"` : '';
+    return `<path d="${cmdsToSvgD(it.cmds)}"${fillAttr || ` fill="${fill}"`}${st}${op}/>`;
   };
   if (!layered) for (const it of list.items) body.push(one(it));
   else {
@@ -376,7 +390,7 @@ export function toSVG(list, { box = pageBox(list), title = 'Layerline', imageDat
     for (const it of list.items) { const lid = it.lid ?? null; if (lid !== cur) { flush(); cur = lid; } buf.push(one(it)); }
     flush();
   }
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="${num(box.x)} ${num(box.y)} ${num(box.w)} ${num(box.h)}" width="${num(box.w)}" height="${num(box.h)}">\n<title>${esc(title)}</title>\n${defs.length ? `<defs>${defs.join('')}</defs>\n` : ''}${body.join('\n')}\n</svg>\n`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" viewBox="${num(box.x)} ${num(box.y)} ${num(box.w)} ${num(box.h)}" width="${num(box.w)}" height="${num(box.h)}">\n<title>${esc(title)}</title>\n${defs.length ? `<defs>${defs.join('')}</defs>\n` : ''}${body.join('\n')}\n</svg>\n`;
 }
 // Illustrator katman adı: harf, rakam ve alt çizgi (Türkçe harfler sadeleşir), adın tamamı data-name'de
 const TRA = { 'ç': 'c', 'ğ': 'g', 'ı': 'i', 'İ': 'I', 'ö': 'o', 'ş': 's', 'ü': 'u', 'Ç': 'C', 'Ğ': 'G', 'Ö': 'O', 'Ş': 'S', 'Ü': 'U' };

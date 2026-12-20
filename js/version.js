@@ -1,6 +1,15 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.44.2';
+export const VERSION = '0.44.3';
 export const CHANGES = [
+  {
+    v: '0.44.3', date: '2026-12-20', title: 'Illustrator düzeltmesi, fontlar ve görseller klasörde',
+    items: [
+      'Illustrator’da “Bağlantılı dosya bulunamadı” hatası ve eksik fotoğraf, yazı ve logolar düzeldi: resimler Illustrator’ın okuduğu biçimde dosyanın içine gömülü',
+      'Saydam renkler (yarı saydam kutular, geçişler) Illustrator’da da saydam görünür',
+      'Bilgisayara gönder klasöründe Fontlar: projede kullanılan yazı tiplerinin .ttf dosyaları ve lisansları; Oku beni’de Windows’a kurma adımı',
+      'Görseller klasöründe projedeki bütün resimler; ikon, rozet, yıldız gibi tasarım parçaları ayrıca saydam PNG',
+    ],
+  },
   {
     v: '0.44.2', date: '2026-12-20', title: 'Tek düğme: Bilgisayara gönder',
     items: [
