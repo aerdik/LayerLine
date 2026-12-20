@@ -1,6 +1,15 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.44.0';
+export const VERSION = '0.44.1';
 export const CHANGES = [
+  {
+    v: '0.44.1', date: '2026-12-20', title: 'Gönder: klasörde önce açılabilir dosya',
+    items: [
+      'Photoshop’a gönderince klasöre ilk .psd yüklenir (Illustrator’da .svg ve .pdf); .layerline dosyası "Layerline dosyası (yalnız uygulama için)" alt klasörüne gider',
+      'Bir dosya yüklenemezse hangisi olduğu ve neden yüklenemediği açıkça yazar; ana dosya gitmezse gönderim durur',
+      'Gönderim bitince klasör yolu ve yüklenen dosyaların listesi görünür',
+      'Google Drive ekranında Photoshop’a / Illustrator’a gönder düğmeleri; eski "Drive’a kaydet" artık "yedekle (.layerline)" adını taşıyor ve yalnız Layerline’da açıldığını söylüyor',
+    ],
+  },
   {
     v: '0.44.0', date: '2026-12-20', title: '40 yeni kurumsal şablon (Dikkat çekici)',
     items: [

@@ -8,7 +8,7 @@ import { renderToCanvas } from '../core/render.js';
 import { getAsset } from '../core/store.js';
 import { getClient } from '../core/clients.js';
 import { fullResAssets } from './assets.js';
-import { TARGETS, IMG_DIR, README, safeName, folderParts, nextVersion, versionName, imageFiles, plan, readme } from '../core/handoff.js';
+import { TARGETS, IMG_DIR, APP_DIR, README, safeName, folderParts, nextVersion, versionName, imageFiles, plan, readme } from '../core/handoff.js';
 import { buildProjectFiles } from './projectexport.js';
 
 const kvKey = id => 'handoffV:' + id;
@@ -19,6 +19,7 @@ export async function buildHandoff(doc, target, { version = 1, folder = [], onPr
   const t = TARGETS[target], base = safeName(doc.name), out = [], notes = [];
   for (const m of t.main) {
     const r = await buildProjectFiles(doc, m.ext, { onProgress });
+    if (!r.files[0]?.data?.length) throw new Error(`${m.ext.toUpperCase()} dosyası üretilemedi. Uygulamayı kapatıp açıp tekrar dene.`);
     notes.push(...r.notes);
     out.push({ name: versionName(base, version, m.ext), mime: m.mime, data: r.files[0].data, role: 'main' });
   }
@@ -29,7 +30,7 @@ export async function buildHandoff(doc, target, { version = 1, folder = [], onPr
   out.push({ name: versionName(base, version, 'png'), mime: 'image/png', data: png, role: 'main' });
   try {
     const { buildBackup } = await import('../core/backup.js');
-    out.push({ name: versionName(base, version, 'layerline'), mime: 'application/octet-stream', data: await buildBackup({ projectIds: [doc.id] }), role: 'main' });
+    out.push({ name: versionName(base, version, 'layerline'), mime: 'application/octet-stream', data: await buildBackup({ projectIds: [doc.id] }), dir: APP_DIR, role: 'app' });
   } catch { /* kaydedilmemiş çalışma: Layerline dosyası olmadan */ }
   onProgress('Görseller…');
   const recs = new Map();
@@ -55,21 +56,36 @@ export async function sendToDrive(doc, target, clientName, { onProgress = () => 
   let imgFolder = null, imgKids = [];
   if (r.images.length) { imgFolder = await D.ensurePath([...parts, IMG_DIR]); imgKids = await D.driveChildren(imgFolder); }
   const props = { scope: 'handoff', projectId: String(doc.id || ''), target, version: String(version) };
-  const todo = r.files.filter(f => f.role !== 'image' || !imgKids.some(k => k.appProperties?.assetId === f.assetId));
-  let i = 0, skipped = r.files.length - todo.length;
+  // önce açılabilir ana dosya (PSD ya da SVG/PDF), sonra önizleme, görseller, oku beni, en son uygulama dosyası
+  const rank = f => (f.role === 'main' ? (/\.(psd|svg|pdf)$/i.test(f.name) ? 0 : 1) : f.role === 'image' ? 2 : f.role === 'readme' ? 3 : 4);
+  const todo = r.files.filter(f => f.role !== 'image' || !imgKids.some(k => k.appProperties?.assetId === f.assetId)).sort((a, b) => rank(a) - rank(b));
+  let i = 0, appFolder = null; const skipped = r.files.length - todo.length, failed = [], sent = [];
   for (const f of todo) {
     onProgress(`Yükleniyor ${++i}/${todo.length}: ${f.name}`);
-    if (f.role === 'image') {
-      const taken = imgKids.some(k => k.name === f.name);
-      const name = taken ? f.name.replace(/(\.[^.]+)$/, ` ${String(f.assetId).slice(-4)}$1`) : f.name;
-      await D.driveUploadResumable(blobOf(f.data, f.mime), name, f.mime, imgFolder, { props: { scope: 'handoff-image', assetId: f.assetId, projectId: props.projectId } });
-    } else if (f.role === 'readme') {
-      const ex = kids.find(k => k.name === README);
-      await D.driveUploadResumable(blobOf(f.data, f.mime), README, f.mime, folderId, { props: { scope: 'handoff-readme', projectId: props.projectId }, existingId: ex?.id || null });
-    } else await D.driveUploadResumable(blobOf(f.data, f.mime), f.name, f.mime, folderId, { props });
+    try {
+      if (f.role === 'image') {
+        const taken = imgKids.some(k => k.name === f.name);
+        const name = taken ? f.name.replace(/(\.[^.]+)$/, ` ${String(f.assetId).slice(-4)}$1`) : f.name;
+        await D.driveUploadResumable(blobOf(f.data, f.mime), name, f.mime, imgFolder, { props: { scope: 'handoff-image', assetId: f.assetId, projectId: props.projectId } });
+      } else if (f.role === 'readme') {
+        const ex = kids.find(k => k.name === README);
+        await D.driveUploadResumable(blobOf(f.data, f.mime), README, f.mime, folderId, { props: { scope: 'handoff-readme', projectId: props.projectId }, existingId: ex?.id || null });
+      } else if (f.role === 'app') {
+        appFolder ||= await D.ensurePath([...parts, APP_DIR]);
+        await D.driveUploadResumable(blobOf(f.data, f.mime), f.name, f.mime, appFolder, { props });
+      } else await D.driveUploadResumable(blobOf(f.data, f.mime), f.name, f.mime, folderId, { props });
+      sent.push((f.dir ? f.dir + '/' : '') + f.name);
+    } catch (e) {
+      failed.push({ name: f.name, main: rank(f) === 0, msg: e?.message || String(e) });
+      if (rank(f) === 0) break; // ana dosya gitmediyse gerisini yükleme
+    }
+  }
+  if (failed.length) {
+    const main = failed.find(x => x.main);
+    throw new Error(main ? `${main.name} Drive’a yüklenemedi (${main.msg}). Klasörde açılabilir ${TARGETS[target].app} dosyası yok, tekrar dene.` : `Ana dosya yüklendi ama şunlar yüklenemedi: ${failed.map(x => x.name).join(', ')} (${failed[0].msg}).`);
   }
   memo.set(kvKey(doc.id), version);
-  return { version, parts, folderId, link: await D.driveFolderLink(folderId), uploaded: todo.length, skipped, notes: r.notes };
+  return { version, parts, folderId, link: await D.driveFolderLink(folderId), uploaded: todo.length, sent, skipped, notes: r.notes };
 }
 
 // Drive yoksa: aynı klasör yapısı tek zip
@@ -115,7 +131,9 @@ export async function openHandoff(ed, target = 'ps', { doc = ed?.doc } = {}) {
       done.hidden = false;
       done.replaceChildren(
         h('p', {}, `Gönderildi: sürüm ${r.version}. ${r.skipped ? r.skipped + ' görsel zaten klasördeydi, tekrar yüklenmedi.' : ''}`),
-        h('p', { class: 'tiny' }, 'Bilgisayarda Google Drive masaüstü kuruluysa klasör birkaç dakika içinde gelir: Layerline › ' + r.parts.join(' › ') + '.'),
+        h('p', { class: 'ho-where' }, 'Klasör: Drive › Layerline › ' + r.parts.join(' › ')),
+        h('div', { class: 'ho-list', id: 'ho-sent' }, r.sent.map(n => h('div', { class: 'ho-row' }, h('b', {}, n)))),
+        h('p', { class: 'tiny' }, 'Bilgisayarda Google Drive klasöründe Layerline › ' + r.parts.join(' › ') + ' yolunu aç. Photoshop için .psd, Illustrator için .svg dosyasını aç; .layerline dosyasını açma, o yalnız uygulama için.'),
         btn('Drive’da klasörü aç', () => window.open(r.link, '_blank', 'noopener'), { icon: 'folder', cls: 'block', id: 'ho-open' }));
       if (r.notes.length) toast('Bazı efektler resim katmanı olarak gitti (cam, bulanıklık, 3D gibi)', { ms: 3600 });
     } catch (e) { status.textContent = 'Gönderilemedi: ' + (e?.message || e); }

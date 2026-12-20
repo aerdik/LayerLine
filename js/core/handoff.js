@@ -11,6 +11,7 @@ export const TARGETS = {
     { ext: 'pdf', mime: 'application/pdf', what: 'Katmanlı PDF (yazılar çizgiye çevrili, her yerde aynı görünür)' }] },
 };
 export const IMG_DIR = 'Görseller';
+export const APP_DIR = 'Layerline dosyası (yalnız uygulama için)';
 export const README = 'OKU-BENI.txt';
 
 export const safeName = s => String(s || 'proje').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'proje';
@@ -48,7 +49,7 @@ export function plan(doc, target, { version = 1, images = [] } = {}) {
   return [
     ...t.main.map(m => ({ name: versionName(base, version, m.ext), what: m.what })),
     { name: versionName(base, version, 'png'), what: 'Önizleme' },
-    { name: versionName(base, version, 'layerline'), what: 'Layerline’da tekrar açmak için' },
+    { name: `${APP_DIR}/${versionName(base, version, 'layerline')}`, what: 'Yalnız Layerline açar; Photoshop ve Illustrator açmaz' },
     ...(images.length ? [{ name: `${IMG_DIR}/ (${images.length} dosya)`, what: 'Fotoğraf, vesikalık ve logoların özgün hâli' }] : []),
     { name: README, what: 'Fontlar ve nasıl devam edileceği' },
   ];
@@ -76,7 +77,7 @@ export function readme(doc, target, { version = 1, images = [], folder = [], not
     `- "${base} vN.svg" : Illustrator. Katmanlar adıyla grup, yazılar düzenlenebilir, şekiller vektör.`,
     `- "${base} vN.pdf" : Katmanlı PDF. Yazılar çizgiye çevrildi, her bilgisayarda aynı görünür.`,
     `- "${base} vN.png" : Önizleme.`,
-    `- "${base} vN.layerline" : Layerline’da tekrar açmak için (Ayarlar › Yedekten geri yükle).`,
+    `- ${APP_DIR}/ : "${base} vN.layerline" yalnız Layerline’da açılır (Ayarlar › Yedekten geri yükle). Photoshop ve Illustrator bu dosyayı açmaz.`,
     `- ${IMG_DIR}/ : Fotoğrafların, vesikalıkların ve logoların özgün, kırpılmamış hâli.`,
     '- N sürüm numarasıdır. En büyük numara en yeni gönderimdir; eski sürümler silinmez.', '',
     'BİLGİSAYARDA KALDIĞIN YERDEN DEVAM',
