@@ -1,6 +1,16 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.48.0';
+export const VERSION = '0.49.0';
 export const CHANGES = [
+  {
+    v: '0.49.0', date: '2026-12-20', title: '40 yeni şablon: dükkân ve hizmet işletmeleri',
+    items: [
+      'Açılış kurdelesi, dev indirim, hizmet paketleri (3 fiyat), ürün vitrini, üç ürün, indirim kuponu, ücretsiz kargo, askılı ürün etiketi, açılan kutu',
+      'Kara tahta menü, haftalık çalışma saatleri, randevu takvim yaprağı, paket servis, sadakat kartı (damgalı), açığız / kapalıyız tabelaları',
+      'Hakkımızda, hikâyemiz, misyon ve vizyon, değerlerimiz, yeni şube, iş birliği, basında biz, yetki belgesi, neden biz rozetleri, biz ve diğerleri',
+      'Uzmanımız (yetenek çubukları), iki müşteri yorumu, üç adımda, biliyor muydunuz, dolandırıcılık uyarısı, iş ilanı, etkinlik bileti, hediye çeki, teşekkür notu, film şeridi',
+      'Hepsi Dikkat çekici grubunda, beş görünümle (Neon, Cam, Krom, Altın, 3D); toplam 175',
+    ],
+  },
   {
     v: '0.48.0', date: '2026-12-20', title: 'Çalışanlarımız (kaydırmalı) ve 43 yeni şablon',
     items: [
