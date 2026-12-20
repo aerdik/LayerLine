@@ -341,3 +341,24 @@ export function openLogoStudio(app, ed) {
     tile('ls-new', 'sparkle', 'Yeni taslaklar', 'Ad ve sektörden logo fikirleri', () => openLogoStarter(app, { clientId: ed.doc.clientId }))) });
   return s;
 }
+
+// Seçili logonun / görselin düz zeminini sil (harf içleri dahil, rozet içindeki beyaz korunur). Geri alınabilir.
+export async function removeLayerBg(api) {
+  const L = api.selected();
+  if (!L || !(L.type === 'logo' || L.type === 'image') || !L.assetId) return toast('Önce logoya ya da görsele dokun');
+  const [{ removeLogoBackground }, { hasTransparency }] = await Promise.all([import('../core/logomatte.js'), import('../core/brand.js')]);
+  const cv = await assetCanvas(L.assetId, 2400); if (!cv) return toast('Görsel açılamadı', { kind: 'bad' });
+  const x = cv.getContext('2d', { willReadFrequently: true });
+  const img = x.getImageData(0, 0, cv.width, cv.height);
+  if (hasTransparency(img)) return toast('Bu görselin arka planı zaten saydam');
+  const r = removeLogoBackground(img);
+  if (!r.ok) {
+    if (L.type === 'image') return toast('Zemin düz değil. Fotoğraflarda İleri › Arka planı kaldır daha iyi sonuç verir.', { ms: 4200, action: { label: 'Aç', fn: () => import('./commands.js').then(m => m.runCommand('remove-bg')) } });
+    return toast('Logonun zemini düz değil, otomatik silinemedi. Logoyu beyaz ya da düz renkli zeminle yükle.', { kind: 'bad', ms: 4200 });
+  }
+  x.putImageData(img, 0, 0);
+  const a = await importCanvasAsset(cv, { name: (L.name || 'logo') + '-saydam.png', kind: L.type === 'logo' ? 'logo' : 'photo' });
+  api.patch(L.id, { assetId: a.id, natW: a.w, natH: a.h });
+  toast(`Arka plan silindi${r.holes ? `; harflerin içindeki ${r.holes} boşluk da saydam oldu` : ''}`, { ms: 2600, action: { label: 'Geri al', fn: () => api.undo() } });
+  return r;
+}

@@ -142,7 +142,7 @@ export function interpret(text, ctx = {}) {
   ];
   for (const [re, where, lab] of ALIGN) if (re.test(q)) { add({ t: 'align', target: target || 'sel', where }, `${tName(target)} ${lab}`, 0.87); break; }
   if (/\bdondur|egik yap|cevir \d+ derece|\d+ derece/.test(q) && num) add({ t: 'rotate', target: target || 'sel', deg: (num.sign || (/\b(sola|ters)/.test(q) ? -1 : 1)) * num.n }, `${tName(target)} ${num.n}° döndür`, 0.84);
-  if (/\b(sil|kaldir|yok et|at\b)/.test(q) && !/\b(arka ?plan(i)? (sil|kaldir)|arkaplan(i)? (sil|kaldir)|nesne sil|leke|kumlanma|gurultu|plaka)/.test(q) && target !== 'bg')
+  if (/\b(sil|kaldir|yok et|at\b)/.test(q) && !/\b(arka ?plan[a-z]* (sil|kaldir|temizle)|zemin[a-z]* (sil|kaldir)|nesne sil|leke|kumlanma|gurultu|plaka)/.test(q) && target !== 'bg')
     add({ t: 'layer', target: target || 'sel', do: 'delete' }, `${tName(target)} sil`, 0.8);
   if (/\b(kopyala|cogalt|bir tane daha|ikizle)/.test(q)) add({ t: 'layer', target: target || 'sel', do: 'duplicate' }, `${tName(target)} kopyala`, 0.82);
   if (/\b(one getir|en one|uste getir|one al)/.test(q)) add({ t: 'layer', target: target || 'sel', do: 'front' }, `${tName(target)} en öne getir`, 0.83);
@@ -174,7 +174,7 @@ export function interpret(text, ctx = {}) {
   // 7) Tek dokunuş araçları (doğal cümle → komut)
   const TOOLS = [
     [/\b(otomatik (ayarla|duzelt|iyilestir)|fotografi (duzelt|guzellestir|iyilestir)|sihirli|tek dokunus)/, 'auto-fix', 'Fotoğrafı otomatik düzelt'],
-    [/\b(arka ?plan(i)? (sil|kaldir|temizle|beyaz yap)|dekupe|arkasini sil|transparan yap)/, 'remove-bg', 'Arka planı kaldır'],
+    [/\b(arka ?plan[a-z]* (sil|kaldir|temizle|beyaz yap)|dekupe|arkasini sil|transparan yap)/, 'remove-bg', 'Arka planı kaldır'],
     [/\b(gokyuzu|gok yuzu|bulut)/, 'sky', 'Gökyüzü değiştir'],
     [/\b(gece|aksam (yap|cekimi))/, 'night', 'Gece stüdyosu'],
     [/\b(egri|yamuk|dikey(leri)? duzelt|bina egik|perspektif duzelt)/, 'perspective', 'Perspektif düzeltme'],
@@ -194,6 +194,7 @@ export function interpret(text, ctx = {}) {
     [/\b(font|yazi tipi)/, 'font', 'Yazı tipini değiştir'],
     [/\b(sablon(dan)? (ac|sec|baslat|bul)|sablon goster|sablonlar)/, 'templates', 'Şablonları aç'],
   ];
+  if (/\b(logo|gorsel)/.test(q) && /\b(arka ?plan|zemin|beyaz|seffaf|saydam|transparan|dekupe)/.test(q) && /\b(sil|kaldir|temizle|yap|at\b)/.test(q)) add({ t: 'cmd', id: 'logo-bg' }, 'Logonun arka planını sil', 0.92);
   for (const [re, id, lab] of TOOLS) if (re.test(q)) add({ t: 'cmd', id }, lab, 0.8);
 
   // tekrarları ayıkla, sırala

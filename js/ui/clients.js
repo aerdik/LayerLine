@@ -3,7 +3,7 @@
 import { h, icon, btn, iconBtn, toast, confirmBox, sheet, toggle, colorField, field, pickFiles } from './dom.js';
 import { placePicker } from './placepicker.js';
 import { onHideFlush } from '../core/autosave.js';
-import { sectorOf, createClient, listClients, getClient, saveClient, trashClient, restoreClient, purgeClient, listTrashedClients, clientDaysLeft, CLIENT_TRASH_DAYS, clientAssetIds, searchClients, normalizeHashtags, igHandle } from '../core/clients.js';
+import { sectorOf, createClient, listClients, getClient, saveClient, trashClient, restoreClient, purgeClient, listTrashedClients, clientDaysLeft, CLIENT_TRASH_DAYS, cutoutOf, clientAssetIds, searchClients, normalizeHashtags, igHandle } from '../core/clients.js';
 import { removeFlatBackground, recolor, hasTransparency, averageOpaque, extractColors, paletteRoles, alphaBounds, logoSolid } from '../core/brand.js';
 import { listProjects } from '../core/store.js';
 import { importImage, importCanvasAsset, assetCanvas, loadAssets, cache as assetCache } from './assets.js';
@@ -13,18 +13,19 @@ import { registerCommands } from './commands.js';
 import { tradeLabel, tradeOf, tradeProfile, applyTrade } from '../core/trades.js';
 import { openTradePicker } from './tradepick.js';
 import { ensureCutout } from './personcut.js';
+import { removeLogoBackground } from '../core/logomatte.js';
 
 const COLOR_LABELS = { primary: 'Ana renk', secondary: 'İkinci renk', accent: 'Vurgu', dark: 'Koyu', light: 'Açık', paper: 'Zemin' };
 const LOGO_LABELS = { color: 'Renkli', white: 'Beyaz', black: 'Siyah' };
 
 // ——— Logo işleme: düz zemini sil, boşluğu kırp, beyaz ve siyah çeşidini üret, renkleri çıkar ———
 export async function processLogo(originalId, { removeBg = true } = {}) {
-  const cv = await assetCanvas(originalId, 1600);
+  const cv = await assetCanvas(originalId, 2400);
   if (!cv) throw new Error('Logo açılamadı');
   const x = cv.getContext('2d', { willReadFrequently: true });
   const img = x.getImageData(0, 0, cv.width, cv.height);
   let removed = 0;
-  if (removeBg && !hasTransparency(img)) { removed = removeFlatBackground(img).removed; }
+  if (removeBg && !hasTransparency(img)) { const r = removeLogoBackground(img); removed = r.ok ? r.removed : removeFlatBackground(img).removed; }
   const b = alphaBounds(img, 10) || { x: 0, y: 0, w: cv.width, h: cv.height };
   const pad = Math.round(Math.max(b.w, b.h) * 0.02);
   const bx = Math.max(0, b.x - pad), by = Math.max(0, b.y - pad);
@@ -64,6 +65,11 @@ function logoPreview(a, dark) {
   return box;
 }
 
+// "ahmet-yilmaz_vesikalik.jpg" → "Ahmet Yilmaz"
+export function nameFromFile(fn) {
+  const base = String(fn || '').replace(/\.[^.]+$/, '').replace(/[_\-.]+/g, ' ').replace(/\b(vesikalik|vesikalık|foto|fotograf|img|dsc|photo|kisi)\b/gi, ' ').replace(/\d+/g, ' ').replace(/\s+/g, ' ').trim();
+  return base.split(' ').filter(Boolean).map(w => w.charAt(0).toLocaleUpperCase('tr') + w.slice(1).toLocaleLowerCase('tr')).join(' ');
+}
 function personAvatar(p, size = 44) {
   const el = h('span', { class: 'avatar', style: { width: size + 'px', height: size + 'px' } });
   const c = p?.photo?.assetId && assetCache.get(p.photo.assetId);
@@ -277,9 +283,23 @@ export async function openClientEditor(app, id, { fresh = false } = {}) {
   const peopleBox = h('div', { class: 'col' });
   const drawPeople = () => {
     peopleBox.replaceChildren(
-      ...(c.people.length ? c.people.map(p => h('button', { class: 'cl-person', type: 'button', onclick: () => editPerson(p) }, personAvatar(p), h('div', { class: 'grow' }, h('b', {}, p.name || 'Adsız'), h('small', {}, [p.title, p.phone].filter(Boolean).join(' · '))), icon('pen'))) : [h('div', { class: 'tiny' }, 'Emlakçı, usta, şef gibi şablonlarda adı, fotoğrafı ve telefonu görünecek kişiler.')]),
-      btn('Kişi ekle', () => editPerson(null), { icon: 'plus', cls: 'sm', id: 'cl-person-add' }));
+      ...(c.people.length ? c.people.map(p => h('button', { class: 'cl-person', type: 'button', onclick: () => editPerson(p) }, personAvatar(p), h('div', { class: 'grow' }, h('b', {}, p.name || 'Adsız'), h('small', {}, [p.title, p.phone, p.photo?.assetId ? (cutoutOf(p) ? 'arka plansız hazır' : 'vesikalık var') : 'vesikalık yok'].filter(Boolean).join(' · '))), icon('pen'))) : [h('div', { class: 'tiny' }, 'Emlakçı, usta, şef gibi şablonlarda adı, fotoğrafı ve telefonu görünecek kişiler.')]),
+      h('div', { class: 'btnrow' }, btn('Kişi ekle', () => editPerson(null), { icon: 'plus', cls: 'sm', id: 'cl-person-add' }),
+        btn('Toplu vesikalık ekle', () => bulkPeople(), { icon: 'image', cls: 'sm', id: 'cl-people-bulk' })));
   };
+  // Birden çok vesikalık: her fotoğraf bir kişi olur; ad dosya adından gelir, sonra düzeltilebilir. Arka planlar sırayla ayrılır.
+  async function bulkPeople() {
+    const files = await pickFiles({ accept: 'image/*', multiple: true }); if (!files.length) return;
+    const added = [];
+    for (const f of files) {
+      try { const a = await importImage(f, { kind: 'photo' }); const p = { id: uid('pp'), name: nameFromFile(f.name), title: c.sector === 'emlak' ? 'Gayrimenkul Danışmanı' : '', phone: '', photo: { assetId: a.id, w: a.w, h: a.h } }; c.people.push(p); added.push(p); }
+      catch (e) { toast(`${f.name} açılamadı`, { kind: 'bad' }); }
+    }
+    if (!added.length) return;
+    await save(); drawPeople();
+    toast(`${added.length} kişi eklendi. Arka planlar ayrılıyor; adları kontrol et.`, { ms: 3200 });
+    for (const p of added) { const r = await ensureCutout(p).catch(() => null); if (r) { p.cutout = r; await save(); drawPeople(); } }
+  }
   function editPerson(p) {
     const isNew = !p;
     const cur = p ? { ...p } : { id: uid('pp'), name: '', title: '', phone: '', photo: null };
@@ -292,7 +312,7 @@ export async function openClientEditor(app, id, { fresh = false } = {}) {
       const a = await importImage(f, { kind: 'photo' }); cur.photo = { assetId: a.id, w: a.w, h: a.h }; cur.cutout = null;
       av.replaceChildren(personAvatar(cur, 64)); photoB.lastChild.textContent = 'Fotoğrafı değiştir';
       // emlak şablonlarında danışman zeminin önünde durur: arka planı şimdiden ayrılır (arkada çalışır)
-      if (c.sector === 'emlak') ensureCutout(cur).then(r => {
+      ensureCutout(cur).then(r => { // vesikalık her meslekte arka plansız da hazırlanır (şablonlarda kesik kullanılır)
         const real = c.people.find(x => x.id === cur.id);
         if (r && real && real.photo?.assetId === r.of) { real.cutout = r; save(); }
       });
@@ -303,7 +323,7 @@ export async function openClientEditor(app, id, { fresh = false } = {}) {
         isNew ? null : btn('Kaldır', async () => { if (!(await confirmBox('Kişi kaldırılsın mı?', `${cur.name || 'Bu kişi'} müşteri kartından çıkar. Önceki çalışmalar etkilenmez.`, { ok: 'Kaldır', danger: true }))) return; c.people = c.people.filter(x => x.id !== p.id); save(); drawPeople(); s.close(); }, { icon: 'trash', cls: 'danger' }))) });
   }
   drawPeople();
-  const peopleSec = sec('Çalışanlar', 'cl-people', peopleBox);
+  const peopleSec = sec(c.sector === 'emlak' ? 'Emlakçılar ve vesikalıklar' : 'Çalışanlar ve vesikalıklar', 'cl-people', peopleBox);
 
   // Ofis
   const off = (k, label, attrs = {}) => { const i = h(attrs.area ? 'textarea' : 'input', { class: 'inp', value: c.office[k] || '', rows: attrs.area ? 2 : undefined, type: attrs.type || 'text', inputmode: attrs.mode, placeholder: attrs.ph || '', oninput: () => { c.office[k] = i.value; save(); } }); if (attrs.area) i.value = c.office[k] || ''; return field(label, i); };

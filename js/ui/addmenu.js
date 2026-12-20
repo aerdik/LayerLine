@@ -7,7 +7,9 @@ import { textLayout, invalidateTextCache } from '../core/render.js';
 import { STICKERS, addSticker, contactLayers } from '../core/stickers.js';
 import { tradeStickers } from '../core/trades.js';
 import { iconById } from '../core/vector.js';
-import { getClient, igHandle, DEFAULT_COLORS } from '../core/clients.js';
+import { getClient, igHandle, DEFAULT_COLORS, cutoutOf } from '../core/clients.js';
+import { createTextLayer } from '../core/doc.js';
+import { relink } from '../core/stickers.js';
 import { ensureFont, nearestWeight } from './fonts.js';
 import { clientFonts } from './tplhooks.js';
 import { loadAssets } from './assets.js';
@@ -103,6 +105,14 @@ export async function openAddMenu(ed) {
     for (const sn of client.snippets || []) plain('sn-' + sn.id, sn.label || 'Hazır yazı', sn.text);
   }
 
+  // Emlakçılar / çalışanlar: vesikalık + ad, ünvan, telefon tek parça
+  const people = (client?.people || []).filter(p => p.photo?.assetId || p.name);
+  const peopleRow = people.map(p => h('div', { class: 'add-person', id: 'add-person-' + p.id },
+    h('b', {}, p.name || 'Adsız'), h('small', {}, p.title || ''),
+    h('div', { class: 'btnrow' },
+      p.photo?.assetId ? h('button', { type: 'button', class: 'chip', id: 'add-person-cut-' + p.id, onclick: done(() => placePerson(ed, client, p, { mode: 'cut', colors, heading, body })) }, cutoutOf(p) ? 'Arka plansız' : 'Kesik (hazırlanır)') : null,
+      p.photo?.assetId ? h('button', { type: 'button', class: 'chip', id: 'add-person-round-' + p.id, onclick: done(() => placePerson(ed, client, p, { mode: 'round', colors, heading, body })) }, 'Yuvarlak') : null,
+      h('button', { type: 'button', class: 'chip', id: 'add-person-text-' + p.id, onclick: done(() => placePerson(ed, client, p, { mode: 'text', colors, heading, body })) }, 'Sadece bilgi'))));
   const parts = await listParts().catch(() => []);
   const partGrid = h('div', { class: 'part-grid', id: 'add-parts' });
   const drawParts = list => partGrid.replaceChildren(...list.map(pt => h('div', { class: 'part-cell', id: 'add-part-' + pt.id },
@@ -114,6 +124,8 @@ export async function openAddMenu(ed) {
     h('h4', {}, 'Temel'), h('div', { class: 'grid add-grid' }, temel),
     h('h4', {}, 'Müşteri bilgisi'),
     info.length ? h('div', { class: 'chips wrap' }, info) : h('p', { class: 'tiny' }, client ? 'Müşteri kartında telefon, adres gibi bilgiler boş.' : 'Çalışmaya müşteri seçilirse telefon, adres, web, Instagram tek dokunuşla eklenir.'),
+    client ? h('h4', {}, client.sector === 'emlak' ? 'Emlakçılar (vesikalık)' : 'Çalışanlar (vesikalık)') : null,
+    client ? (people.length ? h('div', { class: 'col add-people' }, peopleRow) : h('p', { class: 'tiny' }, 'Müşteri kartının Emlakçılar bölümüne vesikalık eklersen burada tek dokunuşla gönderiye gelir.')) : null,
     h('h4', {}, 'Sosyal medya ve QR'), h('div', { class: 'grid add-grid' }, sosyal),
     h('h4', {}, 'Materyaller'),
     h('button', { class: 'btn block mat-open', type: 'button', id: 'add-materials', onclick: done(() => import('./materials.js').then(m => m.openMaterials(ed))) }, icon('star'), h('span', {}, `${MAT_COUNT} rozet, fiyat etiketi, kurdele, balon, ok ve ikon`)),
@@ -160,4 +172,52 @@ async function addClientLogo(ed, client) {
   const L = createImageLayer(doc, { assetId: lg.assetId, natW: lg.w, natH: lg.h, name: 'Logo', type: 'logo' });
   L.name = uniqueName(doc, 'Logo');
   addLayer(doc, L); ed.select(L.id); ed.commit();
+}
+
+// Vesikalık + ad, ünvan, telefon: kesik (arka plansız), yuvarlak ya da yalnız yazı. Hepsi tek parça (bağlı) eklenir.
+export async function placePerson(ed, client, p, { mode = 'cut', colors = DEFAULT_COLORS, heading = 'Montserrat', body = 'Inter' } = {}) {
+  const doc = ed.doc, m = Math.min(doc.w, doc.h), out = [];
+  let cut = cutoutOf(p);
+  if (mode === 'cut' && !cut && p.photo?.assetId) {
+    toast('Arka plan ayrılıyor…', { ms: 2500 });
+    const { ensureCutout } = await import('./personcut.js');
+    cut = await ensureCutout(p).catch(() => null);
+    if (cut) { const { saveClient } = await import('../core/clients.js'); const real = client.people.find(x => x.id === p.id); if (real) { real.cutout = cut; await saveClient(client).catch(() => {}); } }
+    else toast('Arka plan ayrılamadı; fotoğraf yuvarlak çerçeveyle eklendi', { ms: 2600 });
+  }
+  const cx = doc.w * 0.5; let y = doc.h * 0.62;
+  if (mode !== 'text' && p.photo?.assetId) {
+    if (mode === 'cut' && cut) {
+      await loadAssets([cut.assetId]).catch(() => {});
+      const L = createImageLayer(doc, { assetId: cut.assetId, natW: cut.w, natH: cut.h, name: 'Vesikalık: ' + (p.name || 'kişi') });
+      const hh = m * 0.42, ww = hh * cut.w / cut.h; L.w = ww; L.h = hh; L.x = cx; L.y = y - hh / 2 + m * 0.02; L.cutout = true;
+      out.push(L); y = L.y + hh / 2 + m * 0.02;
+    } else {
+      await loadAssets([p.photo.assetId]).catch(() => {});
+      const ph = p.photo; const L = createImageLayer(doc, { assetId: ph.assetId, natW: ph.w, natH: ph.h, name: 'Vesikalık: ' + (p.name || 'kişi') });
+      const sz = m * 0.26; L.w = L.h = sz; L.mask = 'ellipse';
+      // kare kırpma: yüz genelde üst kısımdadır
+      if (ph.h >= ph.w) { const ch = ph.w / ph.h; L.crop = { x: 0, w: 1, h: ch, y: Math.min(1 - ch, 0.08) }; }
+      else { const cw = ph.h / ph.w; L.crop = { y: 0, h: 1, w: cw, x: (1 - cw) / 2 }; }
+      L.x = cx; L.y = y - sz / 2; out.push(L); y = L.y + sz / 2 + m * 0.03;
+    }
+  }
+  const lines = [[p.name, heading, 800, 0.05, colors.dark], [p.title, body, 500, 0.032, colors.primary], [p.phone, body, 600, 0.034, colors.dark]].filter(x => String(x[0] || '').trim());
+  for (const [text, font, weight, k, color] of lines) {
+    const T = createTextLayer(doc, { text: String(text).trim(), font, weight: nearestWeight(font, weight), size: Math.round(m * k), color, align: 'center' });
+    T.name = text === p.name ? 'Ad' : text === p.title ? 'Ünvan' : 'Telefon';
+    T.x = cx; ensureFont(font, T.weight).catch(() => {});
+    fitInto(T, doc.w * 0.8, m * k * 2.4);
+    T.y = y + T.h / 2; y += T.h + m * 0.006;
+    out.push(T);
+  }
+  if (!out.length) return toast('Bu kişide fotoğraf ya da bilgi yok');
+  // tuvalden taşıyorsa grubu yukarı al
+  const bottom = Math.max(...out.map(L => L.y + L.h / 2)), shift = Math.max(0, bottom - doc.h * 0.97);
+  for (const L of out) { L.y -= shift; L.name = uniqueName(doc, L.name); }
+  if (out.length > 1) relink(out);
+  for (const L of out) addLayer(doc, L);
+  invalidateTextCache();
+  ed.select(out[0].id); ed.commit();
+  return out;
 }

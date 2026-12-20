@@ -1273,3 +1273,5 @@ html.ap-mode #app{position:static;height:auto;overflow:visible}
 .fitem.lai-act .ic { color: #b59bff; } .fitem.lai-act.first { border-color: rgba(124,140,255,.45); background: linear-gradient(120deg, rgba(79,140,255,.12), rgba(170,110,255,.08)); }
 .lai-ex { display: flex; flex-wrap: wrap; gap: 6px; }
 .lai-ex .chip { cursor: pointer; padding: 6px 12px; color: var(--tx); }
+.add-people { gap: 8px; } .add-person { padding: 10px 12px; border-radius: 12px; background: var(--bg2); }
+.add-person b { display: block; } .add-person small { color: var(--tx3); display: block; margin-bottom: 6px; } .add-person .chip { cursor: pointer; color: var(--tx); padding: 6px 12px; }

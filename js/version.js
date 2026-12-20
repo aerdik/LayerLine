@@ -1,6 +1,15 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.36.0';
+export const VERSION = '0.37.0';
 export const CHANGES = [
+  {
+    v: '0.37.0', date: '2026-12-20', title: 'Logo arka planı ve emlakçı vesikalıkları',
+    items: [
+      'Logonun arka planı daha temiz silinir: O, A, D, R gibi harflerin içi de saydam olur; rozet ya da kutu içindeki beyaz yazı korunur; WhatsApp ile gelen bozuk JPEG logolarda nokta ve beyaz hâle kalmaz',
+      'Logoya dokun › Zemini sil: çalışmadaki herhangi bir logonun zeminini tek dokunuşla siler (Layer AI’a “logonun arka planını kaldır” da yazabilirsin)',
+      'Müşteri kartı › Emlakçılar ve vesikalıklar: toplu vesikalık ekle (ad dosya adından gelir), arka planlar kendiliğinden ayrılır, hangi kişinin hazır olduğu görünür',
+      'Ekle › Emlakçılar: vesikalığı gönderiye arka plansız, yuvarlak ya da sadece ad, ünvan, telefon olarak tek parça ekle',
+    ],
+  },
   {
     v: '0.36.0', date: '2026-12-20', title: 'Layer AI: yaz, yapsın',
     items: [
