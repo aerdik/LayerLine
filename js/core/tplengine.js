@@ -205,7 +205,7 @@ export function makeKit(ctx) {
   const u = ctx.u;
   return {
     rect(b, o = {}) {
-      const fill = o.fill ? { on: true, type: o.fill2 ? 'linear' : 'solid', color: col(o.fill), color2: col(o.fill2 || o.fill), angle: o.angle ?? 90 } : { on: false, type: 'solid', color: '#000000', color2: '#000000', angle: 90 };
+      const fill = o.fill ? { on: true, type: o.radial ? 'radial' : o.fill2 ? 'linear' : 'solid', color: col(o.fill), color2: col(o.fill2 || o.fill), angle: o.angle ?? 90 } : { on: false, type: 'solid', color: '#000000', color2: '#000000', angle: 90 };
       const stroke = o.stroke ? { on: true, color: col(o.stroke), width: o.sw || 4 * u } : { on: false, color: '#000000', width: 4 };
       return extra({ ...BASE(), type: 'shape', kind: o.kind || 'rect', name: o.name || 'Şekil', ...C(b), fill, stroke, radius: o.radius || 0, points: o.points || 5, roles: { fill: o.fill || null, fill2: o.fill2 || null, stroke: o.stroke || null }, opacity: o.opacity ?? 1 }, o);
     },

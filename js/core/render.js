@@ -51,6 +51,10 @@ let fontEpoch = 0;
 export function invalidateTextCache() { fontEpoch++; layoutCache.clear(); }
 
 function gradientFor(ctx, fill, w, h) {
+  if (fill && fill.type === 'radial') { // ortadan dışa yumuşak geçiş (ışık halesi)
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, Math.max(w, h) / 2);
+    g.addColorStop(0, fill.color); g.addColorStop(1, fill.color2 || fill.color); return g;
+  }
   if (!fill || fill.type !== 'linear') return fill ? fill.color : '#000';
   const a = deg2rad(fill.angle ?? 90);
   const half = Math.abs((w / 2) * Math.cos(a)) + Math.abs((h / 2) * Math.sin(a));

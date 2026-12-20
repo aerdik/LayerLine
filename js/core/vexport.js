@@ -84,6 +84,7 @@ export function vectorReason(L, { hasFx = () => false, isNative = () => true } =
   if (L.type === 'image') return 'fotoğraf';
   if (L.type === 'logo') return L.assetId ? 'resim logo' : (L.wm ? 'yazı logo' : null);
   if (L.type === 'shape' && L.hide) return 'gizleme';
+  if (L.type === 'shape' && L.fill?.on !== false && L.fill?.type === 'radial') return 'ışık geçişi';
   if (hasFx(L)) return 'efekt';
   if (L.blend && L.blend !== 'normal' && !isNative(L.blend)) return 'karışım modu';
   if (L.blend && L.blend !== 'normal') return 'karışım modu';

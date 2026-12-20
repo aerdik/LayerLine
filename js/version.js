@@ -1,6 +1,14 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.37.0';
+export const VERSION = '0.38.0';
 export const CHANGES = [
+  {
+    v: '0.38.0', date: '2026-12-20', title: 'Kurumsal şablon seti',
+    items: [
+      'Şablonlar › Kurumsal / ödül: başarı kulübü duyurusu (kişinin arka plansız fotoğrafı, el yazısıyla tebrik), haftanın / ayın şampiyonları (büyük sıra numarası, ışıklı yıldız çerçeve), şampiyon ofis (yıldızın içinde logo)',
+      'Kurumsal özel gün, oran duyurusu (kira artışı gibi tek rakam, altta iletişim bandı) ve ekip / ofis etkinliği şablonları',
+      'Hepsi müşterinin logosu, renkleri, fontu, sloganı ve emlakçı vesikalıklarıyla kendiliğinden dolar; gönderi, kare ve hikâye boyutunda',
+    ],
+  },
   {
     v: '0.37.0', date: '2026-12-20', title: 'Logo arka planı ve emlakçı vesikalıkları',
     items: [
