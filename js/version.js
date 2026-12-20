@@ -1,6 +1,14 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.38.0';
+export const VERSION = '0.39.0';
 export const CHANGES = [
+  {
+    v: '0.39.0', date: '2026-12-20', title: 'Projeyi gönder: Photoshop ve Illustrator',
+    items: [
+      'Dışa aktar › Projeyi gönder (ve Projeler › Photoshop / Illustrator için gönder): katmanlı PSD, Illustrator için SVG, katmanlı PDF veya hepsi bir arada zip paketi; iPhone paylaş menüsüyle gönderilir',
+      'Photoshop dosyasında her katman uygulamadaki adıyla ve sırasıyla gelir, gruplar korunur; yazılar düzenlenebilir yazı katmanıdır (font adıyla), gölge ve kontur Photoshop efekti olur',
+      'Cam, bulanıklık, 3D, eğri yazı, yazı içinde fotoğraf gibi karşılığı olmayan efektler aynı görünen resim katmanı olarak gelir',
+    ],
+  },
   {
     v: '0.38.0', date: '2026-12-20', title: 'Kurumsal şablon seti',
     items: [

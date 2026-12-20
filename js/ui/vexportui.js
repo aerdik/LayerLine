@@ -63,13 +63,13 @@ function rasterizer(doc, assets, scaleBase) {
   };
 }
 
-export async function displayList(doc, { filter = null, includeBg = true, rasterScale = 2 } = {}) {
+export async function displayList(doc, { filter = null, includeBg = true, rasterScale = 2, liveText = false } = {}) {
   const d = filter ? { ...doc, layers: doc.layers.filter(filter) } : doc;
   const F = await fontsFor(d);
   const assets = await fullResAssets(d, rasterScale).catch(() => assetCache);
   const list = buildDisplayList(d, {
     fonts: F ? F.fonts : new Map(), index: F ? F.index : {}, layout: textLayout,
-    raster: rasterizer(d, assets, rasterScale), hasFx, isNative, includeBg,
+    raster: rasterizer(d, assets, rasterScale), hasFx, isNative, includeBg, liveText,
     fallback: L => fallbackFor(F, L),
   });
   if (!F && d.layers.some(L => L.type === 'text' && L.visible)) { list.notes = list.notes.filter(n => n !== 'yazı tipi yok'); list.notes.push('çevrimdışı'); }
@@ -87,11 +87,11 @@ const dataUrlFn = it => canvasOf(it).toDataURL('image/png');
 const deflate = typeof CompressionStream === 'function' ? async b => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()) : null;
 
 // Biçime göre dosya verisi
-export async function encodeList(list, fmt, { trim = false, title = 'Layerline', ppi = 300 } = {}) {
+export async function encodeList(list, fmt, { trim = false, title = 'Layerline', ppi = 300, layered = false } = {}) {
   const box = pageBox(list, { trim });
-  if (fmt === 'svg') return { data: new TextEncoder().encode(toSVG(list, { box, title, imageData: dataUrlFn })), type: 'image/svg+xml', ext: 'svg' };
+  if (fmt === 'svg') return { data: new TextEncoder().encode(toSVG(list, { box, title, imageData: dataUrlFn, layered })), type: 'image/svg+xml', ext: 'svg' };
   if (fmt === 'eps') { const r = await toEPS(list, { box, title, ppi, images: imagesFn }); return { data: new TextEncoder().encode(r.text), type: 'application/postscript', ext: 'eps', notes: r.notes }; }
-  return { data: await toPDF(list, { box, title, ppi, images: imagesFn, deflate }), type: 'application/pdf', ext: 'pdf' };
+  return { data: await toPDF(list, { box, title, ppi, images: imagesFn, deflate, layered }), type: 'application/pdf', ext: 'pdf' };
 }
 
 const toBlob = (c, type = 'image/png', q) => new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('Görüntü oluşturulamadı'))), type, q));

@@ -239,6 +239,7 @@ function projectMenu(app, p, reload) {
       toast('Hazırlanıyor…', { ms: 1200 }); const blob = await buildBackup({ projectIds: [p.id] });
       await shareOrDownload([new File([blob], backupName('projects', p.name), { type: 'application/octet-stream' })], { title: p.name });
     }, { icon: 'share', cls: 'block', id: 'pm-file' }),
+    btn('Photoshop / Illustrator için gönder', async () => { s.close(); await app.openEditor(p.id); setTimeout(() => import('./commands.js').then(m => m.runCommand('project-export')), 400); }, { icon: 'share', cls: 'block', id: 'pm-project' }),
     btn('Google Drive’a kaydet', async () => { s.close(); const d = await loadProject(p.id); const { openDrive } = await import('./account.js'); openDrive(app, { doc: d }); }, { icon: 'upload', cls: 'block', id: 'pm-drive' }),
     btn('Yeniden adlandır', async () => {
       const n = await promptBox('Yeni ad', p.name); if (!n) return;

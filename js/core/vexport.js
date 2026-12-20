@@ -124,10 +124,45 @@ export function textItems(L, { fonts, index, layout, fallback = null }) {
   return items;
 }
 
+// Düzenlenebilir yazı (SVG'de <text>): satırlar, hizalama, font adı. Eğri yazı ve dikey yazı burada yok (çizgiye çevrilir).
+const PS_W = { 100: 'Thin', 200: 'ExtraLight', 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'SemiBold', 700: 'Bold', 800: 'ExtraBold', 900: 'Black' };
+export function psName(family, weight = 400, italic = false) {
+  const w = PS_W[Math.round((+weight || 400) / 100) * 100] || 'Regular';
+  return String(family || 'Inter').replace(/[^A-Za-z0-9]/g, '') + '-' + (italic ? (w === 'Regular' ? 'Italic' : w + 'Italic') : w);
+}
+export function liveTextItem(L, layout) {
+  if (L.vertical || Number(L.curve) || L.onPath || (L.textMask && L.textMask.on)) return null;
+  const lay = layout(L); if (lay.curve) return null;
+  const size = L.size, asc = size * 0.8, desc = size * 0.2, top = -lay.height / 2;
+  const ax = L.align === 'left' ? -L.w / 2 : L.align === 'right' ? L.w / 2 : 0;
+  const lines = lay.lines.map((line, i) => ({ text: L.upper ? String(line.text).toLocaleUpperCase('tr') : String(line.text), x: ax, y: top + i * lay.lineHeight + (lay.lineHeight - (asc + desc)) / 2 + asc }));
+  // çok renkli yazı: satırlar özgün yazıyla birebir eşleşiyorsa renk parçaları korunur; eşleşmiyorsa çizgiye çevrilir
+  if (Array.isArray(L.spans) && L.spans.length) {
+    if (lay.lines.map(l => l.text).join('\n') !== String(L.text || '')) return null;
+    let off = 0;
+    for (const ln of lines) {
+      const segs = []; const n = ln.text.length;
+      const cuts = new Set([0, n]);
+      for (const sp of L.spans) { for (const v of [sp.a - off, sp.b - off]) if (v > 0 && v < n) cuts.add(v); }
+      const cs = [...cuts].sort((a, b) => a - b);
+      for (let k = 0; k < cs.length - 1; k++) {
+        const a = cs[k], b = cs[k + 1], mid = off + a;
+        const sp = L.spans.find(x => mid >= x.a && mid < x.b);
+        segs.push({ text: ln.text.slice(a, b), fill: sp?.color || null, weight: sp?.weight || null, italic: sp?.italic ?? null, scale: sp?.scale || null });
+      }
+      ln.segs = segs; off += n + 1;
+    }
+  }
+  return { kind: 'text', m: layerMatrix(L), lines, anchor: L.align === 'left' ? 'start' : L.align === 'right' ? 'end' : 'middle', family: L.font, ps: psName(L.font, L.weight, L.italic),
+    weight: L.weight || 400, italic: !!L.italic, size, spacing: (L.tracking || 0) * size / 1000, fill: L.fill?.color || '#000000', opacity: L.opacity ?? 1,
+    stroke: L.stroke && L.stroke.on && L.stroke.width > 0 ? { color: L.stroke.color, width: L.stroke.width * 2 } : null };
+}
+
 // Belge → çizim listesi.
 // raster(L) → { canvas|data, x, y, w, h } (belge koordinatında, eksene hizalı) — tarayıcıda render.js ile yapılır.
-export function buildDisplayList(doc, { fonts, index, layout, raster, hasFx, isNative, fallback = null, includeBg = true } = {}) {
-  const items = [], notes = new Set();
+export function buildDisplayList(doc, { fonts, index, layout, raster, hasFx, isNative, fallback = null, includeBg = true, liveText = false } = {}) {
+  const items = [], notes = new Set(), names = {};
+  for (const L of doc.layers) names[L.id] = L.name || (L.type === 'text' ? String(L.text || 'Yazı').split('\n')[0].slice(0, 30) : 'Katman');
   if (includeBg && !doc.bg.transparent) items.push(...bgItems(doc));
   for (const L of doc.layers) {
     if (!L.visible || L.opacity <= 0) continue;
@@ -136,6 +171,7 @@ export function buildDisplayList(doc, { fonts, index, layout, raster, hasFx, isN
     const why = vectorReason(L, { hasFx, isNative });
     if (!why) {
       if (L.type === 'text') {
+        if (liveText) { const lt = liveTextItem(L, layout); if (lt) { items.push({ ...lt, lid: L.id }); continue; } }
         const t = textItems(L, { fonts, index, layout, fallback });
         if (t) { items.push(...t.map(it => ({ ...it, lid: L.id }))); continue; }
         notes.add('yazı tipi yok');
@@ -153,16 +189,16 @@ export function buildDisplayList(doc, { fonts, index, layout, raster, hasFx, isN
       }
     } else notes.add(why);
     const r = raster && raster(L);
-    if (r) items.push({ kind: 'image', ...r, opacity: 1 });
+    if (r) items.push({ kind: 'image', ...r, opacity: 1, lid: L.id });
   }
-  return { items, notes: [...notes], w: doc.w, h: doc.h };
+  return { items, notes: [...notes], w: doc.w, h: doc.h, names };
 }
 
 // ——— sınırlar ———
 export function listBounds(list) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const it of list.items) {
-    if (it.bg) continue;
+    if (it.bg || it.kind === 'text') continue;
     if (it.kind === 'image') { x0 = Math.min(x0, it.x); y0 = Math.min(y0, it.y); x1 = Math.max(x1, it.x + it.w); y1 = Math.max(y1, it.y + it.h); continue; }
     const pad = it.stroke ? it.stroke.width / 2 : 0;
     for (const c of it.cmds) for (let i = 1; i < c.length; i += 2) { x0 = Math.min(x0, c[i] - pad); x1 = Math.max(x1, c[i] + pad); y0 = Math.min(y0, c[i + 1] - pad); y1 = Math.max(y1, c[i + 1] + pad); }
@@ -299,12 +335,19 @@ const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(
 
 // ——— SVG ———
 // imageData(it) → 'data:image/png;base64,…'
-export function toSVG(list, { box = pageBox(list), title = 'Layerline', imageData = it => it.dataUrl || '' } = {}) {
+export function toSVG(list, { box = pageBox(list), title = 'Layerline', imageData = it => it.dataUrl || '', layered = false } = {}) {
   const defs = [], body = [];
   let gi = 0;
-  for (const it of list.items) {
+  const one = it => {
     const op = it.opacity < 1 ? ` opacity="${num(it.opacity)}"` : '';
-    if (it.kind === 'image') { body.push(`<image x="${num(it.x)}" y="${num(it.y)}" width="${num(it.w)}" height="${num(it.h)}" preserveAspectRatio="none"${op} href="${imageData(it)}"/>`); continue; }
+    if (it.kind === 'image') return `<image x="${num(it.x)}" y="${num(it.y)}" width="${num(it.w)}" height="${num(it.h)}" preserveAspectRatio="none"${op} href="${imageData(it)}"/>`;
+    if (it.kind === 'text') {
+      const m = it.m, st = it.stroke ? ` stroke="${esc(it.stroke.color)}" stroke-width="${num(it.stroke.width)}" stroke-linejoin="round" paint-order="stroke"` : '';
+      const ls = it.spacing ? ` letter-spacing="${num(it.spacing)}"` : '';
+      const seg = g => `<tspan${g.fill ? ` fill="${esc(g.fill)}"` : ''}${g.weight ? ` font-weight="${g.weight}"` : ''}${g.italic ? ' font-style="italic"' : ''}${g.scale ? ` font-size="${num(it.size * g.scale)}"` : ''}>${esc(g.text)}</tspan>`;
+      const tsp = it.lines.map(l => `<tspan x="${num(l.x)}" y="${num(l.y)}">${l.segs ? l.segs.map(seg).join('') : esc(l.text)}</tspan>`).join('');
+      return `<text transform="matrix(${m.map(num).join(' ')})" font-family="'${esc(it.ps)}', '${esc(it.family)}'" font-size="${num(it.size)}" font-weight="${it.weight}"${it.italic ? ' font-style="italic"' : ''} text-anchor="${it.anchor}" fill="${esc(it.fill)}"${ls}${st}${op} xml:space="preserve">${tsp}</text>`;
+    }
     let fill = 'none';
     if (it.fill && it.fill.type === 'linear') {
       const id = 'g' + gi++, f = it.fill;
@@ -316,15 +359,37 @@ export function toSVG(list, { box = pageBox(list), title = 'Layerline', imageDat
       fill = `url(#${id})`;
     } else if (it.fill) fill = esc(it.fill.color);
     const st = it.stroke ? ` stroke="${esc(it.stroke.color)}" stroke-width="${num(it.stroke.width)}" stroke-linejoin="${it.stroke.join || 'round'}" stroke-linecap="${it.stroke.cap || 'round'}"` : '';
-    body.push(`<path d="${cmdsToSvgD(it.cmds)}" fill="${fill}"${st}${op}/>`);
+    return `<path d="${cmdsToSvgD(it.cmds)}" fill="${fill}"${st}${op}/>`;
+  };
+  if (!layered) for (const it of list.items) body.push(one(it));
+  else {
+    // katmanlar: aynı katmanın parçaları bir grupta; Illustrator bunları katman panelinde adıyla gösterir
+    const used = new Set(); let cur = null, buf = [];
+    const flush = () => {
+      if (!buf.length) return;
+      if (cur == null) { body.push(...buf); buf = []; return; }
+      const name = (list.names && list.names[cur]) || 'Katman';
+      let id = svgId(name), k = 2; while (used.has(id)) id = svgId(name) + '_' + k++;
+      used.add(id);
+      body.push(`<g id="${id}" data-name="${esc(name)}">\n${buf.join('\n')}\n</g>`); buf = [];
+    };
+    for (const it of list.items) { const lid = it.lid ?? null; if (lid !== cur) { flush(); cur = lid; } buf.push(one(it)); }
+    flush();
   }
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="${num(box.x)} ${num(box.y)} ${num(box.w)} ${num(box.h)}" width="${num(box.w)}" height="${num(box.h)}">\n<title>${esc(title)}</title>\n${defs.length ? `<defs>${defs.join('')}</defs>\n` : ''}${body.join('\n')}\n</svg>\n`;
+}
+// Illustrator katman adı: harf, rakam ve alt çizgi (Türkçe harfler sadeleşir), adın tamamı data-name'de
+const TRA = { 'ç': 'c', 'ğ': 'g', 'ı': 'i', 'İ': 'I', 'ö': 'o', 'ş': 's', 'ü': 'u', 'Ç': 'C', 'Ğ': 'G', 'Ö': 'O', 'Ş': 'S', 'Ü': 'U' };
+export function svgId(name) {
+  let t = String(name || 'Katman').replace(/[çğıİöşüÇĞÖŞÜ]/g, c => TRA[c]).replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
+  if (!t || /^[0-9-]/.test(t)) t = 'K_' + t;
+  return t.slice(0, 60);
 }
 
 // ——— PDF ———
 // images: it → { rgb: Uint8Array (w*h*3), alpha: Uint8Array|null, pw, ph } ; deflate(Uint8Array) → Promise<Uint8Array>
 // ppi: belge pikselinin baskı yoğunluğu (sayfa ölçüsü = piksel / ppi inç)
-export async function toPDF(list, { box = pageBox(list), title = 'Layerline', ppi = 300, images = null, deflate = null } = {}) {
+export async function toPDF(list, { box = pageBox(list), title = 'Layerline', ppi = 300, images = null, deflate = null, layered = false } = {}) {
   const k = 72 / ppi, W = box.w * k, H = box.h * k;
   const objs = []; // { id, dict, stream? }
   const add = (dict, stream = null) => { objs.push({ dict, stream }); return objs.length; };
@@ -335,7 +400,12 @@ export async function toPDF(list, { box = pageBox(list), title = 'Layerline', pp
   const ctm = `${num(k)} 0 0 ${num(-k)} ${num(-box.x * k)} ${num((box.y + box.h) * k)}`;
   let s = `q ${ctm} cm\n`;
   const pathOps = cmds => toCubic(cmds).map(c => c[0] === 'M' ? `${num(c[1])} ${num(c[2])} m` : c[0] === 'L' ? `${num(c[1])} ${num(c[2])} l` : c[0] === 'C' ? `${c.slice(1).map(num).join(' ')} c` : 'h').join('\n');
+  // katmanlar (PDF isteğe bağlı içerik grupları): Acrobat ve Illustrator katman panelinde adıyla görünür
+  const ocs = []; let ocCur;
+  const ocOpen = lid => { if (!layered || lid == null) return; let i = ocs.findIndex(o => o.lid === lid); if (i < 0) { ocs.push({ lid, name: (list.names && list.names[lid]) || 'Katman' }); i = ocs.length - 1; } s += `/OC /OC${i} BDC\n`; };
   for (const it of list.items) {
+    if (it.kind === 'text') continue;
+    if (layered && (it.lid ?? null) !== ocCur) { if (ocCur != null) s += 'EMC\n'; ocCur = it.lid ?? null; ocOpen(ocCur); }
     s += 'q\n';
     if (it.opacity < 1) s += `/${gsFor(it.opacity)} gs\n`;
     if (it.kind === 'image') {
@@ -353,6 +423,7 @@ export async function toPDF(list, { box = pageBox(list), title = 'Layerline', pp
     }
     s += 'Q\n';
   }
+  if (layered && ocCur != null) s += 'EMC\n';
   s += 'Q\n';
   // nesneler: 1 katalog, 2 sayfalar, 3 sayfa, 4 içerik, sonra kaynaklar
   add('<< /Type /Catalog /Pages 2 0 R >>');
@@ -383,6 +454,12 @@ export async function toPDF(list, { box = pageBox(list), title = 'Layerline', pp
     }
     res.push('/XObject << ' + ents.join(' ') + ' >>');
   }
+  if (ocs.length) {
+    const ids = ocs.map(o => add(`<< /Type /OCG /Name ${pdfText(o.name)} >>`));
+    res.push('/Properties << ' + ids.map((id, i) => `/OC${i} ${id} 0 R`).join(' ') + ' >>');
+    const refs = ids.map(id => `${id} 0 R`).join(' ');
+    objs[0].dict = `<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [${refs}] /D << /Order [${[...ids].reverse().map(id => `${id} 0 R`).join(' ')}] /ON [${refs}] >> >> >>`;
+  }
   objs[pageIdx - 1].dict = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(W)} ${num(H)}] /Contents ${contentId} 0 R /Resources << ${res.join(' ')} >> >>`;
   const t16 = [0xfe, 0xff]; for (const ch of String(title)) { const c = ch.codePointAt(0); if (c > 0xffff) continue; t16.push(c >> 8, c & 255); }
   const info = add(`<< /Title <${t16.map(b => b.toString(16).padStart(2, '0')).join('')}> /Producer (Layerline) >>`);
@@ -403,6 +480,8 @@ export async function toPDF(list, { box = pageBox(list), title = 'Layerline', pp
   const out = new Uint8Array(len); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
   return out;
 }
+
+function pdfText(t) { const b = [0xfe, 0xff]; for (const ch of String(t)) { const c = ch.codePointAt(0); if (c > 0xffff) continue; b.push(c >> 8, c & 255); } return '<' + b.map(x => x.toString(16).padStart(2, '0')).join('') + '>'; }
 
 // ——— EPS (PostScript 3) ———
 function ascii85(bytes) {
@@ -426,6 +505,7 @@ export async function toEPS(list, { box = pageBox(list), title = 'Layerline', pp
     `[${num(k)} 0 0 ${num(-k)} ${num(-box.x * k)} ${num((box.y + box.h) * k)}] concat`);
   const notes = new Set();
   for (const it of list.items) {
+    if (it.kind === 'text') continue;
     if (it.opacity < 1) notes.add('saydamlık');
     if (it.kind === 'image') {
       const im = images ? await images(it) : null;
