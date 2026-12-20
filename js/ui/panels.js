@@ -89,6 +89,8 @@ export function buildPanels(E, ed) {
     } else {
       items.push(q('gear', 'Ayarlar', () => showTab('props', true), 'q-props'));
       if (L.type === 'text') { items.push(q('pen', 'Düzenle', () => editText(L))); items.push(q('text', 'Font', () => openFontSheet(L))); if (ed.doc.workspace === 'logo') items.push(q('shape', 'Şekle çevir', () => import('./vectortools.js').then(m => m.textToShape(ed, L)), 'q-outline')); }
+      if (L.type === 'obj3d') items.push(q('sparkle', '3D ayarları', () => import('./obj3d.js').then(m => m.open3D(ed, L.id)), 'q-3d'));
+      else if ((L.type === 'text' && String(L.text || '').trim()) || (L.type === 'logo' && L.assetId)) items.push(q('sparkle', '3D yap', () => import('./obj3d.js').then(m => m.add3D(ed, L.type === 'text' ? 'text' : 'logo')), 'q-make3d')); // step66
       if (L.type === 'shape' && L.kind === 'path' && L.pen) items.push(q('pen', 'Kalemle düzenle', () => import('./vectortools.js').then(m => m.openPen(ed, L.id)), 'q-pen'));
       if (L.fpGroup) items.push(q('grid', 'Planı düzenle', () => import('./floorplan.js').then(m => m.openFloorPlan(ed, L.id)), 'q-fp-edit'));
       if (L.parcel) items.push(q('shape', 'Parseli düzenle', () => import('./parcel.js').then(m => m.openParcel(ed, L.id)), 'q-parcel-edit'));

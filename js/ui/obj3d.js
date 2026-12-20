@@ -317,7 +317,10 @@ function attachRotate(ed, id, enabled, onEnd) {
     if (!L || L.id !== id || L.locked || L.visible === false) return;
     const r = cv.getBoundingClientRect(), v = ed.view, z = v.zoom || 1;
     const d = screenToDoc(v, e.clientX - r.left, e.clientY - r.top);
-    if (hitHandle(L, d.x, d.y, HANDLE_R_PX / z, ROT_OFFSET_PX / z)) return; // tutamaç: editör boyutlandırsın
+    const hk = hitHandle(L, d.x, d.y, HANDLE_R_PX / z, ROT_OFFSET_PX / z);
+    // Ekranda küçük duran nesnede kenar tutamaçları içini kaplar: içine basınca döndürme kazansın (köşeler ve döndürme tutamacı kalır)
+    const small = Math.min(L.w * z, L.h * z) < HANDLE_R_PX * 3;
+    if (hk && !(small && 'nsew'.includes(hk) && hk.length === 1 && pointInLayer(L, d.x, d.y, 0))) return; // tutamaç: editör boyutlandırsın
     if (!pointInLayer(L, d.x, d.y, 0)) return;
     e.stopPropagation(); e.preventDefault();
     stopInertia();

@@ -1,0 +1,4 @@
+tur.traineddata.gz, eng.traineddata.gz: Tesseract OCR "tessdata_best" (integer) dil verileri,
+@tesseract.js-data/tur ve @tesseract.js-data/eng 1.0.0 npm paketlerinden (paket lisansı MIT).
+Veri dosyalarının kendisi Apache License 2.0 ile dağıtılır: https://github.com/tesseract-ocr/tessdata_best
+Copyright Google / Tesseract OCR katkıcıları.

@@ -169,7 +169,7 @@ export async function openTemplates(app, { clientId = null, size = null, group =
       else empty = h('div', { class: 'empty' }, 'Bu boyutta şablon yok.');
     }
     // Şablonlarım: beğendiğin bir gönderinin ekran görüntüsünden şablon (tplimport)
-    const fromPhoto = false && groupId === MINE ? h('button', { class: 'tpl-card tpi-card', type: 'button', id: 'tpl-from-photo', onclick: () => import('./tplimport.js').then(m => m.openTplImport(app)) }, h('div', { class: 'tpl-thw tpi-thw' }, icon('image')), h('b', {}, 'Fotoğraftan şablon'), h('small', {}, 'Beğendiğin gönderinin düzenini al')) : null;
+    const fromPhoto = groupId === MINE ? h('button', { class: 'tpl-card tpi-card', type: 'button', id: 'tpl-from-photo', onclick: () => import('./tplimport.js').then(m => m.openTplImport(app)) }, h('div', { class: 'tpl-thw tpi-thw' }, icon('image')), h('b', {}, 'Fotoğraftan şablon'), h('small', {}, 'Beğendiğin gönderinin düzenini al')) : null;
     grid.replaceChildren(...(fromPhoto ? [fromPhoto] : []), ...(items.length ? [] : [empty]));
     queue.length = 0;
     const lazy = typeof IntersectionObserver === 'function';

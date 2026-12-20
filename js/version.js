@@ -1,6 +1,14 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.34.0';
+export const VERSION = '0.35.0';
 export const CHANGES = [
+  {
+    v: '0.35.0', date: '2026-12-20', title: '3D yazı, logo ve şekil; fotoğraftan şablon',
+    items: [
+      'Ekle › 3D yazı, 3D şekil ve Logoyu 3D yap: gerçek 3D, kalınlık ve kenar pahı; altın, krom, cam, buzlu cam, neon, mermer, ahşap gibi 11 malzeme ve 6 ışık düzeni, gölge',
+      '3D nesneyi parmakla çevir (bırakınca bir süre dönmeye devam eder), tek dokunuşla geri al; hazır görünümler',
+      'Şablonlarım › Fotoğraftan şablon: beğendiğin bir gönderinin görüntüsünü seç, düzeni (yazı yerleri, fotoğraf alanları, şekiller, renkler) çıkarılır; yazılar yer tutucuya çevrilir, kendi markanla kaydedilir. Kaynak görsel saklanmaz',
+    ],
+  },
   {
     v: '0.34.0', date: '2026-12-13', title: 'Büyük paket: sektör şablonları, nesne silme, yüz rötuşu, cam efektleri ve daha fazlası',
     items: [

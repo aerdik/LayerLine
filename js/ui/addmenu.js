@@ -61,6 +61,9 @@ export async function openAddMenu(ed) {
     tile('line', 'line', 'Çizgi', '', () => ed.addShape('line')),
     tile('arrow', 'arrow', 'Ok', '', () => ed.addShape('arrow')),
     tile('star', 'star', 'Yıldız', '', () => ed.addShape('star')),
+    tile('3d-text', 'text', '3D yazı', 'Altın, krom, neon', () => import('./obj3d.js').then(x => x.add3D(ed, 'text'))), // step66
+    tile('3d-logo', 'logo', 'Logoyu 3D yap', 'Kalınlık + parlaklık', () => import('./obj3d.js').then(x => x.add3D(ed, 'logo'))),
+    tile('3d-shape', 'sparkle', '3D şekil', 'Yıldız, kalp, rozet', () => import('./obj3d.js').then(x => x.add3D(ed, 'shape'))),
     tile('icon', 'sparkle', 'İkon', 'Ev, araba, çatal…', () => import('./logo.js').then(x => x.openIconPicker(ed))),
     tile('pen', 'pen', 'Kalem', 'Kendi şeklin', () => import('./vectortools.js').then(x => x.openPen(ed))),
     tile('draw', 'brush', 'Serbest çizim', 'Parmakla çiz', () => import('./draw.js').then(x => x.openDraw(ed, null))),
