@@ -2,6 +2,7 @@
 // Yazılar "{fiyat}" gibi yer tutucularla, renkler "primary" gibi marka rolleriyle saklanır;
 // müşteri değişince ya da alanlar güncellenince her şey yeniden dolar. DOM gerektirmez.
 import { frameFit } from './photoframe.js';
+import { frameOpaquePeople } from './personframe.js';
 import { uid, clamp, clone } from './util.js';
 import { hexToRgb, withAlpha, textOn, contrast, pickLogoVariant } from './brand.js';
 import { DEFAULT_COLORS, igHandle, webShort, personOf, sectorOf, cutoutOf } from './clients.js';
@@ -182,7 +183,7 @@ export function fillSlot(L, asset, { cut = false, frame = null } = {}) {
       L.crop = { x: 0, y: 0, w: 1, h: 1 }; L.cutShown = true;
       return L;
     }
-    L.x = bx + bw / 2; L.y = by + bh / 2; L.w = bw; L.h = bh; L.cutShown = false;
+    L.x = bx + bw / 2; L.y = by + bh / 2; L.w = bw; L.h = bh; L.cutShown = false; L.pframe = frame || null;
   }
   if (frame && !L.fitOwn) L.fit = frameFit(frame, asset.w, asset.h, L.w, L.h);
   refit(L);
@@ -448,6 +449,7 @@ export function applyBinding(doc, { client, defs = [], hooks = {} }) {
   packRows(doc, vals);
   if (hooks.layout) fitAll(doc, hooks.layout);
   if (doc.layers.some(L => L.tplBox)) fitTplMaterials(doc, colors, hooks.layout);
+  if (doc.layers.some(L => L.cutout && L.cbox)) frameOpaquePeople(doc, { layout: hooks.layout, refit });
   // tarz seçiliyse okunmayan yazı okunaklı renge döner; seçili değilse yalnız neredeyse görünmeyenler
   guardContrast(doc, doc.look && (doc.look.tone || doc.look.rot) ? 2.6 : 2.0);
   return doc;
@@ -607,7 +609,8 @@ export function detachOnPatch(L, p) {
   if (('x' in p || 'y' in p || 'w' in p || 'h' in p) && L.hug) L.hug = null;
   if (('x' in p || 'y' in p || 'w' in p || 'h' in p || 'rot' in p) && L.tplBox) L.tplBox = null;
   // kesik kutusu: taşımada kutu da aynı kadar kayar, boyutlandırmada yeni kutu katmanın kendisi olur
-  if (L.cbox && ('w' in p || 'h' in p)) L.cbox = [(p.x ?? L.x) - (p.w ?? L.w) / 2, (p.y ?? L.y) - (p.h ?? L.h) / 2, p.w ?? L.w, p.h ?? L.h];
+  if (L.cbox && ('x' in p || 'y' in p || 'w' in p || 'h' in p) && !L.cutShown) { L.userBox = true; L.cbox = [(p.x ?? L.x) - (p.w ?? L.w) / 2, (p.y ?? L.y) - (p.h ?? L.h) / 2, p.w ?? L.w, p.h ?? L.h]; }
+  else if (L.cbox && ('w' in p || 'h' in p)) L.cbox = [(p.x ?? L.x) - (p.w ?? L.w) / 2, (p.y ?? L.y) - (p.h ?? L.h) / 2, p.w ?? L.w, p.h ?? L.h];
   else if (L.cbox && ('x' in p || 'y' in p)) L.cbox = [L.cbox[0] + (p.x ?? L.x) - L.x, L.cbox[1] + (p.y ?? L.y) - L.y, L.cbox[2], L.cbox[3]];
   if ('visible' in p) { L.showIf = null; if (L.row) L.row = null; }
   if (('x' in p || 'y' in p || 'w' in p || 'h' in p) && L.brandLogo) { L.logoBox = { b: [ (p.x ?? L.x) - (p.w ?? L.w) / 2, (p.y ?? L.y) - (p.h ?? L.h) / 2, p.w ?? L.w, p.h ?? L.h ], align: 'c' }; }

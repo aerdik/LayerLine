@@ -400,7 +400,8 @@ export async function openEditor(app, doc) {
     if (L.stack && kind !== 'rotate') L.stack = null;
     if (L.hug && kind !== 'rotate') L.hug = null;
     if (L.cbox) {
-      if (kind === 'move' && a) L.cbox = [L.cbox[0] + L.x - a.x0, L.cbox[1] + L.y - a.y0, L.cbox[2], L.cbox[3]];
+      if (!L.cutShown && kind !== 'rotate') { L.userBox = true; L.cbox = [L.x - L.w / 2, L.y - L.h / 2, L.w, L.h]; }
+      else if (kind === 'move' && a) L.cbox = [L.cbox[0] + L.x - a.x0, L.cbox[1] + L.y - a.y0, L.cbox[2], L.cbox[3]];
       else if (kind !== 'rotate') L.cbox = [L.x - L.w / 2, L.y - L.h / 2, L.w, L.h];
     }
     if (L.fit && L.assetId) refit(L);

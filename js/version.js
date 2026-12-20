@@ -1,6 +1,21 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.55.0';
+export const VERSION = '0.56.0';
 export const CHANGES = [
+  {
+    v: '0.56.0', date: '2026-12-20', title: 'Arka planı silinmemiş vesikalık artık taşmıyor + 40 yeni şablon',
+    items: [
+      'Arka planı silinmemiş vesikalık, kesik kişi için tasarlanmış şablonlarda artık ham dikdörtgen olarak yazının, kartın, rozetin üstüne binmiyor: boş alana yuvarlak köşeli ya da daire, beyaz kenarlı ve gölgeli çerçeveyle oturuyor',
+      'Yıldız, daire, kemer içinden taşan kişi efekti yalnız arka planı silinmiş (şeffaf) PNG ile çalışıyor; diğer fotoğraf şeklin ortasında çerçeveli daireye geçiyor',
+      'Ekip şablonlarında kişiler aynı boy ve aynı hizada; fotoğrafı elle taşıyınca çerçeve de onunla gider, yeri korunur',
+      'Şeffaf PNG eklenince eski taşan kişi düzeni kendiliğinden geri gelir',
+      'Biçimli fotoğraflar: halka, yıldız, ok, L düzeni, dört çeyrek daire, konuşma balonu, eğik şeritler, damla, bulut, yaprak, gün doğumu, fırça darbesi',
+      'Çizim nesneler: kuş evi, kar küresi, fener, tren, sıcak hava balonu, yelkenli, kâğıt uçak, asma kilit, baret, trafik konisi, boya rulosu, su terazisi, buzdolabı kapağı, bavul',
+      'Yaz ve eğlence: dondurma külahı, karpuz dilimi, şemsiye, pizza dilimi, oyuncak harf blokları, ağaç ev',
+      'Duyuru ve sosyal medya: duyuru çanı, megafon, tekrar eden yazı deseni, tepki çubuğu, kaydırma kapağı, gönderi kartı',
+      'Enerji: rüzgâr türbinleri, güneş panelli çatı',
+      'Hepsi Dikkat çekici grubunda, beş görünümle; toplam 455',
+    ],
+  },
   {
     v: '0.55.0', date: '2026-12-20', title: '40 yeni şablon: ürün görünümleri, tabelalar, semboller ve desenli zeminler',
     items: [
