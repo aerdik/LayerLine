@@ -102,6 +102,9 @@ export async function openExport(app, docIn, hooks = null) {
       h('div', { class: 'tiny' }, isGrid ? 'Dosyalar paylaşım sırasıyla adlandırılır: önce 01-ilk-paylas (sağ alt), sonra 02-paylas… Profilde en son paylaşılan sol üstte durur, böylece resim doğru dizilir.' : 'Parçalar sıra numarasıyla kaydedilir; Instagram’da aynı sırayla seç.'));
     // Biçim
     opts.append(h('h4', {}, 'Biçim'), segmented([{ value: 'jpeg', label: 'JPG' }, { value: 'png', label: 'PNG' }], opt.format, v => { opt.format = v; drawOpts(); estimate(); }, { cls: 'full' }));
+    opts.append(h('div', { class: 'btnrow' },
+      btn('Photoshop’a gönder', () => import('./handoff.js').then(m => m.openHandoff(null, 'ps', { doc })), { icon: 'cloud', cls: 'sm', id: 'exp-send-ps' }),
+      btn('Illustrator’a gönder', () => import('./handoff.js').then(m => m.openHandoff(null, 'ai', { doc })), { icon: 'cloud', cls: 'sm', id: 'exp-send-ai' })));
     opts.append(btn('Projeyi gönder (Photoshop, Illustrator)', () => import('./projectexport.js').then(m => m.openProjectExport(null, { doc })), { icon: 'share', cls: 'sm ghost', id: 'exp-project' }));
     opts.append(btn('Vektör olarak kaydet (PDF, SVG, EPS)', () => import('./vexportui.js').then(m => m.openVectorExport(null, { doc })), { icon: 'download', cls: 'sm ghost', id: 'exp-vector' }));
     if (opt.format === 'jpeg') {

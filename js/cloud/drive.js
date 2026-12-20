@@ -218,3 +218,32 @@ export async function driveUploadExports(files, clientName, onProgress) {
   for (let i = 0; i < files.length; i++) { await driveUploadFile(files[i], files[i].name, files[i].type || 'image/jpeg', parent); onProgress?.((i + 1) / files.length); }
   return parts.join(' / ');
 }
+
+// --- Photoshop'a / Illustrator'a gönder: Layerline/<Müşteri>/Projeler/<Proje> ---
+// Bir klasördeki dosyalar (yalnız uygulamanın kendi açtıkları görünür: drive.file izni)
+export async function driveChildren(parentId) {
+  const r = await call(`files?q=${encodeURIComponent(`'${q(parentId)}' in parents and trashed=false`)}&pageSize=1000&fields=files(id,name,mimeType,appProperties)`);
+  return r.files || [];
+}
+// Büyük dosya da olabilir (PSD): parça parça (resumable) yükleme; existingId verilirse o dosyanın yeni sürümü olur
+export async function driveUploadResumable(blob, name, mime, parentId, { props = {}, existingId = null, onProgress } = {}) {
+  const access = await driveToken();
+  const meta = { name, mimeType: mime, appProperties: { app: 'layerline', ...props }, ...(existingId ? {} : { parents: [parentId] }) };
+  const start = await fetch(`${UP}${existingId ? '/' + existingId : ''}?uploadType=resumable&fields=id,name`, {
+    method: existingId ? 'PATCH' : 'POST',
+    headers: { Authorization: 'Bearer ' + access, 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': mime, 'X-Upload-Content-Length': String(blob.size) },
+    body: JSON.stringify(meta),
+  }).catch(() => null);
+  if (!start || !start.ok) throw new Error(driveError(start?.status || 0, (await start?.json().catch(() => ({})))?.error?.message));
+  const loc = start.headers.get('Location');
+  if (!loc) throw new Error('Drive yükleme adresi vermedi.');
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('PUT', loc); x.setRequestHeader('Content-Type', mime);
+    x.upload.onprogress = e => e.lengthComputable && onProgress?.(e.loaded / e.total);
+    x.onload = () => (x.status >= 200 && x.status < 300 ? resolve(JSON.parse(x.responseText || '{}')) : reject(new Error(driveError(x.status))));
+    x.onerror = () => reject(new Error('Yükleme yarıda kesildi. İnternet bağlantını kontrol et.'));
+    x.send(blob);
+  });
+}
+export async function driveFolderLink(id) { return `https://drive.google.com/drive/folders/${encodeURIComponent(id)}`; }

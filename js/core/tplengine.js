@@ -107,6 +107,11 @@ export function bindData({ client, fields = {}, defs = [] }) {
     adres: c?.office.address || '', il: c?.office.il || '', ilce: c?.office.ilce || '', yer: clientPlace(c).yer, eposta: c?.office.email || '', saat: c?.office.hours || vals.saat || '', yasal: c?.legal || '', slogan: firstSnippet('slogan'),
     kisi: person?.name || '', 'kisi.unvan': person?.title || '', 'kisi.telefon': person?.phone || '',
   });
+  // birden çok kişi alanı (kisi2, kisi3…): her biri ofisteki kişilerden biri
+  for (const d of defs) if (d.type === 'person' && d.key !== 'kisi') {
+    const pp = personOf(c, fields[d.key]);
+    vals[d.key] = pp?.name || ''; vals[d.key + '.unvan'] = pp?.title || ''; vals[d.key + '.telefon'] = pp?.phone || '';
+  }
   // alan değerindeki müşteri yer tutucuları ("{firma} hesabını takip et", "{adres|yer}") bir kez çözülür
   for (const k of Object.keys(fields)) {
     const v = vals[k];
@@ -216,7 +221,7 @@ export function makeKit(ctx) {
       return { ...BASE(), type: 'shape', kind: 'line', name: o.name || 'Çizgi', x: x + w / 2, y, w, h: Math.max(8, sw), fill: { on: false, type: 'solid', color: '#000000', color2: '#000000', angle: 90 }, stroke: { on: true, color: col(o.color || 'light'), width: sw }, radius: 0, points: 5, roles: { stroke: o.color || 'light' }, strikeOf: o.strikeOf || null };
     },
     photo(slot, b, o = {}) {
-      const L = extra({ ...BASE(), type: 'image', name: o.name || 'Fotoğraf alanı', slot, assetId: null, natW: 0, natH: 0, ...C(b), crop: { x: 0, y: 0, w: 1, h: 1 }, adjust: {}, fit: { zoom: 1, px: 0.5, py: 0.5 }, radius: o.radius || 0, mask: o.mask || null, autoFill: slot === 'kisi' }, o);
+      const L = extra({ ...BASE(), type: 'image', name: o.name || 'Fotoğraf alanı', slot, assetId: null, natW: 0, natH: 0, ...C(b), crop: { x: 0, y: 0, w: 1, h: 1 }, adjust: {}, fit: { zoom: 1, px: 0.5, py: 0.5 }, radius: o.radius || 0, mask: o.mask || null, autoFill: /^kisi\d*$/.test(slot) }, o);
       if (o.cutout) { L.cutout = true; L.cbox = [...b]; } // kişinin arka planı ayrılmış fotoğrafı (yoksa normal fotoğrafı)
       return L;
     },
@@ -367,11 +372,14 @@ export function fillPlace(text, client) {
   return text.replace(/\{(yerIl|yer)\}/g, (_, k) => p[k] || '').replace(/^[\s·,/|-]+|[\s·,/|-]+$/g, '').replace(/\s*([·,])\s*(?=[·,]|$)/g, '').replace(/\s{2,}/g, ' ').trim();
 }
 
+// kişi fotoğraf alanı: kisi, kisi2, kisi3…
+export const isPersonSlot = s => typeof s === 'string' && /^kisi\d*$/.test(s);
+
 export function defaultFields(tpl, client) {
   const f = {};
   let cv = null;
   for (const d of tpl.fields || []) {
-    if (d.type === 'person') { f[d.key] = client?.people?.[0]?.id || ''; continue; }
+    if (d.type === 'person') { const ps = client?.people || []; const i = (tpl.fields || []).filter(x => x.type === 'person').indexOf(d); f[d.key] = ps.length ? ps[i % ps.length].id : ''; continue; }
     const sd = d.bySector && client?.sector && d.bySector[client.sector];
     f[d.key] = fillPlace(sd ?? d.def ?? '', client);
     // müşteri seçiliyse "{firma}" gibi yer tutucular formda gerçek bilgiyle görünür
@@ -389,6 +397,7 @@ export function applyBinding(doc, { client, defs = [], hooks = {} }) {
   const vals = bindData({ client, fields: doc.fields || {}, defs });
   if (doc.bgRole) doc.bg.color = resolveColor(doc.bgRole, colors);
   const person = personOf(client, doc.fields?.kisi);
+  const personFor = slot => (slot === 'kisi' ? person : personOf(client, doc.fields?.[slot]));
   for (const L of doc.layers) {
     // renkler (alan değerine bağlı renk önce: "Satıldı" seçilince rozet kırmızı olur)
     if (L.fillBy && L.roles) { const t = L.fillBy.map[vals[L.fillBy.key]]; L.roles.fill = t || L.fillBy.map['*'] || L.roles.fill; }
@@ -423,10 +432,10 @@ export function applyBinding(doc, { client, defs = [], hooks = {} }) {
       else if (!(L.bind != null && L.hideEmpty !== false && !String(L.text).trim())) hideIf(L, false);
     }
     // kişi fotoğrafı
-    if (L.type === 'image' && L.slot === 'kisi' && L.autoFill !== false) {
-      const cut = L.cutout && cutoutOf(person);
+    if (L.type === 'image' && isPersonSlot(L.slot) && L.autoFill !== false) {
+      const pp = personFor(L.slot), cut = L.cutout && cutoutOf(pp);
       if (cut) { fillSlot(L, { id: cut.assetId, w: cut.w, h: cut.h }, { cut: true }); L.needCut = false; }
-      else if (person?.photo?.assetId) { fillSlot(L, { id: person.photo.assetId, w: person.photo.w, h: person.photo.h }); L.needCut = false; }
+      else if (pp?.photo?.assetId) { fillSlot(L, { id: pp.photo.assetId, w: pp.photo.w, h: pp.photo.h }); L.needCut = false; }
     }
     // marka logosu
     if (L.brandLogo) setLogo(L, client, colors, fonts);
@@ -584,7 +593,7 @@ export function detachOnPatch(L, p) {
   if ('font' in p) { L.fontRole = null; L.weightRole = null; }
   if ('weight' in p) L.weightRole = null;
   if (('assetId' in p) && L.brandLogo) L.brandLogo = false;
-  if ('assetId' in p && L.slot === 'kisi') L.autoFill = false;
+  if ('assetId' in p && /^kisi\d*$/.test(L.slot || '')) L.autoFill = false;
   if ('visible' in p && L.brandLogo) L.userHidden = !p.visible;
   if (('x' in p || 'y' in p || 'size' in p || 'w' in p) && L.row) L.row = null;
   if (('x' in p || 'y' in p || 'w' in p || 'h' in p) && L.rowBox) L.rowBox = null;

@@ -103,7 +103,7 @@ export function buildPanels(E, ed) {
       if (L.type === 'logo' && L.assetId) items.push(q('wand', 'Zemini sil', () => import('./logo.js').then(m => m.removeLayerBg(ed)), 'q-logobg'));
       if (L.type === 'image' && L.assetId && !L.drawing && ed.doc.layers.some(S => S.type === 'shape' && !S.hide && S.kind !== 'line')) items.push(q('star', L.merge?.mode ? 'Şekil: açık' : 'Şekille birleştir', () => { showTab('props', true); setTimeout(() => document.getElementById('set-merge-h')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 260); }, 'q-merge'));
       if (L.type === 'image' && L.assetId && !L.drawing) items.push(q('eyedrop', 'Beyaz damlalık', () => import('./layerphoto.js').then(m => m.colorKeyLayer(ed)), 'q-colorkey'));
-      if (L.type === 'image' && !L.drawing && (L.slot === 'kisi' || ed.doc.clientId)) items.push(q('user', L.slot === 'kisi' ? 'Kişiyi değiştir' : 'Kişiden seç', () => import('./layerphoto.js').then(m => m.pickPersonForLayer(ed, window.layerline)), 'q-person'));
+      if (L.type === 'image' && !L.drawing && (/^kisi\d*$/.test(L.slot || '') || ed.doc.clientId)) items.push(q('user', /^kisi\d*$/.test(L.slot || '') ? 'Kişiyi değiştir' : 'Kişiden seç', () => import('./layerphoto.js').then(m => m.pickPersonForLayer(ed, window.layerline)), 'q-person'));
       if (L.warp || !(L.type === 'image' && ed.doc.layers[0]?.id === L.id)) items.push(q('frame', L.warp ? 'Perspektifi düzenle' : 'Perspektif', () => import('./warp.js').then(m => m.openWarp(ed)), 'q-warp')); // perspektif aracı
       items.push(q('blend', 'Karışım', () => { showTab('props', true); setTimeout(() => focusLayerSetting('blend'), 260); }));
       items.push(q('fx', 'Efekt', () => { showTab('props', true); setTimeout(() => focusLayerSetting('effects'), 260); }, 'q-fx'));
@@ -387,12 +387,12 @@ export function buildPanels(E, ed) {
     if (!L.assetId) {
       pane.append(h('div', { class: 'hint' }, L.type === 'logo' ? 'Müşteri logosu yok; firma adı yazıyla gösteriliyor. Logo yükleyebilir ya da müşteri kartına logo ekleyebilirsin.' : 'Bu şablonun fotoğraf alanı. Fotoğraf koyunca alanı doldurur; kaydırıp yakınlaştırabilirsin.'));
       pane.append(h('div', { class: 'btnrow' }, btn(L.type === 'logo' ? 'Logo koy' : 'Fotoğraf koy', () => ed.replaceImage(), { icon: 'image', cls: 'primary' }),
-        L.type === 'image' && (L.slot === 'kisi' || d.clientId) ? btn('Kişiden seç', () => import('./layerphoto.js').then(m => m.pickPersonForLayer(ed, window.layerline)), { icon: 'user', cls: 'sm', id: 'set-person' }) : null));
+        L.type === 'image' && (/^kisi\d*$/.test(L.slot || '') || d.clientId) ? btn('Kişiden seç', () => import('./layerphoto.js').then(m => m.pickPersonForLayer(ed, window.layerline)), { icon: 'user', cls: 'sm', id: 'set-person' }) : null));
       return;
     }
     pane.append(h('div', { class: 'btnrow' }, btn(L.type === 'logo' ? 'Logoyu değiştir' : 'Fotoğrafı değiştir', () => ed.replaceImage(), { icon: 'image', id: 'set-replace' }),
       L.type === 'image' && !L.drawing ? btn('Beyaz damlalık (zemini sil)', () => import('./layerphoto.js').then(m => m.colorKeyLayer(ed)), { icon: 'eyedrop', cls: 'sm', id: 'set-colorkey' }) : null,
-      L.type === 'image' && !L.drawing && (L.slot === 'kisi' || d.clientId) ? btn(L.slot === 'kisi' ? 'Kişiyi değiştir' : 'Kişiden seç', () => import('./layerphoto.js').then(m => m.pickPersonForLayer(ed, window.layerline)), { icon: 'user', cls: 'sm', id: 'set-person' }) : null));
+      L.type === 'image' && !L.drawing && (/^kisi\d*$/.test(L.slot || '') || d.clientId) ? btn(/^kisi\d*$/.test(L.slot || '') ? 'Kişiyi değiştir' : 'Kişiden seç', () => import('./layerphoto.js').then(m => m.pickPersonForLayer(ed, window.layerline)), { icon: 'user', cls: 'sm', id: 'set-person' }) : null));
     if (L.type === 'image') {
       pane.append(h('h4', { id: 'set-develop' }, 'Fotoğraf düzenleme'));
       const a = assetCache.get(L.assetId);
@@ -450,7 +450,7 @@ export function buildPanels(E, ed) {
   // Katman listesinden fotoğrafı doğrudan değiştir: dokun → yeni fotoğraf, kişi alanında → müşteri kartındaki kişiler
   function swapOf(L) {
     if (!(L.type === 'image' || L.type === 'logo') || L.drawing || L.locked) return null;
-    const person = L.type === 'image' && L.slot === 'kisi';
+    const person = L.type === 'image' && /^kisi\d*$/.test(L.slot || '');
     const b = iconBtn(person ? 'user' : 'image', person ? 'Kişiyi değiştir' : L.type === 'logo' ? 'Logoyu değiştir' : 'Fotoğrafı değiştir', e => {
       e.stopPropagation(); ed.select(L.id);
       if (person) import('./layerphoto.js').then(m => m.pickPersonForLayer(ed, window.layerline, L.id)); else ed.replaceImage();

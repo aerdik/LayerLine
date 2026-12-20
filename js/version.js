@@ -1,6 +1,16 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.42.0';
+export const VERSION = '0.43.0';
 export const CHANGES = [
+  {
+    v: '0.43.0', date: '2026-12-20', title: 'Photoshop’a ve Illustrator’a gönder',
+    items: [
+      'Dışa aktar ve Projeler menüsünde iki yeni düğme: Photoshop’a gönder, Illustrator’a gönder',
+      'Dosyalar Google Drive’da Layerline › Müşteri › Projeler › Proje adı klasörüne gider; bilgisayarda Google Drive masaüstü kuruluysa klasör kendiliğinden gelir',
+      'Photoshop için katmanlı PSD, Illustrator için katmanlı SVG ve PDF; yanında önizleme, Layerline dosyası, fotoğrafların özgün hâli (Görseller klasörü) ve font listeli Oku beni',
+      'Aynı projeyi tekrar gönderince aynı klasöre yeni sürüm numarasıyla eklenir (v1, v2…); eskiler silinmez, görseller bir kez yüklenir',
+      'Drive bağlı değilse aynı klasör zip olarak iner ya da paylaş menüsü açılır. Gönder sayfasında hangi dosyanın nereye gittiği yazar',
+    ],
+  },
   {
     v: '0.42.0', date: '2026-12-20', title: 'Şekille birleştir: baş çerçeveden taşar',
     items: [

@@ -28,7 +28,7 @@ export async function pickPersonForLayer(ed, app = null, id = null) {
   if (!client) return toast('Bu çalışmaya müşteri seçilmemiş. Marka panelinden müşteri seçince kişileri burada çıkar.', { ms: 3600 });
   if (!people.length) return toast(`${client.name} kartında kişi yok. Müşteri kartında Kişi ekle ile ekleyebilirsin.`, { ms: 3600, action: app?.openClient ? { label: 'Karta git', fn: () => app.openClient(client.id) } : null });
   await loadAssets(clientAssetIds(client));
-  const isPersonSlot = L.slot === 'kisi';
+  const isPersonSlot = /^kisi\d*$/.test(L.slot || '');
   const list = h('div', { class: 'col', id: 'lp-people' });
   const s = sheet({ title: 'Kişiden seç', cls: 'ed-sheet', body: h('div', { class: 'col' },
     h('div', { class: 'tiny' }, isPersonSlot ? 'Kişiyi seçince bu gönderideki adı, unvanı, telefonu ve vesikalığı birlikte değişir.' : 'Seçtiğin kişinin vesikalığı bu katmana olduğu gibi yerleşir.'),
@@ -38,7 +38,7 @@ export async function pickPersonForLayer(ed, app = null, id = null) {
     list.append(btn([p.name || 'Adsız', p.title].filter(Boolean).join(' · ') + (has ? '' : ' (vesikalık yok)'), async () => {
       s.close();
       try { await usePerson(ed, L, client, p, isPersonSlot); } catch (e) { console.warn(e); toast(e.message || 'Yerleştirilemedi', { kind: 'bad' }); }
-    }, { icon: 'user', cls: 'block' + (ed.doc.fields?.kisi === p.id ? ' primary' : ''), id: 'lp-p-' + p.id, disabled: !has && !isPersonSlot }));
+    }, { icon: 'user', cls: 'block' + (ed.doc.fields?.[isPersonSlot ? L.slot : 'kisi'] === p.id ? ' primary' : ''), id: 'lp-p-' + p.id, disabled: !has && !isPersonSlot }));
   }
 }
 
@@ -48,7 +48,7 @@ async function usePerson(ed, L, client, p, isPersonSlot) {
   const cut = cutoutOf(p);
   if (cut) await loadAssets([cut.assetId]);
   if (isPersonSlot) {
-    ed.doc.fields = { ...(ed.doc.fields || {}), kisi: p.id };
+    ed.doc.fields = { ...(ed.doc.fields || {}), [L.slot]: p.id };
     L.autoFill = true; // elle değiştirilmiş olsa da kişinin vesikalığı yeniden yerleşir
     const { rebind } = await import('./brandsheet.js');
     await rebind(ed, client);

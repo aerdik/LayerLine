@@ -6,14 +6,14 @@ import { makeFx } from './effects.js';
 import { resolveColor } from './tplengine.js';
 
 const SIZES = ['post45', 'post11', 'post34', 'story'];
-const STILLER = ['Neon', 'Cam', 'Krom', 'Altın', '3D'];
+export const STILLER = ['Neon', 'Cam', 'Krom', 'Altın', '3D'];
 const stilF = def => ({ key: 'stil', label: 'Görünüm (efekt stili)', type: 'choice', options: STILLER, def });
 const hex = (ctx, t) => resolveColor(t, ctx.colors).slice(0, 7);
 const GOLD = '#d9ad4a';
 const ARROW_R = 'M8 38 L60 38 L60 14 L94 50 L60 86 L60 62 L8 62 Z', ARROW_D = 'M38 6 L62 6 L62 58 L86 58 L50 94 L14 58 L38 58 Z';
 
 // Görünüme göre efektler. Hepsi Efekt panelinde değiştirilebilir ya da kapatılabilir.
-function look(ctx) {
+export function look(ctx) {
   const st = STILLER.includes(ctx.fields?.stil) ? ctx.fields.stil : 'Neon';
   const { u } = ctx, acc = hex(ctx, 'secondary'), dark = hex(ctx, 'dark');
   const fx = (L, list) => { L.effects = list.map(([t, o]) => makeFx(t, o)); return L; };
@@ -51,7 +51,7 @@ function look(ctx) {
 }
 
 // Zemin: görünüme göre koyu sahne (ışık halesi, bokeh) ya da marka geçişi
-function stage(ctx, k, lk, { photo = false } = {}) {
+export function stage(ctx, k, lk, { photo = false } = {}) {
   const { W, H } = ctx, out = [];
   if (photo) {
     out.push(k.photo('foto1', [0, 0, W, H], { name: 'Fotoğraf' }));
@@ -72,7 +72,7 @@ function stage(ctx, k, lk, { photo = false } = {}) {
 }
 const onBg = lk => (lk.dark ? 'light' : 'light');
 // alt bant: logo + telefon / web
-function foot(ctx, k, lk, { y = null } = {}) {
+export function foot(ctx, k, lk, { y = null } = {}) {
   const { W, H, u, sq } = ctx, s = sq ? 0.85 : 1, h = 86 * u * s, yy = y ?? H - h - 34 * u;
   return [
     k.logo([W * 0.06, yy, W * 0.3, h], 'photo', { align: 'l' }),

@@ -188,6 +188,8 @@ export function interpret(text, ctx = {}) {
     [/\b(yuz rotus|cilt|sivilce|yuz guzellestir)/, 'skin', 'Yüz rötuşu'],
     [/\b(logo ekle|logoyu ekle|logo koy)/, 'add-logo', 'Logo ekle'],
     [/\b(fotograf ekle|foto ekle|resim ekle)/, 'add-photo', 'Fotoğraf ekle'],
+    [/\bphotoshop ?[ae]? (gonder|yolla|aktar|at|gec)|psd (gonder|yolla)/, 'send-ps', 'Photoshop’a gönder'],
+    [/\billustrator ?[ae]? (gonder|yolla|aktar|at|gec)/, 'send-ai', 'Illustrator’a gönder'],
     [/\b(photoshop|illustrator|psd|katmanli (gonder|kaydet|disa)|projeyi gonder|tasarimciya gonder)/, 'project-export', 'Projeyi gönder (Photoshop, Illustrator)'],
     [/\b(qr)/, 'add-qr', 'QR kod ekle'],
     [/\b(yaziya golge|golge ver|golgeli yap|golgesi olsun)/, 'text-shadow', 'Yazıya gölge'],

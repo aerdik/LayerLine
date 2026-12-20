@@ -108,6 +108,10 @@ export async function openProjectExport(ed, { doc = ed?.doc } = {}) {
   }, { icon: 'share', cls: 'primary block', id: 'pe-go' });
   const s = sheet({ title: 'Projeyi gönder', body: h('div', { class: 'col', id: 'pe' },
     h('p', { class: 'tiny' }, 'Tasarımı Photoshop ve Illustrator’da katman katman, yazıları düzenlenebilir açmak için.'),
+    h('div', { class: 'btnrow' },
+      btn('Photoshop’a gönder', () => { s.close(); import('./handoff.js').then(m => m.openHandoff(ed, 'ps', { doc })); }, { icon: 'cloud', cls: 'sm', id: 'pe-send-ps' }),
+      btn('Illustrator’a gönder', () => { s.close(); import('./handoff.js').then(m => m.openHandoff(ed, 'ai', { doc })); }, { icon: 'cloud', cls: 'sm', id: 'pe-send-ai' })),
+    h('p', { class: 'tiny muted' }, 'Bu iki düğme dosyaları Google Drive’da proje klasörüne koyar; bilgisayarda kaldığın yerden devam edersin. Aşağıdakiler dosyayı bu cihaza indirir.'),
     fmtList,
     h('h4', {}, 'Çözünürlük'),
     segmented([{ value: 1, label: 'Asıl boyut' }, { value: 2, label: '2 kat (baskı)' }], scale, v => { scale = +v; drawInfo(); }, { cls: 'full' }),
