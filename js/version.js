@@ -1,6 +1,16 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.52.0';
+export const VERSION = '0.53.0';
 export const CHANGES = [
+  {
+    v: '0.53.0', date: '2026-12-20', title: '40 yeni şablon: tasarım akımları, çizimli sahneler, nesne görünümleri',
+    items: [
+      'Tasarım akımları: Bauhaus, Memphis, İsviçre ızgarası, Art Deco, sade beyaz, kalın kutular, 70\'ler kemerleri, parıltı, çift ton fotoğraf, kâğıt kolaj, dergi yazısı, yumuşak lekeler',
+      'Çizimli sahneler: ışıklı ev, izometrik ev, şehir silueti, dağ evi, deniz ve dalgalar, orman kıyısı, mavi kopya proje çizimi, piksel ev, ay ışığı, balonlarla uçan ev, düşünce bulutu',
+      'Nesne görünümleri: mantar pano, ahşap masada polaroidler, altın çerçeveli tablo, duvar afişi, vitrin tentesi, kraft etiket, ayna, kitap kapağı, plak, duvar saati, cepteki kart, daktilo, cetvel, film karesi, mühürlü duyuru',
+      'Diğerleri: dama desenli indirim, önce ve sonra fotoğraf ikilisi',
+      'Hepsi Dikkat çekici grubunda, beş görünümle; toplam 335',
+    ],
+  },
   {
     v: '0.52.0', date: '2026-12-20', title: '40 yeni şablon: göstergeler, maskeli fotoğraflar, kâğıt ve ekran görünümleri',
     items: [
