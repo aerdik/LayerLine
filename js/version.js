@@ -1,6 +1,17 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.49.0';
+export const VERSION = '0.50.0';
 export const CHANGES = [
+  {
+    v: '0.50.0', date: '2026-12-20', title: '40 yeni şablon: ilan çeşitleri, sektörler, kutlamalar',
+    items: [
+      'İlan: dergi kapağı, iç içe kareler, 5 neden, konum avantajları (dakika), bilgi ızgarası, fiyat düştü (ok), kiralık, acil satılık, beş fotoğraf mozaik, panorama, fotoğraf destesi, çapraz bölünmüş',
+      'Yatırım ve satış: değer artışı grafiği, kredi hesabı, inşaat ilerlemesi, satış oranı halkası, tapu günü',
+      'Sektörler: kuaför fiyat listesi, oto servis bakımı, klinik, haftalık ders programı, kayıtlar başladı',
+      'Duyuru ve etkinlik: soru cevap balonları, video turu, canlı yayın, söyleşi, geri sayım kutuları, kapımız açık, puanımız, dalgalı duyuru, kış kampanyası',
+      'Kutlamalar: yeni yıl, kandil, kalp çerçeve (anneler günü), öğretmenler günü; ekip: altıgen petek, ayın çalışanı (kupa), doğum günü, iş yıl dönümü, veda',
+      'Hepsi Dikkat çekici grubunda, beş görünümle; toplam 215',
+    ],
+  },
   {
     v: '0.49.0', date: '2026-12-20', title: '40 yeni şablon: dükkân ve hizmet işletmeleri',
     items: [
