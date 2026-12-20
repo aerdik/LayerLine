@@ -1,6 +1,16 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.51.0';
+export const VERSION = '0.52.0';
 export const CHANGES = [
+  {
+    v: '0.52.0', date: '2026-12-20', title: '40 yeni şablon: göstergeler, maskeli fotoğraflar, kâğıt ve ekran görünümleri',
+    items: [
+      'Göstergeler: hizmet çarkı, merdiven basamakları, terazi (kira mı kredi mi), pasta grafik, hız göstergesi, termometre, hedef tahtası, pusula, yol tabelası',
+      'Maskeli fotoğraflar: anahtar deliği, ev silueti, büyüteç, yırtık kâğıt, perde açılışı, kıvrılan sayfa, televizyon ekranı',
+      'Kâğıt ve ekran görünümleri: sinema afişi, gazete ön sayfası, zarftan davetiye, kasa fişi (masraf dökümü), spiralli defter, biniş kartı, telefon bildirimi, arama çubuğu, müzik çalar, hava durumu, çizgi roman',
+      'Diğerleri: kuruluş rozeti, flamalarda kelime, dev baş harf, inşaat aşamaları, kat planı çizimi, ekip yelpazesi, kapı numarası, anahtarlık, yıl dönümü pastası, çıkartmalı ilan, dikey yazı şeridi, iki renk blok, yöneticiden mektup',
+      'Hepsi Dikkat çekici grubunda, beş görünümle; toplam 295',
+    ],
+  },
   {
     v: '0.51.0', date: '2026-12-20', title: '40 yeni şablon: fotoğraf düzenleri, bilgi kartları, rehberler',
     items: [
