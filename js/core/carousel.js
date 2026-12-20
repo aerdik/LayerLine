@@ -197,6 +197,7 @@ export function duplicateSlide(doc, i) {
   }
   for (const { src: L, c } of copies) {
     if (c.follow && idMap.has(c.follow)) c.follow = idMap.get(c.follow);
+    for (const mk of ['merge', 'front']) if (c[mk]?.shape && idMap.has(c[mk].shape)) c[mk] = { ...c[mk], shape: idMap.get(c[mk].shape) };
     c.name = uniqueName(doc, String(L.name || 'Katman').replace(/ \(\d+\. sayfa\)$/, '') + ` (${i + 2}. sayfa)`);
     doc.layers.splice(doc.layers.indexOf(L) + 1, 0, c); // kopya kaynağının hemen üstünde: katman sırası korunur
   }

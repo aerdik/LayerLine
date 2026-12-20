@@ -45,7 +45,11 @@ const fallbackFor = (F, L) => { if (!F) return null; const fb = pickFace(F.index
 // Tek katmanı kendi kutusunda resme çevir (efektli, fotoğraf vb.)
 function rasterizer(doc, assets, scaleBase) {
   return L => {
-    const b0 = aabb(L), fp = (hasFx(L) ? fxPad(L) : 0) + (L.type === 'text' ? L.size * 0.6 + (L.shadow?.on ? (L.shadow.blur || 0) * 2 + Math.abs(L.shadow.dx || 0) + Math.abs(L.shadow.dy || 0) : 0) : 0) + (L.stroke?.on ? L.stroke.width * 2 : 0);
+    let b0 = aabb(L);
+    // şekille birleştir: şeklin kişinin önünde kalan kısmı da bu resimde (kutusu şeklin kutusuyla birleşir)
+    const F = L.type === 'image' && L.front?.on ? doc.layers.find(o => o.id === L.front.shape) : null;
+    if (F) { const fb = aabb(F), fq = hasFx(F) ? fxPad(F) : 0; b0 = { x0: Math.min(b0.x0, fb.x0 - fq), y0: Math.min(b0.y0, fb.y0 - fq), x1: Math.max(b0.x1, fb.x1 + fq), y1: Math.max(b0.y1, fb.y1 + fq) }; }
+    const fp = (hasFx(L) ? fxPad(L) : 0) + (L.type === 'text' ? L.size * 0.6 + (L.shadow?.on ? (L.shadow.blur || 0) * 2 + Math.abs(L.shadow.dx || 0) + Math.abs(L.shadow.dy || 0) : 0) : 0) + (L.stroke?.on ? L.stroke.width * 2 : 0);
     let x0 = Math.max(0, b0.x0 - fp), y0 = Math.max(0, b0.y0 - fp), x1 = Math.min(doc.w, b0.x1 + fp), y1 = Math.min(doc.h, b0.y1 + fp);
     const w = x1 - x0, hh = y1 - y0;
     if (w <= 0 || hh <= 0) return null;
@@ -53,7 +57,7 @@ function rasterizer(doc, assets, scaleBase) {
     const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * s)); c.height = Math.max(1, Math.round(hh * s));
     const x = c.getContext('2d', { willReadFrequently: true });
     x.setTransform(c.width / w, 0, 0, c.height / hh, -x0 * c.width / w, -y0 * c.height / hh);
-    renderDoc(x, { ...doc, bg: { transparent: true }, layers: [{ ...L, blend: isNative(L.blend || 'normal') ? L.blend : 'normal' }] }, assets);
+    renderDoc(x, { ...doc, allLayers: doc.layers, bg: { transparent: true }, layers: [{ ...L, blend: isNative(L.blend || 'normal') ? L.blend : 'normal' }] }, assets);
     // boş kenarları kırp
     const img = x.getImageData(0, 0, c.width, c.height), bb = alphaBox(img, 2);
     if (!bb) return null;

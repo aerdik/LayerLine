@@ -277,7 +277,7 @@ export function paintBg(ctx, doc) {
 }
 
 // Ana çizim. ctx üzerinde "belge koordinatı → cihaz pikseli" dönüşümü önceden kurulmuş olmalı.
-export function renderDoc(ctx, doc, assets, { checker = false, override = null, hide = null } = {}) {
+export function renderDoc(ctx, doc, assets, { checker = false, override = null, hide = null, noFront = false, onlyFront = false } = {}) {
   const T = ctx.getTransform();
   setGlassFrame(doc.w, doc.h); // cam efektleri belgenin dışını örneklemesin
   ctx.save();
@@ -290,6 +290,7 @@ export function renderDoc(ctx, doc, assets, { checker = false, override = null, 
     if (!L.visible || (hide && hide.has(L.id)) || L.opacity <= 0) continue;
     if (L.type === 'shape' && L.hide) { paintHide(ctx, doc, L, T); continue; }
     if (L.warp && paintWarped(ctx, doc, L, assets, T, paintLayer)) continue; // perspektifli katman (warprender.js)
+    if (L.type === 'image' && (L.merge?.mode || L.front?.on) && paintMerged(ctx, doc, L, assets, T, { noFront, onlyFront, override })) continue; // şekille birleştir
     const mode = L.blend || 'normal';
     if (isNative(mode)) {
       ctx.save();
@@ -300,6 +301,86 @@ export function renderDoc(ctx, doc, assets, { checker = false, override = null, 
     } else customBlend(ctx, doc, L, assets, T, mode);
   }
   ctx.restore();
+}
+
+// ——— Şekille birleştir (0.42) ———
+// L.merge = { mode: 'clip' | 'pop', shape: id, line: 0..1 (katman yüksekliği; çizginin üstü şeklin dışına taşar), soft: 0..100,
+//             paint: [{ add, r, pts: [[nx, ny]...] }] (katman kutusuna göre 0..1; fırçayla sınır düzeltme) }
+// L.front = { on, shape: id, line: 0..1 (şekil yüksekliği; çizginin altı kişinin önünde kalır), soft, paint } (şekil kutusuna göre)
+const mergeCanvases = [];
+function fullCanvas(i, w, h) {
+  let c = mergeCanvases[i];
+  if (!c) { c = mergeCanvases[i] = document.createElement('canvas'); }
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } else { const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.clearRect(0, 0, w, h); }
+  return c;
+}
+function inFrame(x, L) { x.translate(L.x, L.y); if (L.rot) x.rotate(deg2rad(L.rot)); if (L.flipX || L.flipY) x.scale(L.flipX ? -1 : 1, L.flipY ? -1 : 1); }
+// yatay çizgiden (yerel y) aşağısı ya da yukarısı, yumuşak geçişle
+function bandFill(x, L, yl, soft, below) {
+  const W = Math.abs(L.w) * 3, top = -Math.abs(L.h) * 3, bot = Math.abs(L.h) * 3, sp = Math.max(0.5, soft);
+  const g = x.createLinearGradient(0, yl - sp, 0, yl + sp);
+  g.addColorStop(0, below ? 'rgba(255,255,255,0)' : '#ffffff'); g.addColorStop(1, below ? '#ffffff' : 'rgba(255,255,255,0)');
+  x.fillStyle = below ? '#ffffff' : '#ffffff';
+  if (below) x.fillRect(-W / 2, yl + sp, W, bot - yl); else x.fillRect(-W / 2, top, W, yl - sp - top);
+  x.fillStyle = g; x.fillRect(-W / 2, yl - sp, W, sp * 2);
+}
+function paintStrokes(x, L, paint) {
+  for (const st of paint || []) {
+    if (!st?.pts?.length) continue;
+    x.globalCompositeOperation = st.add ? 'source-over' : 'destination-out';
+    x.strokeStyle = x.fillStyle = '#ffffff'; x.lineCap = 'round'; x.lineJoin = 'round';
+    const r = Math.max(1, (st.r || 0.05) * Math.abs(L.w)), P = ([nx, ny]) => [-L.w / 2 + nx * L.w, -L.h / 2 + ny * L.h];
+    if (st.pts.length === 1) { const [px, py] = P(st.pts[0]); x.beginPath(); x.arc(px, py, r / 2, 0, Math.PI * 2); x.fill(); continue; }
+    x.lineWidth = r; x.beginPath(); st.pts.forEach((p, i) => { const [px, py] = P(p); if (i) x.lineTo(px, py); else x.moveTo(px, py); }); x.stroke();
+  }
+  x.globalCompositeOperation = 'source-over';
+}
+export function paintMergeMask(x, L, S) {
+  const m = L.merge;
+  x.save(); x.save(); inFrame(x, S); x.fillStyle = x.strokeStyle = '#ffffff';
+  shapePath(x, S);
+  if (S.kind !== 'line') x.fill();
+  if (S.stroke?.on && S.stroke.width > 0) { x.lineWidth = S.stroke.width; x.lineJoin = 'round'; x.stroke(); }
+  x.restore();
+  x.save(); inFrame(x, L);
+  if (m.mode === 'pop') bandFill(x, L, -L.h / 2 + (m.line ?? 0.3) * L.h, ((m.soft ?? 10) / 100) * Math.abs(L.h) * 0.12, false);
+  paintStrokes(x, L, m.paint);
+  x.restore(); x.restore();
+}
+export function paintFrontMask(x, F, fr) {
+  x.save(); inFrame(x, F);
+  bandFill(x, F, -F.h / 2 + (fr.line ?? 0.6) * F.h, ((fr.soft ?? 10) / 100) * Math.abs(F.h) * 0.12, true);
+  paintStrokes(x, F, fr.paint);
+  x.restore();
+}
+function compositeOff(ctx, off, Lx) {
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const mode = Lx.blend || 'normal';
+  ctx.globalCompositeOperation = isNative(mode) ? NATIVE[mode] : 'source-over';
+  ctx.globalAlpha = Lx.opacity ?? 1;
+  ctx.drawImage(off, 0, 0); ctx.restore();
+}
+function paintMerged(ctx, doc, L, assets, T, { noFront = false, onlyFront = false, override = null } = {}) {
+  const all = doc.allLayers || doc.layers;
+  const find = id => { const o = all.find(x => x.id === id); return o && override && override.id === o.id ? { ...o, ...override.patch } : o; };
+  const S = L.merge?.mode ? find(L.merge.shape) : null;
+  const F = L.front?.on && !noFront ? find(L.front.shape) : null;
+  if (!S && !F) return false;
+  const cw = ctx.canvas.width, ch = ctx.canvas.height;
+  const off = fullCanvas(0, cw, ch), o = off.getContext('2d');
+  o.setTransform(T); paintLayer(o, L, assets);
+  if (S) {
+    const mk = fullCanvas(1, cw, ch), mx = mk.getContext('2d'); mx.setTransform(T); paintMergeMask(mx, L, S);
+    o.setTransform(1, 0, 0, 1, 0, 0); o.globalCompositeOperation = 'destination-in'; o.drawImage(mk, 0, 0); o.globalCompositeOperation = 'source-over';
+  }
+  if (!onlyFront) compositeOff(ctx, off, L);
+  if (F && F.visible !== false) {
+    const f2 = fullCanvas(0, cw, ch), fo = f2.getContext('2d'); fo.setTransform(T); paintLayer(fo, F, assets);
+    const mk = fullCanvas(1, cw, ch), mx = mk.getContext('2d'); mx.setTransform(T); paintFrontMask(mx, F, L.front);
+    fo.setTransform(1, 0, 0, 1, 0, 0); fo.globalCompositeOperation = 'destination-in'; fo.drawImage(mk, 0, 0); fo.globalCompositeOperation = 'source-over';
+    compositeOff(ctx, f2, F);
+  }
+  return true;
 }
 
 // Cihaz pikselinde katmanın tuvalle kesişen kutusu

@@ -1,6 +1,16 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.41.0';
+export const VERSION = '0.42.0';
 export const CHANGES = [
+  {
+    v: '0.42.0', date: '2026-12-20', title: 'Şekille birleştir: baş çerçeveden taşar',
+    items: [
+      'Fotoğrafa dokun › Şekille birleştir: fotoğrafı yıldız, daire, kemer gibi bir şeklin içine kırp ya da "Baş dışarı" ile gövde şeklin içinde kalsın, baş şeklin dışına taşsın. Taşma çizgisi ve yumuşaklık kaydırıcıyla ayarlanır',
+      'Fırçayla düzelt: şeklin dışında görünecek ya da saklanacak yeri elle boya',
+      'Şeklin alt kısmı kişinin önünde: örneğin yıldızın alt kolları kişinin önüne geçer; önde kalan yer kaydırıcı ve fırçayla seçilir',
+      'Şampiyonlar şablonunda bu görünüm hazır açık gelir, istersen kapatırsın. En iyi sonuç arka planı kaldırılmış PNG vesikalıkla',
+      'Photoshop dosyasında kişi şekle kırpılmış hâliyle, şeklin önde kalan kısmı kişinin üstünde ayrı katman olarak gelir',
+    ],
+  },
   {
     v: '0.41.0', date: '2026-12-20', title: 'Dikkat çekici şablonlar',
     items: [

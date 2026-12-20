@@ -37,7 +37,7 @@ export function placePart(doc, part, { x = doc.w / 2, y = doc.h / 2, scale = nul
     delete n.link;
     return n;
   });
-  for (const L of out) for (const key of ['clipTo', 'maskOf']) if (L[key] && map.has(L[key])) L[key] = map.get(L[key]);
+  for (const L of out) { for (const key of ['clipTo', 'maskOf']) if (L[key] && map.has(L[key])) L[key] = map.get(L[key]); for (const mk of ['merge', 'front']) if (L[mk]?.shape && map.has(L[mk].shape)) L[mk] = { ...L[mk], shape: map.get(L[mk].shape) }; }
   if (out.length > 1) { const link = uid('ln'); for (const L of out) L.link = link; }
   return out;
 }

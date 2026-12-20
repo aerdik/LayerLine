@@ -42,7 +42,7 @@ function reid(layers) {
   });
   const out = walk(layers);
   // katmanlar arası başvurular (kırpma maskesi vb.) yeni kimliklere taşınır
-  const fix = arr => { for (const L of arr) { for (const k of ['clipTo', 'maskOf', 'parentId']) if (L[k] && map.has(L[k])) L[k] = map.get(L[k]); if (L.children) fix(L.children); } };
+  const fix = arr => { for (const L of arr) { for (const k of ['clipTo', 'maskOf', 'parentId']) if (L[k] && map.has(L[k])) L[k] = map.get(L[k]); for (const mk of ['merge', 'front']) if (L[mk]?.shape && map.has(L[mk].shape)) L[mk] = { ...L[mk], shape: map.get(L[mk].shape) }; if (L.children) fix(L.children); } };
   fix(out);
   return out;
 }

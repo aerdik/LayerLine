@@ -48,6 +48,18 @@ function footerBand({ W, H, u, sq }, k) {
     k.text('{sloganT|slogan}', [W * 0.51, y, W * 0.44, h], { font: 'body', size: 25 * s, w: 600, color: 'light', maxLines: 2, minSize: 14, upper: true, lh: 1.15, key: 'slogan', name: 'Slogan' }),
   ];
 }
+
+// Şampiyon yıldızı: kişi yıldızın içinde, başı yıldızın üstünden taşar, yıldızın alt kolları kişinin önünde kalır
+// (Şekille birleştir; fotoğrafa dokun › Şekille birleştir ile kapatılabilir ya da ayarlanabilir)
+function popStar(ctx, k, sz, sy, s) {
+  const { W, u } = ctx;
+  const fill = fx(k.star([(W - sz * 1.08) / 2, sy - sz * 0.02, sz * 1.08, sz * 1.08], { fill: 'secondary@0.16', name: 'Yıldız (dolgu)' }), [makeFx('glow', { size: Math.round(60 * u), opacity: 45, color: resolveColor('secondary', ctx.colors).slice(0, 7) })]);
+  const line = fx(k.star([(W - sz) / 2, sy + sz * 0.02, sz, sz], { stroke: 'secondary', sw: 16 * u * s, name: 'Işıklı yıldız' }), glowOf(ctx));
+  const kisi = k.photo('kisi', [W * 0.27, sy + sz * 0.08, W * 0.46, sz * 0.86], { cutout: true, name: 'Kişi (arka planı ayrılmış)' });
+  kisi.merge = { mode: 'pop', shape: fill.id, line: 0.3, soft: 10, paint: [] };
+  kisi.front = { on: true, shape: line.id, line: 0.62, soft: 6, paint: [] };
+  return [fill, line, kisi];
+}
 const RANK_FIELDS = [
   { key: 'ust', label: 'Üst şerit (bölge; boşsa şerit gizlenir)', def: '{il|yer}' },
   { key: 'baslik', label: 'Başlık', def: '{firma} danışmanları' },
@@ -106,9 +118,7 @@ export const PACK5 = [
         ...headerBlock(ctx, k, top),
         k.text('{rozet}', [W * 0.03, sy, W * 0.2, 90 * u * s], { font: 'script', size: 56 * s, w: 400, color: 'light', maxLines: 2, minSize: 22, lh: 0.9, shadow: true, key: 'rozet', name: 'Köşe rozeti' }),
         k.text('{sira}', [W * 0.12, sy + 60 * u * s, W * 0.3, 190 * u * s], { font: 'heading', size: 170 * s, w: 800, color: 'light', maxLines: 1, minSize: 70, lh: 1, shadow: true, key: 'sira', name: 'Sıra' }),
-        fx(k.star([(W - sz * 1.08) / 2, sy - sz * 0.02, sz * 1.08, sz * 1.08], { fill: 'secondary@0.16', name: 'Yıldız (dolgu)' }), [makeFx('glow', { size: Math.round(60 * u), opacity: 45, color: resolveColor('secondary', ctx.colors).slice(0, 7) })]),
-        k.photo('kisi', [W * 0.27, sy + sz * 0.08, W * 0.46, sz * 0.86], { cutout: true, name: 'Kişi (arka planı ayrılmış)' }),
-        fx(k.star([(W - sz) / 2, sy + sz * 0.02, sz, sz], { stroke: 'secondary', sw: 16 * u * s, name: 'Işıklı yıldız' }), glowOf(ctx)),
+        ...popStar(ctx, k, sz, sy, s),
         k.text('{kisi}', [W * 0.06, sy + sz + 18 * u, W * 0.88, 70 * u * s], { font: 'heading', size: 58 * s, w: 800, color: 'light', maxLines: 1, minSize: 26, align: 'center', upper: true, shadow: true, key: 'ad', name: 'Ad soyad' }),
         k.text('{firma}', [W * 0.1, sy + sz + 88 * u * s, W * 0.8, 40 * u * s], { font: 'body', size: 28 * s, w: 600, color: 'light', maxLines: 1, minSize: 14, align: 'center', upper: true, key: 'firma', name: 'Firma' }),
         k.line(W * 0.3, sy + sz + 132 * u * s, W * 0.4, { color: 'light@0.45', width: 2 * u, name: 'Çizgi' }),

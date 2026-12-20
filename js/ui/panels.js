@@ -12,6 +12,7 @@ import { BG_KINDS, BG_PATTERNS, BG_PRESETS, normBg, bgAverage } from '../core/bg
 import { openDevelop, adjustClip, pasteInto, compactAdjust, autoParts, autoFor } from './develop.js';
 import { cache as assetCache } from './assets.js';
 import { fxSection } from './fxpanel.js';
+import { mergeSection } from './mergepanel.js';
 import { materialSection } from './materials.js';
 import { materialGroup } from '../core/materials.js';
 import { textSetSection } from './textsets.js';
@@ -100,6 +101,7 @@ export function buildPanels(E, ed) {
       if (L.type === 'image' && L.assetId && !L.drawing) items.push(q('wand', 'Nesne sil', () => import('./fill.js').then(m => m.openSmartFill(ed, L.id)), 'q-smartfill'), q('frame', 'Genişlet', () => import('./fill.js').then(m => m.openExpand(ed, L.id)), 'q-expand'));
       if (L.type === 'image' || L.type === 'logo') items.push(q('image', L.assetId ? 'Değiştir' : L.type === 'logo' ? 'Logo koy' : 'Fotoğraf koy', () => ed.replaceImage(), 'q-replace'));
       if (L.type === 'logo' && L.assetId) items.push(q('wand', 'Zemini sil', () => import('./logo.js').then(m => m.removeLayerBg(ed)), 'q-logobg'));
+      if (L.type === 'image' && L.assetId && !L.drawing && ed.doc.layers.some(S => S.type === 'shape' && !S.hide && S.kind !== 'line')) items.push(q('star', L.merge?.mode ? 'Şekil: açık' : 'Şekille birleştir', () => { showTab('props', true); setTimeout(() => document.getElementById('set-merge-h')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 260); }, 'q-merge'));
       if (L.type === 'image' && L.assetId && !L.drawing) items.push(q('eyedrop', 'Beyaz damlalık', () => import('./layerphoto.js').then(m => m.colorKeyLayer(ed)), 'q-colorkey'));
       if (L.type === 'image' && !L.drawing && (L.slot === 'kisi' || ed.doc.clientId)) items.push(q('user', L.slot === 'kisi' ? 'Kişiyi değiştir' : 'Kişiden seç', () => import('./layerphoto.js').then(m => m.pickPersonForLayer(ed, window.layerline)), 'q-person'));
       if (L.warp || !(L.type === 'image' && ed.doc.layers[0]?.id === L.id)) items.push(q('frame', L.warp ? 'Perspektifi düzenle' : 'Perspektif', () => import('./warp.js').then(m => m.openWarp(ed)), 'q-warp')); // perspektif aracı
@@ -406,6 +408,9 @@ export function buildPanels(E, ed) {
           btn('Hava stüdyosu', () => import('./weather.js').then(m => m.openWeather(ed, L.id)), { icon: 'cloud', cls: 'sm', id: 'set-weather-open' }),
           btn('Yazıyı arkaya al', () => import('./behind.js').then(m => m.openBehind(ed, L.id)), { icon: 'behind', cls: 'sm', id: 'set-behind-open' })),
         L.edits && L.edits.length ? h('div', { class: 'tiny' + (L.altered ? ' warn' : '') }, `Bu fotoğrafa ${L.edits.length} ileri düzenleme yapıldı${L.altered ? '; gerçeği değiştiren düzenleme var, dışa aktarmada "Temsili görseldir" yazısı önerilir' : ''}. Orijinal saklı.`) : null);
+    }
+    if (L.type === 'image' && !L.drawing) {
+      pane.append(h('h4', { id: 'set-merge-h' }, 'Şekille birleştir'), mergeSection(ed, L));
     }
     if (L.fit) {
       // Şablon çerçevesi: kutu sabit, fotoğraf içinde kayar ve yakınlaşır (asla uzamaz)

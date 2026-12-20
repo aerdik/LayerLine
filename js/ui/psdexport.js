@@ -11,11 +11,12 @@ const loadLib = async () => (lib ||= await import('../../vendor/agpsd/ag-psd.min
 
 function canvasOf(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 // belgeyi s ölçeğinde, yalnız verilen katmanlarla çiz
-function drawDoc(doc, layers, assets, s, { bg = false } = {}) {
+function drawDoc(doc, layers, assets, s, { bg = false, noFront = true, onlyFront = false } = {}) {
   const W = Math.round(doc.w * s), H = Math.round(doc.h * s);
   const c = canvasOf(W, H), x = c.getContext('2d', { willReadFrequently: true });
   x.setTransform(s, 0, 0, s, 0, 0);
-  renderDoc(x, { ...doc, bg: bg ? doc.bg : { ...doc.bg, transparent: true }, layers }, assets);
+  // allLayers: şekille birleştirilmiş fotoğraf tek başına çizilirken de şeklini bulsun; şeklin önde kalan kısmı ayrı katman olur
+  renderDoc(x, { ...doc, allLayers: doc.layers, bg: bg ? doc.bg : { ...doc.bg, transparent: true }, layers }, assets, { noFront, onlyFront });
   return c;
 }
 // saydam olmayan kısmın sınırı → { left, top, imageData } (boşsa null)
@@ -74,6 +75,17 @@ export async function buildPsd(doc, { scale = 1, onProgress = () => {} } = {}) {
     return out;
   };
 
+  // şekille birleştir: fotoğraf şekle kırpılmış hâliyle; şeklin kişinin önünde kalan kısmı fotoğrafın üstünde ayrı katman
+  const makeLayers = async L => {
+    const out = [await makeLayer(L)];
+    if (L.type === 'image' && L.front?.on) {
+      const F = order.find(o => o.id === L.front.shape);
+      const px = F && trimmed(drawDoc(doc, [{ ...L, opacity: 1, blend: 'normal', visible: true }], assets, s, { noFront: false, onlyFront: true }));
+      if (px) { out.push({ name: layerName(F) + ' (önde kalan kısım)', opacity: Math.max(0, Math.min(1, F.opacity ?? 1)), blendMode: psdBlend(F.blend), ...px }); notes.add('şeklin önde kalan kısmı ayrı katman'); }
+    }
+    if (L.type === 'image' && L.merge?.mode) notes.add('şekle kırpılmış fotoğraf kırpılmış hâliyle');
+    return out;
+  };
   const children = [];
   // arka plan katmanı
   if (!doc.bg.transparent) {
@@ -81,14 +93,14 @@ export async function buildPsd(doc, { scale = 1, onProgress = () => {} } = {}) {
     children.push({ name: 'Arka plan', left: 0, top: 0, imageData: c.getContext('2d').getImageData(0, 0, W, H) });
   }
   for (const it of tree) {
-    if (it.kind === 'layer') children.push(await makeLayer(it.L));
+    if (it.kind === 'layer') children.push(...await makeLayers(it.L));
     else {
-      const kids = []; for (const g of it.items) kids.push(await makeLayer(g.L));
+      const kids = []; for (const g of it.items) kids.push(...await makeLayers(g.L));
       children.push({ name: it.name, opened: true, children: kids });
     }
   }
   // bileşik görüntü (Photoshop dışındaki önizlemeler ve "uyumluluk" için)
-  const comp = drawDoc(doc, doc.layers, assets, s, { bg: true });
+  const comp = drawDoc(doc, doc.layers, assets, s, { bg: true, noFront: false });
   step();
   const psd = { width: W, height: H, imageData: comp.getContext('2d').getImageData(0, 0, W, H), children };
   const bytes = new Uint8Array(writePsd(psd, { generateThumbnail: false, invalidateTextLayers: true, noBackground: true }));
