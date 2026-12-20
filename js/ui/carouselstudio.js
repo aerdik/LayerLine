@@ -15,6 +15,7 @@ import { importImage } from './assets.js';
 import { renderSlide, openSwipePreview } from './swipepreview.js';
 import { inkMeasure } from './slidemarks.js';
 import { CAROUSEL_PACK } from '../core/tplcarousel.js';
+import { EKIP_CAROUSEL } from '../core/tplcarousel2.js';
 
 const SW = ['#ffffff', '#f4f2ee', '#16181d', '#1f3a5f', '#c8a25a', '#e8a33d', '#d9482b', '#2f7d5b'];
 let open = null;
@@ -174,8 +175,8 @@ export function openCarouselSetup(app) {
       btn('Boş tuvalle başla', () => create(null), { icon: 'plus', cls: 'primary block', id: 'cs-new-blank' }),
       btn('Geniş fotoğrafla başla (sayfalara yay)', async () => { const [f] = await pickFiles({ accept: 'image/*' }); if (f) create(f); }, { icon: 'photos', cls: 'block', id: 'cs-new-photo' }),
       h('h4', {}, 'Hazır kaydırmalı başlangıçlar'),
-      h('div', { class: 'cs-starters', id: 'cs-starters' }, CAROUSEL_PACK.filter(t => t.group === 'carousel').map(t => h('button', { type: 'button', class: 'cs-starter', id: 'cs-st-' + t.id, onclick: () => { s.close(); app.openTemplates({ group: 'carousel', open: t.id }); } },
-        h('b', {}, t.label), h('small', {}, t.desc), h('span', { class: 'cs-pages' }, `${typeof t.series.pages === 'number' ? t.series.pages : '3-5'} sayfa`)))),
+      h('div', { class: 'cs-starters', id: 'cs-starters' }, [...EKIP_CAROUSEL, ...CAROUSEL_PACK].filter(t => t.group === 'carousel').map(t => h('button', { type: 'button', class: 'cs-starter', id: 'cs-st-' + t.id, onclick: () => { s.close(); app.openTemplates({ group: 'carousel', open: t.id }); } },
+        h('b', {}, t.label), h('small', {}, t.desc), h('span', { class: 'cs-pages' }, `${typeof t.series.pages === 'number' ? t.series.pages : t.id.startsWith('kay-calis') || t.id.startsWith('kay-ekip') || t.id.startsWith('kay-aramiza') ? 'kişi sayısı kadar' : '3-5'} sayfa`)))),
       btn('Bütün kaydırmalı şablonlar', () => { s.close(); app.openTemplates({ group: 'carousel' }); }, { icon: 'stack', cls: 'block ghost', id: 'cs-new-all' }));
   };
   const create = async file => {

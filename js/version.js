@@ -1,6 +1,17 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.47.0';
+export const VERSION = '0.48.0';
 export const CHANGES = [
+  {
+    v: '0.48.0', date: '2026-12-20', title: 'Çalışanlarımız (kaydırmalı) ve 43 yeni şablon',
+    items: [
+      'Kaydırmalı Çalışanlarımız: kapak, her sayfada bir kişi, son sayfada bütün ekip; sıradaki kişinin dairesi sayfa kesiminde durur, kaydırınca yeni kişi gelir',
+      'Kaydırmalı Ekibin yıldızları: her sayfada yıldızdan taşan bir kişi, sıradaki numara kesimden görünür',
+      'Kaydırmalı Aramıza katılanlar: kapakta soru işaretli daireler, her sayfada polaroidde yeni kişi, bütün sayfalarda bayrak süsü',
+      'Kişi sayısını seçersin, sayfa sayısı ona göre değişir; kişiler müşteri kartındaki kişilerden dolar',
+      'Tekli: Aramıza katıldı (bayraklı damga), Merhaba ben (yaka etiketi), Ekibin yeni parçası (yapboz) ve 40 yeni düzen (toplam 135)',
+      'Arka planı ayrılmamış vesikalık, yıldız ya da daireden taşan şablonlarda artık şeklin içine düzgün kırpılır',
+    ],
+  },
   {
     v: '0.47.0', date: '2026-12-20', title: '40 yeni kurumsal şablon (2. parti)',
     items: [

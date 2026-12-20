@@ -10,6 +10,8 @@ import { PACK5 } from './tplpack5.js';
 import { PACK6 } from './tplpack6.js';
 import { PACK7 } from './tplpack7.js';
 import { PACK8 } from './tplpack8.js';
+import { PACK9 } from './tplpack9.js';
+import { EKIP_CAROUSEL, EKIP_SINGLE } from './tplcarousel2.js';
 import { CAROUSEL_PACK } from './tplcarousel.js'; // kaydırmalı gönderi stüdyosu başlangıçları
 import { PACK3 } from './tplpack3.js';
 import { SECTOR_PACK } from './tplsector.js';
@@ -1350,8 +1352,11 @@ export const TEMPLATES = [
   ...PACK6,
   ...PACK7,
   ...PACK8,
+  ...EKIP_SINGLE,
+  ...PACK9,
   ...PACK5,
   ...CAROUSEL_PACK,
+  ...EKIP_CAROUSEL,
   ...PACK3,
   ...MAT_TPLS,
   ...SECTOR_PACK,

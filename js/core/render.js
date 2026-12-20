@@ -335,6 +335,8 @@ function paintStrokes(x, L, paint) {
   }
   x.globalCompositeOperation = 'source-over';
 }
+// arka planı ayrılmamış (şeffaf olmayan) vesikalık şekilden taşamaz: taşma ve öndeki parça kapanır, fotoğraf şekle kırpılır
+export const popOff = L => !!(L.cutout && L.cutShown === false);
 export function paintMergeMask(x, L, S) {
   const m = L.merge;
   x.save(); x.save(); inFrame(x, S); x.fillStyle = x.strokeStyle = '#ffffff';
@@ -343,7 +345,7 @@ export function paintMergeMask(x, L, S) {
   if (S.stroke?.on && S.stroke.width > 0) { x.lineWidth = S.stroke.width; x.lineJoin = 'round'; x.stroke(); }
   x.restore();
   x.save(); inFrame(x, L);
-  if (m.mode === 'pop') bandFill(x, L, -L.h / 2 + (m.line ?? 0.3) * L.h, ((m.soft ?? 10) / 100) * Math.abs(L.h) * 0.12, false);
+  if (m.mode === 'pop' && !popOff(L)) bandFill(x, L, -L.h / 2 + (m.line ?? 0.3) * L.h, ((m.soft ?? 10) / 100) * Math.abs(L.h) * 0.12, false);
   paintStrokes(x, L, m.paint);
   x.restore(); x.restore();
 }
@@ -364,7 +366,7 @@ function paintMerged(ctx, doc, L, assets, T, { noFront = false, onlyFront = fals
   const all = doc.allLayers || doc.layers;
   const find = id => { const o = all.find(x => x.id === id); return o && override && override.id === o.id ? { ...o, ...override.patch } : o; };
   const S = L.merge?.mode ? find(L.merge.shape) : null;
-  const F = L.front?.on && !noFront ? find(L.front.shape) : null;
+  const F = L.front?.on && !noFront && !popOff(L) ? find(L.front.shape) : null;
   if (!S && !F) return false;
   const cw = ctx.canvas.width, ch = ctx.canvas.height;
   const off = fullCanvas(0, cw, ch), o = off.getContext('2d');
