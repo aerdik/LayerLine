@@ -1,6 +1,16 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.53.0';
+export const VERSION = '0.54.0';
 export const CHANGES = [
+  {
+    v: '0.54.0', date: '2026-12-20', title: '40 yeni şablon: gündelik nesneler, ekranlar, tabelalar ve kâğıt işleri',
+    items: [
+      'Nesneler ve ekranlar: hesap makinesi, trafik ışığı, pil seviyesi, yükleniyor çubuğu, kum saati, asansör paneli, kapı diyafonu, dijital saat, LED kayan yazı panosu, dizüstü bilgisayar, kumbara',
+      'Kâğıt işleri: posta pulu, kartpostal, takvim yaprağı, kopartmalı duvar ilanı, ataçlı not, katalog sayfası, üç kırımlı broşür, pasaport sayfası, portföy dosyası, etiket makinesi bantları',
+      'Tabelalar: zincirle asılı tabela, bahçe tabelası, kapı askısı, yol kenarı reklam panosu',
+      'Oyunlu düzenler: bulmaca, kelime bulutu, oyun kartı, dürbünden bakış, kamera vizörü, rota çizgisi, metro hattı, boya kartelası, konfeti, botanik çerçeve, sosyal medya profil kartı, jaluzi, fotoğrafla bölünmüş başlık, çevirmeli sayı kartları, barkodlu fiyat etiketi',
+      'Hepsi Dikkat çekici grubunda, beş görünümle; toplam 375',
+    ],
+  },
   {
     v: '0.53.0', date: '2026-12-20', title: '40 yeni şablon: tasarım akımları, çizimli sahneler, nesne görünümleri',
     items: [
