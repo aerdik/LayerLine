@@ -160,7 +160,9 @@ export function liveTextItem(L, layout) {
 
 // Belge → çizim listesi.
 // raster(L) → { canvas|data, x, y, w, h } (belge koordinatında, eksene hizalı) — tarayıcıda render.js ile yapılır.
-export function buildDisplayList(doc, { fonts, index, layout, raster, hasFx, isNative, fallback = null, includeBg = true, liveText = false } = {}) {
+// Yazının içini değiştiren efektler (krom, altın varak, kabartma…): yazı resim olarak kalır, görünüm bozulmasın
+const INNER_FX = new Set(['chrome', 'goldFoil', 'emboss', 'glossy', 'innerGlow', 'innerShadow', 'frosted', 'liquidGlass', 'glassCard', 'matteCard']);
+export function buildDisplayList(doc, { fonts, index, layout, raster, hasFx, isNative, fallback = null, includeBg = true, liveText = false, liveFx = false } = {}) {
   const items = [], notes = new Set(), names = {};
   for (const L of doc.layers) names[L.id] = L.name || (L.type === 'text' ? String(L.text || 'Yazı').split('\n')[0].slice(0, 30) : 'Katman');
   if (includeBg && !doc.bg.transparent) items.push(...bgItems(doc));
@@ -187,6 +189,18 @@ export function buildDisplayList(doc, { fonts, index, layout, raster, hasFx, isN
         } else if (fill || stroke) items.push({ kind: 'path', cmds, fill, stroke, opacity: (L.opacity ?? 1) * (fill && !stroke ? fa : 1), lid: L.id });
         continue;
       }
+    } else if (liveFx && liveText && L.type === 'text' && (why === 'efekt' || why === 'yazı gölgesi') && L.blend !== 'multiply' && !(L.effects || []).some(e => e && e.on !== false && INNER_FX.has(e.type))) {
+      // efektli yazı: efekt resim katmanı (yazısız) + üstünde düzenlenebilir yazı
+      const lt = liveTextItem(L, layout);
+      if (lt) {
+        const h = raster && raster(L, { halo: true });
+        if (h) items.push({ kind: 'image', ...h, opacity: 1, lid: L.id + ':fx' });
+        items.push({ ...lt, lid: L.id });
+        names[L.id + ':fx'] = names[L.id] + ' (efekt)';
+        notes.add('efektli yazı: efekt ayrı resim, yazı düzenlenebilir');
+        continue;
+      }
+      notes.add(why);
     } else notes.add(why);
     const r = raster && raster(L);
     if (r) items.push({ kind: 'image', ...r, opacity: 1, lid: L.id });
@@ -354,7 +368,15 @@ export function toSVG(list, { box = pageBox(list), title = 'Layerline', imageDat
   const one = it => {
     const op = it.opacity < 1 ? ` opacity="${num(it.opacity)}"` : '';
     // Illustrator yalnız xlink:href okur (href boş bağlantı sanılır); veri yoksa resim yerine gri kutu
-    if (it.kind === 'image') { const d = imageData(it); return /^data:image\//.test(d || '') ? `<image x="${num(it.x)}" y="${num(it.y)}" width="${num(it.w)}" height="${num(it.h)}" preserveAspectRatio="none"${op} xlink:href="${d}"/>` : `<rect x="${num(it.x)}" y="${num(it.y)}" width="${num(it.w)}" height="${num(it.h)}" fill="#9a9a9a"${op}/>`; }
+    if (it.kind === 'image') {
+      const d = imageData(it), tf = it.m ? ` transform="matrix(${it.m.map(num).join(' ')})"` : '';
+      const el = /^data:image\//.test(d || '') ? `<image x="${num(it.x)}" y="${num(it.y)}" width="${num(it.w)}" height="${num(it.h)}" preserveAspectRatio="none"${tf}${it.clip ? '' : op} xlink:href="${d}"/>` : `<rect x="${num(it.x)}" y="${num(it.y)}" width="${num(it.w)}" height="${num(it.h)}" fill="#9a9a9a"${tf}${it.clip ? '' : op}/>`;
+      if (!it.clip) return el;
+      // tam fotoğraf + çerçeve kırpma yolu: Illustrator'da Clipping Mask (Kırpma Maskesi) grubu, fotoğraf içinde kaydırılır
+      const id = 'c' + gi++;
+      defs.push(`<clipPath id="${id}"><path d="${cmdsToSvgD(it.clip)}"/></clipPath>`);
+      return `<g clip-path="url(#${id})"${op}>${el}</g>`;
+    }
     if (it.kind === 'text') {
       const m = it.m, st = it.stroke ? `${svgPaint('stroke', it.stroke.color)} stroke-width="${num(it.stroke.width)}" stroke-linejoin="round" paint-order="stroke"` : '';
       const ls = it.spacing ? ` letter-spacing="${num(it.spacing)}"` : '';

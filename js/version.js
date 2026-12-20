@@ -1,6 +1,15 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.44.3';
+export const VERSION = '0.45.0';
 export const CHANGES = [
+  {
+    v: '0.45.0', date: '2026-12-20', title: 'Dışa aktarmada fotoğraflar kırpılmaz',
+    items: [
+      'Photoshop (PSD): çerçevedeki fotoğraf tam hâliyle gider, çerçeve kırpma maskesi (Clipping Mask) olur; fotoğrafı Taşı aracıyla çerçevenin içinde kaydırıp büyütebilirsin',
+      'Illustrator (SVG): fotoğraf tam hâliyle, çerçeve kırpma maskesi (Clipping Mask) içinde; Doğrudan Seçim aracıyla fotoğrafı içeride kaydırabilirsin',
+      'Efektli (gölgeli, parlak) yazılar Illustrator’da da düzenlenebilir yazı olarak gelir; efekt altında ayrı bir resim olarak durur',
+      'Krom, altın varak gibi içi dolu efektli yazılar şimdilik resim olarak kalır',
+    ],
+  },
   {
     v: '0.44.3', date: '2026-12-20', title: 'Illustrator düzeltmesi, fontlar ve görseller klasörde',
     items: [

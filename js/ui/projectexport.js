@@ -57,7 +57,7 @@ export async function buildProjectFiles(doc, fmt, { scale = 1, onProgress = () =
     const V = await import('./vexportui.js');
     if (want('svg')) {
       onProgress('Illustrator dosyası hazırlanıyor…');
-      const list = await V.displayList(doc, { liveText: true, rasterScale: Math.max(2, scale) });
+      const list = await V.displayList(doc, { liveText: true, fullPhotos: true, rasterScale: Math.max(2, scale) });
       notes.push(...list.notes.map(n => V.noteText(n)));
       const r = await V.encodeList(list, 'svg', { title: doc.name, layered: true });
       files.push({ name: base + '.svg', type: r.type, data: r.data });

@@ -5,6 +5,7 @@ import { renderDoc, textLayout } from '../core/render.js';
 import { psdTree, psdText, psdTextEffects, psdBlend, textRasterReason, rasterKind, layerName } from '../core/psdplan.js';
 import { spansOf } from '../core/richtext.js';
 import { fullResAssets } from './assets.js';
+import { framable, cuts, framePixels, fullPhotoPixels } from './fullphoto.js';
 
 let lib = null;
 const loadLib = async () => (lib ||= await import('../../vendor/agpsd/ag-psd.min.js'));
@@ -30,7 +31,7 @@ function trimmed(c) {
 }
 
 // Dönüş: { bytes: Uint8Array, notes: Set<string>, count }
-export async function buildPsd(doc, { scale = 1, onProgress = () => {} } = {}) {
+export async function buildPsd(doc, { scale = 1, onProgress = () => {}, fullPhotos = true } = {}) {
   const { writePsd } = await loadLib();
   const s = scale;
   const assets = await fullResAssets(doc, s);
@@ -77,6 +78,18 @@ export async function buildPsd(doc, { scale = 1, onProgress = () => {} } = {}) {
 
   // şekille birleştir: fotoğraf şekle kırpılmış hâliyle; şeklin kişinin önünde kalan kısmı fotoğrafın üstünde ayrı katman
   const makeLayers = async L => {
+    // fotoğraf kırpılmadan: çerçeve katmanı (dolgu %0) + kırpma maskeli tam fotoğraf; Photoshop'ta fotoğraf elle kaydırılır
+    if (fullPhotos && framable(L) && cuts(L)) {
+      const fr = framePixels(doc, L, s), ph = fr && fullPhotoPixels(doc, L, assets, s);
+      if (fr && ph) {
+        step(); notes.add('fotoğraflar tam hâliyle, çerçeve kırpma maskesi (Clipping Mask)');
+        const hidden = L.visible === false;
+        return [
+          { name: layerName(L) + ' (çerçeve)', hidden, opacity: Math.max(0, Math.min(1, L.opacity ?? 1)), fillOpacity: 0, blendMode: 'normal', ...fr },
+          { name: layerName(L), hidden, opacity: 1, blendMode: psdBlend(L.blend), clipping: true, left: ph.left, top: ph.top, imageData: ph.imageData },
+        ];
+      }
+    }
     const out = [await makeLayer(L)];
     if (L.type === 'image' && L.front?.on) {
       const F = order.find(o => o.id === L.front.shape);

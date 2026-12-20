@@ -6,6 +6,7 @@ import { hasFx, fxPad } from '../core/effects.js';
 import { isNative } from '../core/blend.js';
 import { aabb } from '../core/geometry.js';
 import { parseTTF, pickFace } from '../core/glyphs.js';
+import { framable, cuts, fullPhotoCanvas, frameCmds } from './fullphoto.js';
 import { buildDisplayList, toPDF, toSVG, toEPS, pageBox, recolorList, splitRGBA, knockoutPairs } from '../core/vexport.js';
 import { makeZip } from '../core/zip.js';
 import { alphaBox, solidify } from '../core/vector.js';
@@ -44,7 +45,7 @@ const fallbackFor = (F, L) => { if (!F) return null; const fb = pickFace(F.index
 
 // Tek katmanı kendi kutusunda resme çevir (efektli, fotoğraf vb.)
 function rasterizer(doc, assets, scaleBase) {
-  return L => {
+  return (L, { halo = false } = {}) => {
     let b0 = aabb(L);
     // şekille birleştir: şeklin kişinin önünde kalan kısmı da bu resimde (kutusu şeklin kutusuyla birleşir)
     const F = L.type === 'image' && L.front?.on ? doc.layers.find(o => o.id === L.front.shape) : null;
@@ -58,6 +59,8 @@ function rasterizer(doc, assets, scaleBase) {
     const x = c.getContext('2d', { willReadFrequently: true });
     x.setTransform(c.width / w, 0, 0, c.height / hh, -x0 * c.width / w, -y0 * c.height / hh);
     renderDoc(x, { ...doc, allLayers: doc.layers, bg: { transparent: true }, layers: [{ ...L, blend: isNative(L.blend || 'normal') ? L.blend : 'normal' }] }, assets);
+    // yalnız efekt (ışıma, gölge): yazının kendisi çıkarılır, üstüne düzenlenebilir yazı gelir
+    if (halo && L.type === 'text') { x.globalCompositeOperation = 'destination-out'; renderDoc(x, { ...doc, allLayers: doc.layers, bg: { transparent: true }, layers: [{ ...L, effects: [], shadow: { ...(L.shadow || {}), on: false }, blend: 'normal', opacity: 1 }] }, assets); x.globalCompositeOperation = 'source-over'; }
     // boş kenarları kırp
     const img = x.getImageData(0, 0, c.width, c.height), bb = alphaBox(img, 2);
     if (!bb) return null;
@@ -67,13 +70,23 @@ function rasterizer(doc, assets, scaleBase) {
   };
 }
 
-export async function displayList(doc, { filter = null, includeBg = true, rasterScale = 2, liveText = false } = {}) {
+// Kırpılmayan fotoğraf: tam fotoğraf + çerçeve yolu (SVG'de clipPath → Illustrator'da kırpma maskesi)
+function fullRaster(doc, assets, scale, fallback) {
+  return (L, o) => {
+    if (framable(L) && cuts(L)) {
+      try { const F = fullPhotoCanvas(doc, L, assets, scale); return { canvas: F.canvas, x: 0, y: 0, w: F.fw, h: F.fh, m: F.m, clip: frameCmds(L), full: true }; } catch (e) { console.warn('tam fotoğraf', e); }
+    }
+    return fallback(L, o);
+  };
+}
+export async function displayList(doc, { filter = null, includeBg = true, rasterScale = 2, liveText = false, fullPhotos = false, liveFx = fullPhotos } = {}) {
   const d = filter ? { ...doc, layers: doc.layers.filter(filter) } : doc;
   const F = await fontsFor(d);
   const assets = await fullResAssets(d, rasterScale).catch(() => assetCache);
   const list = buildDisplayList(d, {
     fonts: F ? F.fonts : new Map(), index: F ? F.index : {}, layout: textLayout,
-    raster: rasterizer(d, assets, rasterScale), hasFx, isNative, includeBg, liveText,
+    liveFx,
+    raster: fullPhotos ? fullRaster(d, assets, rasterScale, rasterizer(d, assets, rasterScale)) : rasterizer(d, assets, rasterScale), hasFx, isNative, includeBg, liveText,
     fallback: L => fallbackFor(F, L),
   });
   if (!F && d.layers.some(L => L.type === 'text' && L.visible)) { list.notes = list.notes.filter(n => n !== 'yazı tipi yok'); list.notes.push('çevrimdışı'); }
