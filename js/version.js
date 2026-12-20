@@ -1,6 +1,14 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.40.0';
+export const VERSION = '0.40.1';
 export const CHANGES = [
+  {
+    v: '0.40.1', date: '2026-12-20', title: 'Vesikalık olduğu gibi kalır',
+    items: [
+      'Vesikalık eklerken arka plan artık kendiliğinden ayrılmaz, kişi sayfasındaki "Zemini sil" kaldırıldı. Fotoğraf yüklediğin gibi kalır',
+      'Arka planı kaldırılmış (şeffaf) PNG yüklersen şeffaflığı korunur; şablonlarda kişi zeminin önünde durur. Önceden otomatik ayrılmış kopyalar artık kullanılmaz',
+      'Fotoğraf katmanlarındaki Beyaz damlalık olduğu gibi duruyor',
+    ],
+  },
   {
     v: '0.40.0', date: '2026-12-20', title: 'Ofis kişileri, beyaz damlalık',
     items: [

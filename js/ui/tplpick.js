@@ -11,7 +11,7 @@ import { ensureCutout } from './personcut.js';
 import { templateSectors, tradeById } from '../core/trades.js';
 import { renderToCanvas } from '../core/render.js';
 import { saveProject, kv } from '../core/store.js';
-import { importImage, loadAssets, cache as assetCache } from './assets.js';
+import { importImage, loadAssets, markPeopleAlpha, cache as assetCache } from './assets.js';
 import { hooks, clientFonts } from './tplhooks.js';
 import { debounce } from '../core/util.js';
 import { registerCommands } from './commands.js';
@@ -102,6 +102,7 @@ export async function openTemplates(app, { clientId = null, size = null, group =
   let mine = await listUserTemplates();
   // Kişiyle gönderi: yalnız kişi alanı olan şablonlar; önizlemelerde ve oluşturulan gönderide o kişinin adı, unvanı, telefonu ve vesikalığı
   let personId = client && person && (client.people || []).some(p => p.id === person) ? person : null;
+  if (client && (await markPeopleAlpha(client))) saveClient(client).catch(() => {});
   if (client) { await loadAssets(clientAssetIds(client)); await clientFonts(client); } else await clientFonts(null);
 
   const grid = h('div', { class: 'tpl-grid', id: 'tpl-grid' });
@@ -272,6 +273,8 @@ export async function openTemplates(app, { clientId = null, size = null, group =
     const cutNote = h('div', { class: 'tiny hidden', id: 'tpl-cut-note' });
     let cutP = null;
     const maybeCut = () => {
+      return; // vesikalık olduğu gibi kullanılır (otomatik ayırma kapalı)
+      // eslint-disable-next-line no-unreachable
       if (!it.tpl?.cutout || !client) return;
       const p = personOf(client, fields.kisi); if (!p?.photo?.assetId || cutoutOf(p)) return;
       cutNote.textContent = 'Danışman fotoğrafının arka planı ayrılıyor…'; cutNote.classList.remove('hidden');
@@ -356,7 +359,6 @@ export async function openTemplates(app, { clientId = null, size = null, group =
     const chip = (id, label) => h('button', { type: 'button', class: 'chip' + ((personId || '') === id ? ' on' : ''), id: 'tpl-p-' + (id || 'all'), onclick: async () => {
       personId = id || null;
       const p = ps.find(x => x.id === personId);
-      if (p?.photo?.assetId && !cutoutOf(p)) ensureCutout(p).then(r => { if (r) { saveClient(client).catch(() => {}); drawGrid(); } });
       drawGrid();
     } }, label);
     peopleRow.replaceChildren(h('span', { class: 'tiny', style: { alignSelf: 'center' } }, 'Kişi:'), chip('', 'Kişisiz / hepsi'), ...ps.map(p => chip(p.id, p.name || 'Adsız')));

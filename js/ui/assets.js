@@ -88,6 +88,18 @@ export async function importPortrait(file, { maxSide = 1800 } = {}) {
   return importCanvasAsset(c, { name: file.name || 'vesikalik.jpg', kind: 'photo', type: alpha ? 'image/png' : 'image/jpeg', quality: 0.9 });
 }
 
+// Kişilerin vesikalığı şeffaf PNG mi (eski kayıtlarda bilgi yok: varlığın kaydından bakılır). Değişen olursa true döner.
+export async function markPeopleAlpha(client) {
+  let changed = false;
+  for (const p of client?.people || []) {
+    if (!p.photo?.assetId || typeof p.photo.alpha === 'boolean') continue;
+    const rec = await getAsset(p.photo.assetId).catch(() => null);
+    if (!rec) continue;
+    p.photo.alpha = !!rec.alpha; changed = true;
+  }
+  return changed;
+}
+
 // Uygulamanın kendi ürettiği görseli (arka planı silinmiş logo, beyaz/siyah logo vb.) PNG varlık olarak sakla
 export async function importCanvasAsset(canvas, { name = 'logo.png', kind = 'logo', type = 'image/png', quality = 0.95, meta = null } = {}) {
   const alpha = type === 'image/png';

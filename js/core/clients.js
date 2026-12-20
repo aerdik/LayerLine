@@ -95,7 +95,9 @@ export function clientAssetIds(c) {
 }
 
 // Kişinin arka planı ayrılmış fotoğrafı (yalnız şu anki fotoğraftan yapılmışsa geçerli)
-export const cutoutOf = p => (p?.cutout?.assetId && p.photo?.assetId && p.cutout.of === p.photo.assetId ? p.cutout : null);
+// Kişinin arka plansız hâli: yalnız kullanıcının kendi yüklediği şeffaf PNG vesikalık. Uygulama vesikalığın arka planını
+// kendisi ayırmaz (Ahmet 2026-12-20: "vesikalık eklerken biz kaldırırız"); eski otomatik kesikler de kullanılmaz.
+export const cutoutOf = p => (p?.photo?.assetId && p.photo.alpha ? { assetId: p.photo.assetId, w: p.photo.w, h: p.photo.h, of: p.photo.assetId } : null);
 
 export function personOf(c, id) { if (id === '-') return null; return (c?.people || []).find(p => p.id === id) || (c?.people || [])[0] || null; }
 

@@ -6,7 +6,7 @@ import { tplById } from '../core/templates.js';
 import { applyBinding, instantiate, slotFillOf, captionFor, emptySlots } from '../core/tplengine.js';
 import { listClients, getClient, clientAssetIds, sectorOf, normalizeHashtags } from '../core/clients.js';
 import { saveProject } from '../core/store.js';
-import { loadAssets, cache as assetCache } from './assets.js';
+import { loadAssets, markPeopleAlpha, cache as assetCache } from './assets.js';
 import { hooks, clientFonts } from './tplhooks.js';
 import { fieldsForm } from './tplpick.js';
 import { debounce } from '../core/util.js';
@@ -23,7 +23,7 @@ export async function rebind(ed, client) {
   const doc = ed.doc;
   const tpl = doc.templateId ? tplById(doc.templateId) : docDefsTpl(doc);
   await clientFonts(client, doc.look);
-  if (client) await loadAssets(clientAssetIds(client));
+  if (client) { await markPeopleAlpha(client); await loadAssets(clientAssetIds(client)); }
   applyBinding(doc, { client, defs: tpl?.fields || [], hooks });
   invalidateTextCache();
   for (const L of doc.layers) if (L.type === 'text' && !L.tf) ed.syncTextBox(L);

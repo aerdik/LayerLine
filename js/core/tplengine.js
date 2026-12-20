@@ -426,7 +426,7 @@ export function applyBinding(doc, { client, defs = [], hooks = {} }) {
     if (L.type === 'image' && L.slot === 'kisi' && L.autoFill !== false) {
       const cut = L.cutout && cutoutOf(person);
       if (cut) { fillSlot(L, { id: cut.assetId, w: cut.w, h: cut.h }, { cut: true }); L.needCut = false; }
-      else if (person?.photo?.assetId) { fillSlot(L, { id: person.photo.assetId, w: person.photo.w, h: person.photo.h }); L.needCut = !!L.cutout; }
+      else if (person?.photo?.assetId) { fillSlot(L, { id: person.photo.assetId, w: person.photo.w, h: person.photo.h }); L.needCut = false; }
     }
     // marka logosu
     if (L.brandLogo) setLogo(L, client, colors, fonts);

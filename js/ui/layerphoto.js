@@ -1,8 +1,8 @@
 // Fotoğraf katmanında: beyaz damlalıkla zemini silme ve müşteri kartındaki kişilerden seçme.
 // Şablonun kişi alanındaysa kişi değişince adı, unvanı, telefonu ve vesikalığı birlikte değişir.
 import { h, btn, toast, sheet } from './dom.js';
-import { assetCanvas, importCanvasAsset, loadAssets, cache as assetCache } from './assets.js';
-import { getClient, saveClient, cutoutOf, clientAssetIds } from '../core/clients.js';
+import { assetCanvas, importCanvasAsset, loadAssets, markPeopleAlpha, cache as assetCache } from './assets.js';
+import { getClient, cutoutOf, clientAssetIds } from '../core/clients.js';
 import { detachOnPatch, fillSlot } from '../core/tplengine.js';
 
 export async function colorKeyLayer(ed, id = null) {
@@ -18,7 +18,7 @@ export async function colorKeyLayer(ed, id = null) {
 }
 
 // Bu çalışmanın müşterisindeki kişiler
-async function clientOf(doc) { return doc.clientId ? getClient(doc.clientId).catch(() => null) : null; }
+async function clientOf(doc) { const c = doc.clientId ? await getClient(doc.clientId).catch(() => null) : null; if (c) await markPeopleAlpha(c); return c; }
 
 export async function pickPersonForLayer(ed, app = null, id = null) {
   const L = id ? ed.doc.layers.find(x => x.id === id) : ed.selected();
@@ -31,7 +31,7 @@ export async function pickPersonForLayer(ed, app = null, id = null) {
   const isPersonSlot = L.slot === 'kisi';
   const list = h('div', { class: 'col', id: 'lp-people' });
   const s = sheet({ title: 'Kişiden seç', cls: 'ed-sheet', body: h('div', { class: 'col' },
-    h('div', { class: 'tiny' }, isPersonSlot ? 'Kişiyi seçince bu gönderideki adı, unvanı, telefonu ve vesikalığı birlikte değişir.' : 'Seçtiğin kişinin vesikalığı bu katmana yerleşir (arka plansız kopyası varsa o).'),
+    h('div', { class: 'tiny' }, isPersonSlot ? 'Kişiyi seçince bu gönderideki adı, unvanı, telefonu ve vesikalığı birlikte değişir.' : 'Seçtiğin kişinin vesikalığı bu katmana olduğu gibi yerleşir.'),
     list) });
   for (const p of people) {
     const has = !!p.photo?.assetId;
@@ -44,13 +44,8 @@ export async function pickPersonForLayer(ed, app = null, id = null) {
 
 async function usePerson(ed, L, client, p, isPersonSlot) {
   // kesik yoksa şimdi yap (şablon kişiyi zeminin önüne koyuyorsa)
-  let cut = cutoutOf(p);
-  if (!cut && p.photo?.assetId && (L.cutout || L.cutShown || !isPersonSlot)) {
-    toast('Arka plan ayrılıyor…', { ms: 1400 });
-    const { ensureCutout } = await import('./personcut.js');
-    cut = await ensureCutout(p).catch(() => null);
-    if (cut) await saveClient(client).catch(() => {});
-  }
+  // vesikalık olduğu gibi; şeffaf PNG ise arka plansız (uygulama arka planı kendisi ayırmaz)
+  const cut = cutoutOf(p);
   if (cut) await loadAssets([cut.assetId]);
   if (isPersonSlot) {
     ed.doc.fields = { ...(ed.doc.fields || {}), kisi: p.id };

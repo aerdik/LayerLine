@@ -12,7 +12,7 @@ import { createTextLayer } from '../core/doc.js';
 import { relink } from '../core/stickers.js';
 import { ensureFont, nearestWeight } from './fonts.js';
 import { clientFonts } from './tplhooks.js';
-import { loadAssets } from './assets.js';
+import { loadAssets, markPeopleAlpha } from './assets.js';
 import { SOCIAL_ICONS } from '../core/socialicons.js';
 import { socialIconLayers, nextIconSpot } from '../core/social.js';
 import { kv } from '../core/store.js';
@@ -39,7 +39,7 @@ function stickerPreview(p, colors) {
 
 export async function openAddMenu(ed) {
   const doc = ed.doc;
-  const client = doc.clientId ? await getClient(doc.clientId).catch(() => null) : null;
+  const client = doc.clientId ? await getClient(doc.clientId).catch(() => null) : null; if (client) await markPeopleAlpha(client);
   const colors = { ...DEFAULT_COLORS, ...(client?.colors || {}) };
   const fonts = client ? await clientFonts(client).catch(() => null) : null;
   const heading = fonts?.heading || 'Montserrat', body = fonts?.body || 'Inter';
@@ -110,7 +110,7 @@ export async function openAddMenu(ed) {
   const peopleRow = people.map(p => h('div', { class: 'add-person', id: 'add-person-' + p.id },
     h('b', {}, p.name || 'Adsız'), h('small', {}, p.title || ''),
     h('div', { class: 'btnrow' },
-      p.photo?.assetId ? h('button', { type: 'button', class: 'chip', id: 'add-person-cut-' + p.id, onclick: done(() => placePerson(ed, client, p, { mode: 'cut', colors, heading, body })) }, cutoutOf(p) ? 'Arka plansız' : 'Kesik (hazırlanır)') : null,
+      p.photo?.assetId ? h('button', { type: 'button', class: 'chip', id: 'add-person-cut-' + p.id, onclick: done(() => placePerson(ed, client, p, { mode: 'cut', colors, heading, body })) }, cutoutOf(p) ? 'Arka plansız (PNG)' : 'Olduğu gibi') : null,
       p.photo?.assetId ? h('button', { type: 'button', class: 'chip', id: 'add-person-round-' + p.id, onclick: done(() => placePerson(ed, client, p, { mode: 'round', colors, heading, body })) }, 'Yuvarlak') : null,
       h('button', { type: 'button', class: 'chip', id: 'add-person-text-' + p.id, onclick: done(() => placePerson(ed, client, p, { mode: 'text', colors, heading, body })) }, 'Sadece bilgi'))));
   const parts = await listParts().catch(() => []);
@@ -177,20 +177,15 @@ async function addClientLogo(ed, client) {
 // Vesikalık + ad, ünvan, telefon: kesik (arka plansız), yuvarlak ya da yalnız yazı. Hepsi tek parça (bağlı) eklenir.
 export async function placePerson(ed, client, p, { mode = 'cut', colors = DEFAULT_COLORS, heading = 'Montserrat', body = 'Inter' } = {}) {
   const doc = ed.doc, m = Math.min(doc.w, doc.h), out = [];
+  // vesikalık olduğu gibi gelir; şeffaf PNG ise arka plansız durur (uygulama arka planı kendisi ayırmaz)
   let cut = cutoutOf(p);
-  if (mode === 'cut' && !cut && p.photo?.assetId) {
-    toast('Arka plan ayrılıyor…', { ms: 2500 });
-    const { ensureCutout } = await import('./personcut.js');
-    cut = await ensureCutout(p).catch(() => null);
-    if (cut) { const { saveClient } = await import('../core/clients.js'); const real = client.people.find(x => x.id === p.id); if (real) { real.cutout = cut; await saveClient(client).catch(() => {}); } }
-    else toast('Arka plan ayrılamadı; fotoğraf yuvarlak çerçeveyle eklendi', { ms: 2600 });
-  }
+  if (mode === 'cut' && !cut && p.photo?.assetId) cut = { assetId: p.photo.assetId, w: p.photo.w, h: p.photo.h, plain: true };
   const cx = doc.w * 0.5; let y = doc.h * 0.62;
   if (mode !== 'text' && p.photo?.assetId) {
     if (mode === 'cut' && cut) {
       await loadAssets([cut.assetId]).catch(() => {});
       const L = createImageLayer(doc, { assetId: cut.assetId, natW: cut.w, natH: cut.h, name: 'Vesikalık: ' + (p.name || 'kişi') });
-      const hh = m * 0.42, ww = hh * cut.w / cut.h; L.w = ww; L.h = hh; L.x = cx; L.y = y - hh / 2 + m * 0.02; L.cutout = true;
+      const hh = m * 0.42, ww = hh * cut.w / cut.h; L.w = ww; L.h = hh; L.x = cx; L.y = y - hh / 2 + m * 0.02; L.cutout = !cut.plain;
       out.push(L); y = L.y + hh / 2 + m * 0.02;
     } else {
       await loadAssets([p.photo.assetId]).catch(() => {});

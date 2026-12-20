@@ -49,6 +49,11 @@ async function make(photo) {
 
 // Kişinin kesiği yoksa yapar (aynı fotoğraf için tek iş). Sonuç kişiye yazılır; kaydetmek çağıranın işi.
 export function ensureCutout(person) {
+  // otomatik ayırma kapalı: vesikalık olduğu gibi kullanılır, şeffaf PNG ise arka plansız sayılır
+  return Promise.resolve(cutoutOf(person));
+}
+// Eski otomatik ayırma (şimdilik kullanılmıyor; fotoğraf katmanlarındaki araçlar ayrı)
+export function autoCutout(person) {
   if (!person?.photo?.assetId) return Promise.resolve(null);
   const have = cutoutOf(person); if (have) return Promise.resolve(have);
   const key = person.photo.assetId;

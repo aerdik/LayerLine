@@ -6,13 +6,12 @@ import { onHideFlush } from '../core/autosave.js';
 import { sectorOf, createClient, listClients, getClient, saveClient, trashClient, restoreClient, purgeClient, listTrashedClients, clientDaysLeft, CLIENT_TRASH_DAYS, cutoutOf, clientAssetIds, searchClients, normalizeHashtags, igHandle } from '../core/clients.js';
 import { removeFlatBackground, recolor, hasTransparency, averageOpaque, extractColors, paletteRoles, alphaBounds, logoSolid } from '../core/brand.js';
 import { listProjects } from '../core/store.js';
-import { importImage, importPortrait, importCanvasAsset, assetCanvas, loadAssets, cache as assetCache } from './assets.js';
+import { importImage, importPortrait, importCanvasAsset, assetCanvas, loadAssets, markPeopleAlpha, cache as assetCache } from './assets.js';
 import { fontState, CATEGORIES, ensureFont, nearestWeight } from './fonts.js';
 import { uid, debounce, formatDateTR } from '../core/util.js';
 import { registerCommands } from './commands.js';
 import { tradeLabel, tradeOf, tradeProfile, applyTrade } from '../core/trades.js';
 import { openTradePicker } from './tradepick.js';
-import { ensureCutout } from './personcut.js';
 import { removeLogoBackground } from '../core/logomatte.js';
 
 const COLOR_LABELS = { primary: 'Ana renk', secondary: 'İkinci renk', accent: 'Vurgu', dark: 'Koyu', light: 'Açık', paper: 'Zemin' };
@@ -161,6 +160,7 @@ let offHide = null;
 export async function openClientEditor(app, id, { fresh = false } = {}) {
   const c = await getClient(id);
   if (!c) { toast('Müşteri bulunamadı', { kind: 'bad' }); return openClients(app); }
+  if (await markPeopleAlpha(c)) saveClient(c).catch(() => {});
   await loadAssets(clientAssetIds(c));
   let saving = Promise.resolve();
   const persist = debounce(() => { saving = saveClient(c).catch(e => toast('Kaydedilemedi: ' + (e.message || e), { kind: 'bad' })); }, 400);
@@ -285,7 +285,7 @@ export async function openClientEditor(app, id, { fresh = false } = {}) {
     peopleBox.replaceChildren(
       c.people.length ? h('div', { class: 'tiny' }, `${c.people.length} kişi. Kişiye dokun: düzenle. Gönderi: o kişinin adı, unvanı, telefonu ve vesikalığıyla şablonlar.`) : null,
       ...(c.people.length ? c.people.map(p => h('div', { class: 'cl-person-row', dataset: { pid: p.id } },
-        h('button', { class: 'cl-person', type: 'button', onclick: () => editPerson(p) }, personAvatar(p), h('div', { class: 'grow' }, h('b', {}, p.name || 'Adsız'), h('small', {}, [p.title, p.phone, p.photo?.assetId ? (cutoutOf(p) ? 'arka plansız hazır' : 'vesikalık var') : 'vesikalık yok'].filter(Boolean).join(' · '))), icon('pen')),
+        h('button', { class: 'cl-person', type: 'button', onclick: () => editPerson(p) }, personAvatar(p), h('div', { class: 'grow' }, h('b', {}, p.name || 'Adsız'), h('small', {}, [p.title, p.phone, p.photo?.assetId ? (cutoutOf(p) ? 'arka plansız PNG' : 'vesikalık var') : 'vesikalık yok'].filter(Boolean).join(' · '))), icon('pen')),
         btn('Gönderi', () => postFor(p), { icon: 'sparkle', cls: 'sm cl-pact', id: 'cl-post-' + p.id }))) : [h('div', { class: 'tiny' }, 'Emlakçı, usta, şef gibi şablonlarda adı, fotoğrafı ve telefonu görünecek kişiler. İstediğin kadar kişi ekleyebilirsin.')]),
       h('div', { class: 'btnrow' }, btn('Kişi ekle', () => editPerson(null), { icon: 'plus', cls: 'sm', id: 'cl-person-add' }),
         btn('Toplu vesikalık ekle', () => bulkPeople(), { icon: 'image', cls: 'sm', id: 'cl-people-bulk' })));
@@ -293,36 +293,20 @@ export async function openClientEditor(app, id, { fresh = false } = {}) {
   // Kişiyle gönderi: şablon kütüphanesi bu müşteri ve kişiyle açılır (yalnız kişili şablonlar, hepsi o kişiyle dolu)
   async function postFor(p) {
     await save();
-    if (p.photo?.assetId && !cutoutOf(p)) ensureCutout(p).then(r => { if (r) save(); }).catch(() => {});
     const { openTemplates } = await import('./tplpick.js');
     openTemplates(app, { clientId: c.id, person: p.id });
-  }
-  // Kişinin vesikalığını beyaz damlalıkla temizle: kaydedilen saydam kopya şablonlarda kişinin arka plansız hâli olur
-  async function cleanPhoto(cur, after) {
-    if (!cur.photo?.assetId) return toast('Önce vesikalık ekle');
-    const have = cutoutOf(cur);
-    const src = await assetCanvas(have ? have.assetId : cur.photo.assetId, 2000);
-    const { openColorKey } = await import('./colorkey.js');
-    openColorKey({ title: (cur.name || 'Kişi') + ': zemini sil', src, trim: true, onSave: async cv => {
-      const a = await importCanvasAsset(cv, { name: 'kisi-arkaplansiz.png', kind: 'photo', type: 'image/png' });
-      cur.cutout = { assetId: a.id, w: a.w, h: a.h, of: cur.photo.assetId, manual: true };
-      const real = c.people.find(x => x.id === cur.id); if (real) { real.cutout = cur.cutout; await save(); drawPeople(); }
-      toast('Arka plansız vesikalık kaydedildi. Şablonlarda bu kullanılır.', { kind: 'ok' });
-      after?.();
-    } });
   }
   // Birden çok vesikalık: her fotoğraf bir kişi olur; ad dosya adından gelir, sonra düzeltilebilir. Arka planlar sırayla ayrılır.
   async function bulkPeople() {
     const files = await pickFiles({ accept: 'image/*', multiple: true }); if (!files.length) return;
     const added = [];
     for (const f of files) {
-      try { const a = await importPortrait(f); const p = { id: uid('pp'), name: nameFromFile(f.name), title: c.sector === 'emlak' ? 'Gayrimenkul Danışmanı' : '', phone: '', photo: { assetId: a.id, w: a.w, h: a.h } }; c.people.push(p); added.push(p); }
+      try { const a = await importPortrait(f); const p = { id: uid('pp'), name: nameFromFile(f.name), title: c.sector === 'emlak' ? 'Gayrimenkul Danışmanı' : '', phone: '', photo: { assetId: a.id, w: a.w, h: a.h, alpha: !!a.alpha } }; c.people.push(p); added.push(p); }
       catch (e) { toast(`${f.name} açılamadı`, { kind: 'bad' }); }
     }
     if (!added.length) return;
     await save(); drawPeople();
-    toast(`${added.length} kişi eklendi. Arka planlar ayrılıyor; adları kontrol et.`, { ms: 3200 });
-    for (const p of added) { const r = await ensureCutout(p).catch(() => null); if (r) { p.cutout = r; await save(); drawPeople(); } }
+    toast(`${added.length} kişi eklendi. Adları kontrol et.`, { ms: 3200 });
   }
   function editPerson(p) {
     const isNew = !p;
@@ -333,18 +317,12 @@ export async function openClientEditor(app, id, { fresh = false } = {}) {
     const av = h('div', { class: 'row' }, personAvatar(cur, 64));
     const photoB = btn(cur.photo ? 'Fotoğrafı değiştir' : 'Fotoğraf ekle', async () => {
       const [f] = await pickFiles({ accept: 'image/*' }); if (!f) return;
-      const a = await importPortrait(f); cur.photo = { assetId: a.id, w: a.w, h: a.h }; cur.cutout = null;
+      const a = await importPortrait(f); cur.photo = { assetId: a.id, w: a.w, h: a.h, alpha: !!a.alpha }; cur.cutout = null;
       av.replaceChildren(personAvatar(cur, 64)); photoB.lastChild.textContent = 'Fotoğrafı değiştir';
-      // emlak şablonlarında danışman zeminin önünde durur: arka planı şimdiden ayrılır (arkada çalışır)
-      ensureCutout(cur).then(r => { // vesikalık her meslekte arka plansız da hazırlanır (şablonlarda kesik kullanılır)
-        const real = c.people.find(x => x.id === cur.id);
-        if (r && real && real.photo?.assetId === r.of) { real.cutout = r; save(); }
-      });
     }, { icon: 'image', cls: 'sm' });
     const commitP = () => { cur.name = nm.value.trim(); cur.title = tt.value.trim(); cur.phone = ph.value.trim(); const real = c.people.find(x => x.id === cur.id); if (real) Object.assign(real, cur); else c.people.push(cur); };
-    const cleanB = btn('Zemini sil (beyaz damlalık)', () => { commitP(); save(); cleanPhoto(cur, () => av.replaceChildren(personAvatar(cur, 64))); }, { icon: 'eyedrop', cls: 'sm', id: 'cl-person-clean' });
-    const s = sheet({ title: isNew ? 'Yeni kişi' : cur.name || 'Kişi', body: h('div', { class: 'col' }, h('div', { class: 'row wrap' }, av, photoB, cleanB), field('Ad soyad', nm), field('Ünvan', tt), field('Telefon', ph),
-      h('div', { class: 'tiny' }, 'Vesikalığın arka planı kendiliğinden ayrılır. Fonda kalan parça olursa Zemini sil ile beyaz fona dokun; şablonlarda kişi önde durur.'),
+    const s = sheet({ title: isNew ? 'Yeni kişi' : cur.name || 'Kişi', body: h('div', { class: 'col' }, h('div', { class: 'row wrap' }, av, photoB), field('Ad soyad', nm), field('Ünvan', tt), field('Telefon', ph),
+      h('div', { class: 'tiny' }, 'Vesikalık yüklediğin gibi kullanılır. Şablonlarda kişinin zeminin önünde durmasını istersen arka planı kaldırılmış PNG yükle; şeffaflığı korunur.'),
       h('div', { class: 'btnrow' },
         btn('Kaydet', () => { commitP(); save(); drawPeople(); s.close(); }, { icon: 'check', cls: 'primary', id: 'cl-person-save' }),
         btn('Bu kişiyle gönderi', () => { commitP(); s.close(); drawPeople(); postFor(c.people.find(x => x.id === cur.id) || cur); }, { icon: 'sparkle', cls: 'sm', id: 'cl-person-post' }),
