@@ -4,7 +4,7 @@ import { SIZE_PRESETS, createDoc } from '../core/doc.js';
 import { TEMPLATES, TPL_GROUPS, groupName, templatesFor, tplById } from '../core/templates.js';
 import { rememberTemplate } from './desk.js';
 import { showHint } from './hints.js';
-import { instantiate, applyBinding } from '../core/tplengine.js';
+import { instantiate, applyBinding, defaultFields } from '../core/tplengine.js';
 import { listUserTemplates, instantiateUser, assetIdsOf, deleteUserTemplate, renameUserTemplate } from '../core/usertpl.js';
 import { listClients, getClient, clientAssetIds, sectorOf, personOf, cutoutOf, saveClient } from '../core/clients.js';
 import { ensureCutout } from './personcut.js';
@@ -73,6 +73,7 @@ export function fieldsForm(tpl, client, fields, onChange) {
 }
 
 export const MINE = 'mine';
+export const hasPersonField = defs => (defs || []).some(d => d.type === 'person');
 // Elindeki fotoğraf sayısına göre sırala: tam uyan önce, sonra en yakın; fotoğrafsız şablonlar en sonda (sıra kararlı)
 export function sortByPhotos(list, n) {
   const score = t => { const p = t.photos || 0; return !p ? 1000 : p === n ? 0 : p < n ? n - p : (p - n) * 2 + 0.5; };
@@ -90,7 +91,7 @@ export function userFits(rec, sizeId) {
   return rec.preset === sizeId;
 }
 
-export async function openTemplates(app, { clientId = null, size = null, group = null, photos: quick = [], open = null, fields: prefill = null } = {}) {
+export async function openTemplates(app, { clientId = null, size = null, group = null, photos: quick = [], open = null, fields: prefill = null, person = null } = {}) {
   const clients = await listClients();
   const last = (await kv.get('tplLast').catch(() => null)) || {};
   let client = clientId ? await getClient(clientId) : last.clientId ? await getClient(last.clientId) : null;
@@ -99,6 +100,8 @@ export async function openTemplates(app, { clientId = null, size = null, group =
   if (!SIZE_PRESETS.some(x => x.id === sizeId)) sizeId = 'post45'; // eski ya da bozuk kayıt: varsayılan boyut
   let groupId = group || (quick.length ? 'all' : last.group) || 'all';
   let mine = await listUserTemplates();
+  // Kişiyle gönderi: yalnız kişi alanı olan şablonlar; önizlemelerde ve oluşturulan gönderide o kişinin adı, unvanı, telefonu ve vesikalığı
+  let personId = client && person && (client.people || []).some(p => p.id === person) ? person : null;
   if (client) { await loadAssets(clientAssetIds(client)); await clientFonts(client); } else await clientFonts(null);
 
   const grid = h('div', { class: 'tpl-grid', id: 'tpl-grid' });
@@ -109,8 +112,8 @@ export async function openTemplates(app, { clientId = null, size = null, group =
   const builtin = t => ({
     key: t.id, label: t.label, desc: t.desc || '', photos: t.photos || 0, defs: t.fields || [], tpl: t,
     preset: () => presetFor(t),
-    initFields: () => ({ ...(build(t).fields || {}) }),
-    build: (opts = {}) => instantiate(t, { preset: presetFor(t), client, hooks, createDoc, photos: quick.slice(0, t.photos || 0), ...opts }),
+    initFields: () => ({ ...(build(t, personId ? { fields: { ...defaultFields(t, client), kisi: personId } } : {}).fields || {}) }),
+    build: (opts = {}) => instantiate(t, { preset: presetFor(t), client, hooks, createDoc, photos: quick.slice(0, t.photos || 0), ...(personId && !opts.fields ? { fields: { ...defaultFields(t, client), kisi: personId } } : {}), ...opts }),
   });
   const user = rec => {
     const base = rec.baseId ? tplById(rec.baseId) : null;
@@ -120,6 +123,7 @@ export async function openTemplates(app, { clientId = null, size = null, group =
       initFields: () => ({ ...(instantiateUser(rec, { client, createDoc, hooks }).fields || {}) }),
       build: ({ fields, photos = [], name } = {}) => {
         const d = instantiateUser(rec, { client, photos: photos.length ? photos : quick.slice(0, rec.photos || 0), createDoc, hooks, name });
+        if (!fields && personId && hasPersonField(base?.fields || rec.defs)) fields = { kisi: personId };
         if (fields && (base || rec.defs)) { d.fields = { ...d.fields, ...fields }; applyBinding(d, { client, defs: base?.fields || rec.defs, hooks }); }
         return d;
       },
@@ -149,7 +153,9 @@ export async function openTemplates(app, { clientId = null, size = null, group =
     const showMine = groupId === 'all' || groupId === MINE;
     let list = groupId === 'all' ? all : groupId === MINE ? [] : all.filter(t => groupOf(t) === groupId);
     if (quick.length) list = sortByPhotos(list, quick.length);
-    let items = [...(showMine ? mineHere.map(user) : []), ...list.map(builtin)];
+    if (personId) list = list.filter(t => hasPersonField(t.fields));
+    let items = [...(showMine ? (personId ? mineHere.filter(r => hasPersonField(tplById(r.baseId)?.fields || r.defs)) : mineHere).map(user) : []), ...list.map(builtin)];
+    drawPeople();
     const q = normQ(query);
     if (q) items = items.filter(it => q.split(/\s+/).every(w => searchText(it).includes(w)));
     searchInfo.textContent = q ? (items.length ? `${items.length} şablon bulundu` : '') : '';
@@ -254,6 +260,7 @@ export async function openTemplates(app, { clientId = null, size = null, group =
 
   function openDetail(it, pre = null) {
     if (!it.key) it = builtin(it);
+    if (personId) pre = { ...(pre || {}), kisi: personId };
     const fields = it.initFields();
     // Özel günler gibi ekranlardan gelen hazır yazılar (yalnız şablonun bildiği alanlar)
     if (pre) for (const d of it.defs) if (pre[d.key] != null && pre[d.key] !== '') fields[d.key] = pre[d.key];
@@ -336,9 +343,24 @@ export async function openTemplates(app, { clientId = null, size = null, group =
   const clientSel = h('select', { class: 'inp', id: 'tpl-client', 'aria-label': 'Müşteri', onchange: async () => {
     if (clientSel.value === '__new') { app.openClients().then(() => document.getElementById('cl-new')?.click()); return; }
     client = clientSel.value ? await getClient(clientSel.value) : null;
+    if (!client || !(client.people || []).some(p => p.id === personId)) personId = null;
     if (client) await loadAssets(clientAssetIds(client));
     await clientFonts(client); drawGrid();
   } }, h('option', { value: '' }, 'Müşterisiz (genel renkler)'), clients.map(c => h('option', { value: c.id, selected: client?.id === c.id }, c.name)), h('option', { value: '__new' }, '+ Yeni müşteri ekle'));
+  // Müşterinin kişileri: birine dokununca yalnız kişili şablonlar, hepsi o kişiyle dolu gelir
+  const peopleRow = h('div', { class: 'chips tpl-people', id: 'tpl-people' });
+  function drawPeople() {
+    const ps = client?.people || [];
+    if (!ps.length) { peopleRow.replaceChildren(); peopleRow.classList.add('hidden'); return; }
+    peopleRow.classList.remove('hidden');
+    const chip = (id, label) => h('button', { type: 'button', class: 'chip' + ((personId || '') === id ? ' on' : ''), id: 'tpl-p-' + (id || 'all'), onclick: async () => {
+      personId = id || null;
+      const p = ps.find(x => x.id === personId);
+      if (p?.photo?.assetId && !cutoutOf(p)) ensureCutout(p).then(r => { if (r) { saveClient(client).catch(() => {}); drawGrid(); } });
+      drawGrid();
+    } }, label);
+    peopleRow.replaceChildren(h('span', { class: 'tiny', style: { alignSelf: 'center' } }, 'Kişi:'), chip('', 'Kişisiz / hepsi'), ...ps.map(p => chip(p.id, p.name || 'Adsız')));
+  }
   const sizes = segmented(SIZE_TABS, sizeId, v => { sizeId = v; drawGrid(); });
   sizes.classList.add('full'); sizes.id = 'tpl-sizes';
   const top = h('header', { class: 'top' },
@@ -349,7 +371,7 @@ export async function openTemplates(app, { clientId = null, size = null, group =
   const quickBar = quick.length ? h('div', { class: 'banner', id: 'tpl-quick' }, icon('image'),
     h('span', { class: 'grow small' }, h('b', {}, `${quick.length} fotoğrafın hazır. `), 'Önizlemelerde senin fotoğrafların var; fotoğraf sayısına en uygun şablonlar önde. Beğendiğine dokun.'),
     btn('Fotoğrafsız', () => { quick = []; quickBar.remove(); drawGrid(); }, { cls: 'sm ghost', id: 'tpl-quick-clear' })) : null;
-  const body = h('main', { class: 'start-b' }, quickBar, h('div', { class: 'col' }, field('Müşteri', clientSel), sizes, chips, h('div', { class: 'row tpl-search' }, search, searchInfo)), grid,
+  const body = h('main', { class: 'start-b' }, quickBar, h('div', { class: 'col' }, field('Müşteri', clientSel), peopleRow, sizes, chips, h('div', { class: 'row tpl-search' }, search, searchInfo)), grid,
     h('p', { class: 'tiny', style: { textAlign: 'center' } }, `${TEMPLATES.length} hazır şablon · müşterinin sektörüne uyanlar önce gelir`));
   registerCommands('templates', {});
   showHint(app, 'templates', { parent: body, before: body.firstChild, title: 'Şablon nasıl kullanılır?', text: 'Üstten müşteriyi seç: logo, renk, telefon ve adres kendiliğinden gelir. Boyutu seç, şablona dokun, yazıları doldur. Boş bıraktığın satır tasarımdan çıkar.' });

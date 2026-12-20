@@ -1,6 +1,16 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.39.0';
+export const VERSION = '0.40.0';
 export const CHANGES = [
+  {
+    v: '0.40.0', date: '2026-12-20', title: 'Ofis kişileri, beyaz damlalık',
+    items: [
+      'Müşteri kartında "Emlakçılar ve vesikalıklar" üste taşındı: istediğin kadar kişi ekle, düzenle, kaldır. Her kişinin yanında Gönderi düğmesi: yalnız kişili şablonlar açılır, hepsi o kişinin adı, unvanı, telefonu ve vesikalığıyla dolu gelir',
+      'Şablon kütüphanesinde müşterinin kişileri üstte: bir kişiye dokununca önizlemeler o kişiyle görünür',
+      'Beyaz damlalık: vesikalıkta (Zemini sil) ve her fotoğraf katmanında. Fona tek dokunuş, zemin komple silinir, kişi önde kalır (saydam PNG). Otomatik ayır, hassasiyet, geri al',
+      'Katmanlar listesinde fotoğrafın yanında değiştir düğmesi; kişi alanında Kişiyi değiştir: ad, unvan ve vesikalık birlikte değişir. Fotoğrafa dokun › Kişiden seç',
+      'Vesikalıklar 1800 piksellik kopyayla saklanır: çok kişide liste ve yedek yavaşlamaz',
+    ],
+  },
   {
     v: '0.39.0', date: '2026-12-20', title: 'Projeyi gönder: Photoshop ve Illustrator',
     items: [

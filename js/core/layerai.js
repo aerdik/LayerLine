@@ -142,7 +142,7 @@ export function interpret(text, ctx = {}) {
   ];
   for (const [re, where, lab] of ALIGN) if (re.test(q)) { add({ t: 'align', target: target || 'sel', where }, `${tName(target)} ${lab}`, 0.87); break; }
   if (/\bdondur|egik yap|cevir \d+ derece|\d+ derece/.test(q) && num) add({ t: 'rotate', target: target || 'sel', deg: (num.sign || (/\b(sola|ters)/.test(q) ? -1 : 1)) * num.n }, `${tName(target)} ${num.n}° döndür`, 0.84);
-  if (/\b(sil|kaldir|yok et|at\b)/.test(q) && !/\b(arka ?plan[a-z]* (sil|kaldir|temizle)|zemin[a-z]* (sil|kaldir)|nesne sil|leke|kumlanma|gurultu|plaka)/.test(q) && target !== 'bg')
+  if (/\b(sil|kaldir|yok et|at\b)/.test(q) && !/\b(arka ?plan[a-z]* (sil|kaldir|temizle)|(zemin|fon)[a-z]* (sil|kaldir|temizle)|damlalik|nesne sil|leke|kumlanma|gurultu|plaka)/.test(q) && target !== 'bg')
     add({ t: 'layer', target: target || 'sel', do: 'delete' }, `${tName(target)} sil`, 0.8);
   if (/\b(kopyala|cogalt|bir tane daha|ikizle)/.test(q)) add({ t: 'layer', target: target || 'sel', do: 'duplicate' }, `${tName(target)} kopyala`, 0.82);
   if (/\b(one getir|en one|uste getir|one al)/.test(q)) add({ t: 'layer', target: target || 'sel', do: 'front' }, `${tName(target)} en öne getir`, 0.83);
@@ -195,6 +195,8 @@ export function interpret(text, ctx = {}) {
     [/\b(font|yazi tipi)/, 'font', 'Yazı tipini değiştir'],
     [/\b(sablon(dan)? (ac|sec|baslat|bul)|sablon goster|sablonlar)/, 'templates', 'Şablonları aç'],
   ];
+  if (/\bdamlalik/.test(q) || (/\b(beyaz|duz) ?(fon|zemin)/.test(q) && /\b(sil|kaldir|temizle|at\b)/.test(q))) add({ t: 'cmd', id: 'color-key' }, 'Beyaz damlalıkla zemini sil', 0.9);
+  if (/\b(kisi|danisman|emlakci)/.test(q) && /\b(sec|degistir|koy)/.test(q) && /\b(vesikal|foto)/.test(q)) add({ t: 'cmd', id: 'person-pick' }, 'Kişiden seç', 0.85);
   if (/\b(logo|gorsel)/.test(q) && /\b(arka ?plan|zemin|beyaz|seffaf|saydam|transparan|dekupe)/.test(q) && /\b(sil|kaldir|temizle|yap|at\b)/.test(q)) add({ t: 'cmd', id: 'logo-bg' }, 'Logonun arka planını sil', 0.92);
   for (const [re, id, lab] of TOOLS) if (re.test(q)) add({ t: 'cmd', id }, lab, 0.8);
 

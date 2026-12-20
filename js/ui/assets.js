@@ -77,6 +77,17 @@ export async function importImage(file, { kind = 'photo' } = {}) {
   return { id, w: d.natW || d.w, h: d.natH || d.h, alpha };
 }
 
+// Vesikalık: en uzun kenar 1800 piksele küçültülüp saklanır. Gönderide yeterince net, cihazda ve eşitlemede az yer kaplar
+// (bir ofise istediğin kadar kişi eklenebilir; liste ve yedek yavaşlamaz).
+export async function importPortrait(file, { maxSide = 1800 } = {}) {
+  const d = await decode(file, { maxSide: maxSide * 2 });
+  const c = downscale(d.img, d.w, d.h, maxSide);
+  if (d.url) URL.revokeObjectURL(d.url);
+  d.img.close?.();
+  const alpha = /png|webp/.test(file.type) && hasAlpha(c);
+  return importCanvasAsset(c, { name: file.name || 'vesikalik.jpg', kind: 'photo', type: alpha ? 'image/png' : 'image/jpeg', quality: 0.9 });
+}
+
 // Uygulamanın kendi ürettiği görseli (arka planı silinmiş logo, beyaz/siyah logo vb.) PNG varlık olarak sakla
 export async function importCanvasAsset(canvas, { name = 'logo.png', kind = 'logo', type = 'image/png', quality = 0.95, meta = null } = {}) {
   const alpha = type === 'image/png';

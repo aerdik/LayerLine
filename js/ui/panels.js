@@ -100,6 +100,8 @@ export function buildPanels(E, ed) {
       if (L.type === 'image' && L.assetId && !L.drawing) items.push(q('wand', 'Nesne sil', () => import('./fill.js').then(m => m.openSmartFill(ed, L.id)), 'q-smartfill'), q('frame', 'Genişlet', () => import('./fill.js').then(m => m.openExpand(ed, L.id)), 'q-expand'));
       if (L.type === 'image' || L.type === 'logo') items.push(q('image', L.assetId ? 'Değiştir' : L.type === 'logo' ? 'Logo koy' : 'Fotoğraf koy', () => ed.replaceImage(), 'q-replace'));
       if (L.type === 'logo' && L.assetId) items.push(q('wand', 'Zemini sil', () => import('./logo.js').then(m => m.removeLayerBg(ed)), 'q-logobg'));
+      if (L.type === 'image' && L.assetId && !L.drawing) items.push(q('eyedrop', 'Beyaz damlalık', () => import('./layerphoto.js').then(m => m.colorKeyLayer(ed)), 'q-colorkey'));
+      if (L.type === 'image' && !L.drawing && (L.slot === 'kisi' || ed.doc.clientId)) items.push(q('user', L.slot === 'kisi' ? 'Kişiyi değiştir' : 'Kişiden seç', () => import('./layerphoto.js').then(m => m.pickPersonForLayer(ed, window.layerline)), 'q-person'));
       if (L.warp || !(L.type === 'image' && ed.doc.layers[0]?.id === L.id)) items.push(q('frame', L.warp ? 'Perspektifi düzenle' : 'Perspektif', () => import('./warp.js').then(m => m.openWarp(ed)), 'q-warp')); // perspektif aracı
       items.push(q('blend', 'Karışım', () => { showTab('props', true); setTimeout(() => focusLayerSetting('blend'), 260); }));
       items.push(q('fx', 'Efekt', () => { showTab('props', true); setTimeout(() => focusLayerSetting('effects'), 260); }, 'q-fx'));
@@ -382,10 +384,13 @@ export function buildPanels(E, ed) {
     const d = ed.doc;
     if (!L.assetId) {
       pane.append(h('div', { class: 'hint' }, L.type === 'logo' ? 'Müşteri logosu yok; firma adı yazıyla gösteriliyor. Logo yükleyebilir ya da müşteri kartına logo ekleyebilirsin.' : 'Bu şablonun fotoğraf alanı. Fotoğraf koyunca alanı doldurur; kaydırıp yakınlaştırabilirsin.'));
-      pane.append(h('div', { class: 'btnrow' }, btn(L.type === 'logo' ? 'Logo koy' : 'Fotoğraf koy', () => ed.replaceImage(), { icon: 'image', cls: 'primary' })));
+      pane.append(h('div', { class: 'btnrow' }, btn(L.type === 'logo' ? 'Logo koy' : 'Fotoğraf koy', () => ed.replaceImage(), { icon: 'image', cls: 'primary' }),
+        L.type === 'image' && (L.slot === 'kisi' || d.clientId) ? btn('Kişiden seç', () => import('./layerphoto.js').then(m => m.pickPersonForLayer(ed, window.layerline)), { icon: 'user', cls: 'sm', id: 'set-person' }) : null));
       return;
     }
-    pane.append(h('div', { class: 'btnrow' }, btn(L.type === 'logo' ? 'Logoyu değiştir' : 'Fotoğrafı değiştir', () => ed.replaceImage(), { icon: 'image' })));
+    pane.append(h('div', { class: 'btnrow' }, btn(L.type === 'logo' ? 'Logoyu değiştir' : 'Fotoğrafı değiştir', () => ed.replaceImage(), { icon: 'image', id: 'set-replace' }),
+      L.type === 'image' && !L.drawing ? btn('Beyaz damlalık (zemini sil)', () => import('./layerphoto.js').then(m => m.colorKeyLayer(ed)), { icon: 'eyedrop', cls: 'sm', id: 'set-colorkey' }) : null,
+      L.type === 'image' && !L.drawing && (L.slot === 'kisi' || d.clientId) ? btn(L.slot === 'kisi' ? 'Kişiyi değiştir' : 'Kişiden seç', () => import('./layerphoto.js').then(m => m.pickPersonForLayer(ed, window.layerline)), { icon: 'user', cls: 'sm', id: 'set-person' }) : null));
     if (L.type === 'image') {
       pane.append(h('h4', { id: 'set-develop' }, 'Fotoğraf düzenleme'));
       const a = assetCache.get(L.assetId);
@@ -437,6 +442,17 @@ export function buildPanels(E, ed) {
     thumbCache.set(L.id, { key, url });
     return url;
   }
+  // Katman listesinden fotoğrafı doğrudan değiştir: dokun → yeni fotoğraf, kişi alanında → müşteri kartındaki kişiler
+  function swapOf(L) {
+    if (!(L.type === 'image' || L.type === 'logo') || L.drawing || L.locked) return null;
+    const person = L.type === 'image' && L.slot === 'kisi';
+    const b = iconBtn(person ? 'user' : 'image', person ? 'Kişiyi değiştir' : L.type === 'logo' ? 'Logoyu değiştir' : 'Fotoğrafı değiştir', e => {
+      e.stopPropagation(); ed.select(L.id);
+      if (person) import('./layerphoto.js').then(m => m.pickPersonForLayer(ed, window.layerline, L.id)); else ed.replaceImage();
+    }, 'lswap');
+    b.dataset.lid = L.id;
+    return b;
+  }
   function renderLayers() {
     const d = ed.doc; const sel = ed.selected();
     const list = h('ul', { class: 'layers', role: 'listbox', 'aria-label': 'Katmanlar' });
@@ -449,7 +465,7 @@ export function buildPanels(E, ed) {
       const sub = [TYPE_LABEL[L.type], L.blend && L.blend !== 'normal' ? BLEND_LABELS[L.blend].tr : null, L.opacity < 1 ? `%${Math.round(L.opacity * 100)}` : null].filter(Boolean).join(' · ');
       const row = h('li', { class: 'lrow' + (sel && sel.id === L.id ? ' sel' : '') + (L.visible ? '' : ' hiddenL'), role: 'option', 'aria-selected': String(!!(sel && sel.id === L.id)), dataset: { id: L.id },
         onclick: () => { ed.select(L.id); }, ondblclick: async () => { const n = await promptBox('Katman adı', L.name); if (n) ed.patch(L.id, { name: n.slice(0, 60) }); } },
-        grip, h('img', { class: 'lth', src: layerThumb(L), alt: '' }), h('div', { class: 'lname' }, h('b', {}, L.name), h('small', {}, sub)), eye, lock);
+        grip, h('img', { class: 'lth', src: layerThumb(L), alt: '' }), h('div', { class: 'lname' }, h('b', {}, L.name), h('small', {}, sub)), swapOf(L), eye, lock);
       dragSort(row, grip, L.id, list);
       list.append(row);
     }
