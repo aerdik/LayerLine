@@ -21,7 +21,7 @@ export const TOOL_LIST = [
   { id: 'undo', icon: 'undo', label: 'Geri al', extra: true },
   { id: 'redo', icon: 'redo', label: 'Yinele', extra: true },
   { id: 'export', icon: 'share', label: 'Dışa aktar', extra: true },
-  { id: 'finder', icon: 'search', label: 'Bul', extra: true },
+  { id: 'finder', icon: 'sparkle', label: 'Layer AI', extra: true },
 ];
 const IDS = TOOL_LIST.map(t => t.id);
 // Sol çubukta ilk açılışta görünenler: temel araçlar + sık kullanılan fotoğraf araçları (rail)
@@ -64,7 +64,7 @@ export const SHORTCUTS = [
   { id: 'zoomIn', label: 'Yakınlaştır', def: '=' },
   { id: 'zoomOut', label: 'Uzaklaştır', def: '-' },
   { id: 'zones', label: 'Ölü alanları aç/kapa', def: 'z' },
-  { id: 'finder', label: 'Nerede bulurum?', def: 'mod+k' },
+  { id: 'finder', label: 'Layer AI (yaz, yapsın)', def: 'mod+k' },
 ];
 export function keyName(e) {
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key.toLowerCase();

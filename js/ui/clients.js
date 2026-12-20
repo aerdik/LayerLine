@@ -131,7 +131,7 @@ export async function openClients(app, { archived = false } = {}) {
   const top = h('header', { class: 'top' },
     iconBtn('home', 'Başlangıç ekranı', () => app.openStart()),
     h('h1', { class: 'title' }, archived ? 'Arşivdeki müşteriler' : 'Müşteriler'),
-    iconBtn('search', 'Nerede bulurum?', () => app.openFinder(), 'finder-btn'),
+    iconBtn('sparkle', 'Layer AI: yaz, yapsın', () => app.openFinder(), 'finder-btn'),
     iconBtn('gear', 'Ayarlar', () => app.openSettings()));
   const body = h('main', { class: 'start-b' },
     h('div', { class: 'row' }, q, archived ? null : btn('Yeni müşteri', () => newClient(app), { icon: 'plus', cls: 'primary', id: 'cl-new' })),
@@ -167,7 +167,7 @@ export async function openClientEditor(app, id, { fresh = false } = {}) {
   const top = h('header', { class: 'top' },
     iconBtn('back', 'Müşterilere dön', async () => { await flush(); openClients(app); }),
     titleEl,
-    iconBtn('search', 'Nerede bulurum?', () => app.openFinder(), 'finder-btn'));
+    iconBtn('sparkle', 'Layer AI: yaz, yapsın', () => app.openFinder(), 'finder-btn'));
   const goTpl = h('div', { class: 'col' }, btn('Bu müşteri için şablon seç', async () => { await flush(); app.openTemplates({ clientId: c.id }); }, { icon: 'stack', cls: 'primary block', id: 'cl-templates' }),
     btn('Aylık rapor (PDF)', async () => { await flush(); (await import('./report.js')).openReport(app, { clientId: c.id }); }, { icon: 'report', cls: 'block', id: 'cl-report' }),
     btn('Çekim listesi', async () => { await flush(); (await import('./shotlist.js')).openShotList(app, { clientId: c.id }); }, { icon: 'camera', cls: 'block', id: 'cl-shots' }),

@@ -344,7 +344,7 @@ export async function openTemplates(app, { clientId = null, size = null, group =
   const top = h('header', { class: 'top' },
     iconBtn('home', 'Başlangıç ekranı', () => app.openStart()),
     h('h1', { class: 'title' }, 'Şablon kütüphanesi'),
-    iconBtn('search', 'Nerede bulurum?', () => app.openFinder(), 'finder-btn'),
+    iconBtn('sparkle', 'Layer AI: yaz, yapsın', () => app.openFinder(), 'finder-btn'),
     iconBtn('user', 'Müşteriler', () => app.openClients()));
   const quickBar = quick.length ? h('div', { class: 'banner', id: 'tpl-quick' }, icon('image'),
     h('span', { class: 'grow small' }, h('b', {}, `${quick.length} fotoğrafın hazır. `), 'Önizlemelerde senin fotoğrafların var; fotoğraf sayısına en uygun şablonlar önde. Beğendiğine dokun.'),

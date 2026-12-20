@@ -1,6 +1,15 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.35.0';
+export const VERSION = '0.36.0';
 export const CHANGES = [
+  {
+    v: '0.36.0', date: '2026-12-20', title: 'Layer AI: yaz, yapsın',
+    items: [
+      'Ana ekranın en üstünde Layer AI: günlük dille yaz, hemen yapsın. İnternet ve ücret gerekmez, cihazında çalışır',
+      'Örnekler: “parlaklığı biraz artır”, “daha sıcak yap”, “siyah beyaz yap”, “logoyu %20 büyüt”, “yazıyı lacivert yap”, “başlığı ortala”, “hikâye boyutu yap”, “"Satılık Daire" yaz”, “geri al”',
+      'Duruma göre öneriler: fotoğraf karanlıksa ışığı aç, soluksa kontrast, renkler donuksa canlılık, eğikse düzelt; müşterinin logosu yoksa ekle; yaklaşan özel gün',
+      'Her ekrandaki arama düğmesi (⌘K) artık Layer AI: hem yapar hem aracı bulur. Beğenmezsen bildirimdeki Geri al',
+    ],
+  },
   {
     v: '0.35.0', date: '2026-12-20', title: '3D yazı, logo ve şekil; fotoğraftan şablon',
     items: [

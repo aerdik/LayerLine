@@ -12,6 +12,7 @@ export function canRun(id) { for (const map of handlers.values()) if (map[id]) r
 
 // group: nerede durur; where: kısa yol tarifi; soon: hangi adımda geliyor
 export const COMMANDS = [
+  { id: 'layer-ai', title: 'Layer AI: yaz, yapsın (parlaklık, renk, boyut, yazı ekle…)', icon: 'sparkle', where: 'Her ekranın üstünde arama düğmesi', key: '⌘K', keywords: 'layer ai yapay zeka asistan komut yaz yapsın akıllı öneri sor konuş otomatik nerede bulurum ara arama' },
   { id: 'add-menu', title: 'Ekle menüsü (yazı, etiket, ikon, logo, bilgi)', icon: 'plus', where: 'Alttaki araçlar › Ekle', key: 'A', keywords: 'ekle serbest koy yerleştir yanına üstüne şablona ekle eleman öğe sticker' },
   { id: 'add-textsets', title: 'Hazır yazılar (başlık, fiyat, kampanya, menü, tebrik, efektli yazı)', icon: 'text', where: 'Ekle › Hazır yazılar', keywords: 'hazır yazı yazi şablonu sablonu başlık baslik alt yazı fiyat kampanya indirim emlak satılık kiralık açılış duyuru menü kafe moda güzellik araç galeri bayram tebrik alıntı yorum çağrı takip neon kontur gradient altın kavisli 3d gölge font çifti tipografi' },
   { id: 'add-materials', title: 'Materyaller (rozet, fiyat etiketi, kurdele, balon, ok, çip)', icon: 'star', where: 'Ekle › Materyaller', keywords: 'materyal sticker çıkartma cikartma rozet patlama kurdele bant fiyat etiketi balon ok çağrı cagri çerçeve konum pin ikon çip satılık satilik kiralık kiralik satıldı indirim kampanya fırsat acil yatırımlık takaslı krediye uygun yemek menü kargo' },

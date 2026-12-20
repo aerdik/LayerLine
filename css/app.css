@@ -1262,3 +1262,14 @@ html.ap-mode #app{position:static;height:auto;overflow:visible}
 .sf-info { margin: 0; font-size: .85em; }
 .sf-sheet .adv-actions { flex-wrap: wrap; }
 .sf-sheet .btn.hidden { display: none; }
+/* Layer AI */
+.lai-bar { display: flex; align-items: center; gap: 12px; width: 100%; margin: 0 0 14px; padding: 12px 14px; border-radius: var(--r2); text-align: left; cursor: pointer;
+  background: linear-gradient(120deg, rgba(79,140,255,.16), rgba(170,110,255,.12)); border: 1px solid rgba(124,140,255,.35); }
+.lai-bar .ic { color: #9fb7ff; width: 22px; height: 22px; }
+.lai-bar b { display: block; font-weight: 650; } .lai-bar small { color: var(--tx2); display: block; }
+.lai-bar kbd { font: .72em ui-monospace, monospace; color: var(--tx3); border: 1px solid var(--line2); border-radius: 5px; padding: 2px 5px; }
+@media (hover: none) { .lai-bar kbd { display: none; } }
+.lai-title { display: inline-flex; align-items: center; gap: 6px; } .lai-title .ic { color: #9fb7ff; }
+.fitem.lai-act .ic { color: #b59bff; } .fitem.lai-act.first { border-color: rgba(124,140,255,.45); background: linear-gradient(120deg, rgba(79,140,255,.12), rgba(170,110,255,.08)); }
+.lai-ex { display: flex; flex-wrap: wrap; gap: 6px; }
+.lai-ex .chip { cursor: pointer; padding: 6px 12px; color: var(--tx); }

@@ -98,9 +98,12 @@ export async function renderStart(app) {
   const top = h('header', { class: 'top' },
     h('h1', { class: 'title' }, h('img', { src: 'icons/icon-192.png', alt: '' }), 'Layerline'),
     topStatus(app),
-    iconBtn('search', 'Nerede bulurum?', () => app.openFinder()),
+    iconBtn('sparkle', 'Layer AI: yaz, yapsın', () => app.openFinder()),
     iconBtn('gear', 'Ayarlar', () => app.openSettings()));
   const body = h('main', { class: 'start-b' });
+  // Layer AI: en üstte arama çubuğu gibi; dokununca yaz-yapsın paneli açılır
+  body.append(h('button', { type: 'button', class: 'lai-bar', id: 'lai-bar', onclick: () => app.openFinder() }, icon('sparkle'),
+    h('span', { class: 'grow' }, h('b', {}, 'Layer AI'), h('small', {}, 'Ne yapalım? ör. “satılık daire gönderisi”, “parlaklığı artır”')), h('kbd', {}, '⌘K')));
   const secs = {};
 
   // Kurtarma: uygulama geçen sefer düzgün kapanmadıysa

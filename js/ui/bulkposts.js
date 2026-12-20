@@ -192,7 +192,7 @@ export async function openBulkPosts(app, { clientId = null, text = '' } = {}) {
   const top = h('header', { class: 'top' },
     iconBtn('home', 'Başlangıç ekranı', () => app.openStart()),
     h('h1', { class: 'title' }, 'Listeden gönderi'),
-    iconBtn('search', 'Nerede bulurum?', () => app.openFinder(), 'finder-btn'),
+    iconBtn('sparkle', 'Layer AI: yaz, yapsın', () => app.openFinder(), 'finder-btn'),
     iconBtn('user', 'Müşteriler', () => app.openClients()));
   const body = h('main', { class: 'start-b bp' },
     h('div', { class: 'col bp-head' },

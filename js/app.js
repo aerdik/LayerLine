@@ -53,7 +53,8 @@ const app = {
   async openPanorama(opts = {}) { const { openPanorama } = await import('./ui/pano.js'); return openPanorama(this, opts); },
   async openImport() { this.editor = null; const { openImport } = await import('./ui/importer.js'); return openImport(this); },
   async openCalendar(opts = {}) { this.editor = null; const { openCalendar } = await import('./ui/calendar.js'); return openCalendar(this, opts); },
-  async openFinder() { const { openFinder } = await import('./ui/finder.js'); return openFinder(this); },
+  async openFinder(opts) { const { openLayerAI } = await import('./ui/layerai.js'); return openLayerAI(this, opts); },
+  async openSearchOnly() { const { openFinder } = await import('./ui/finder.js'); return openFinder(this); },
   showConsent(readOnly = false) { return showConsent(readOnly); },
 };
 window.layerline = app; // hata ayıklama için
@@ -136,6 +137,7 @@ async function boot() {
     'monthly-report': () => import('./ui/report.js').then(m => m.openReport(app)),
     'carousel-studio': () => import('./ui/carouselstudio.js').then(m => m.carouselStudioCommand(app)), split: () => import('./ui/carouselstudio.js').then(m => m.carouselStudioCommand(app)), 'carousel-starters': () => app.openTemplates({ group: 'carousel' }), 'carousel-preview': () => import('./ui/carouselstudio.js').then(m => m.carouselPreviewCommand(app)), 'profile-puzzle': () => import('./ui/puzzle.js').then(m => m.puzzleCommand(app)), profile: () => import('./ui/puzzle.js').then(m => m.puzzleCommand(app)), 'grid-planner': () => import('./ui/gridplanner.js').then(m => m.openGridPlanner(app, { doc: app.editor && !app.editor.destroyed ? app.editor.doc : null })),
     'tpl-from-photo': () => import('./ui/tplimport.js').then(m => m.openTplImport(app)),
+    'layer-ai': () => app.openFinder(),
     clients: () => app.openClients(), templates: () => app.openTemplates({}), 'my-templates': () => app.openTemplates({ group: 'mine' }), 'client-new': () => app.openClients().then(() => document.getElementById('cl-new')?.click()), 'client-delete': () => { app.openClients(); toast('Müşteriye dokun, kartın en altındaki Müşteriyi sil’e bas', { ms: 3500 }); }, 'clients-trash': async () => { app.editor = null; (await import('./ui/clients.js')).openTrashedClients(app); }, 'client-trade': () => { app.openClients(); toast('Müşteriye dokun, Genel bölümünde Meslek dalı’nı seç', { ms: 3500 }); },
   });
   try { syncMod?.startSync(); } catch (e) { logError('eşitleme: ' + (e && e.message)); }

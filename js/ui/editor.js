@@ -61,7 +61,7 @@ export async function openEditor(app, doc) {
     iconBtn('home', 'Başlangıç ekranı', () => close()),
     undoB, redoB, nameEl,
     topStatus(app, { compact: true }),
-    iconBtn('search', 'Nerede bulurum?', () => app.openFinder(), 'finder-btn'),
+    iconBtn('sparkle', 'Layer AI: yaz, yapsın', () => app.openFinder(), 'finder-btn'),
     iconBtn('gear', 'Ayarlar', () => app.openSettings()),
     btn('Dışa aktar', () => openExport(), { icon: 'share', cls: 'primary', id: 'cmd-export' }));
   const cv = h('canvas', { 'aria-label': 'Tasarım tuvali' });

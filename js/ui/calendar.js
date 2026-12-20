@@ -106,7 +106,7 @@ export async function openCalendar(app, opts = {}) {
     iconBtn('home', 'Başlangıç ekranı', () => app.openStart()),
     h('h1', { class: 'title' }, 'İçerik takvimi'),
     iconBtn('report', 'Aylık rapor', () => import('./report.js').then(m => m.openReport(app, { clientId })), 'cal-report'),
-    iconBtn('search', 'Nerede bulurum?', () => app.openFinder(), 'finder-btn'),
+    iconBtn('sparkle', 'Layer AI: yaz, yapsın', () => app.openFinder(), 'finder-btn'),
     iconBtn('gear', 'Ayarlar', () => app.openSettings()));
   const nav = h('div', { class: 'row cal-nav' },
     btn('', () => { ym = ym[1] ? [ym[0], ym[1] - 1] : [ym[0] - 1, 11]; drawGrid(); }, { icon: 'back', cls: 'icon', title: 'Önceki ay', id: 'cal-prev' }), title,
