@@ -66,11 +66,11 @@ export const PACK7 = [
     label: 'Rekor madalyası', desc: 'Solda dev madalya ve sayı, sağda kemerden taşan kişi', cutout: true,
     fields: [stilF('Krom'), F('rakam', 'Madalya sayısı', '50'), F('rakam_alt', 'Sayının açıklaması', 'başarılı satış'), F('baslik', 'Başlık', 'YILIN REKORTMENİ'), personF()],
     build(ctx, k) {
-      const K = kit(ctx, k), { W, H } = ctx;
+      const K = kit(ctx, k), { W, H } = ctx, mw = Math.min(W * 0.3, H * 0.24);
       return out(K.bg('split', { vertical: true, at: 0.42, fill: 'dark@0.35' }),
-        K.medal('{rakam}', [W * 0.07, H * 0.1, W * 0.3]),
-        K.text('{rakam_alt}', [W * 0.04, H * 0.1 + W * 0.52, W * 0.36, H * 0.05], { size: 32, w: 700, key: 'rakam_alt', name: 'Sayının açıklaması' }),
-        K.head('{baslik}', [W * 0.05, H * 0.58, W * 0.36, H * 0.2], { size: 68, maxLines: 3, align: 'left', key: 'baslik', name: 'Başlık' }),
+        K.medal('{rakam}', [W * 0.22 - mw / 2, H * 0.08, mw]),
+        K.text('{rakam_alt}', [W * 0.04, H * 0.08 + mw * 1.45, W * 0.36, H * 0.05], { size: 32, w: 700, key: 'rakam_alt', name: 'Sayının açıklaması' }),
+        K.head('{baslik}', [W * 0.04, H * 0.58, W * 0.39, H * 0.2], { size: 54, maxLines: 3, align: 'left', key: 'baslik', name: 'Başlık' }),
         K.person('kisi', [W * 0.46, H * 0.1, W * 0.48, H * 0.64], 'popArch'),
         K.plate('kisi', [W * 0.44, H * 0.755, W * 0.52, H * 0.1]),
         K.foot('split'));
@@ -543,7 +543,7 @@ export const PACK7 = [
       return out(K.bg('rays', { x: 0.2, y: 0.8 }),
         K.person('kisi', [W * -0.04, H * 0.2, W * 0.56, H * 0.8]),
         K.pill('{etiket}', [x, H * 0.07, W * 0.32, H * 0.05], { key: 'etiket', size: 24 }),
-        K.head('{baslik}', [x, H * 0.14, w, H * 0.3], { size: 84, maxLines: 4, align: 'left', key: 'baslik', name: 'Başlık' }),
+        K.head('{baslik}', [x, H * 0.14, w, H * 0.3], { size: 68, maxLines: 4, align: 'left', key: 'baslik', name: 'Başlık' }),
         K.text('{alt}', [x, H * 0.46, w, H * 0.12], { size: 30, w: 500, maxLines: 3, align: 'left', key: 'alt', name: 'Açıklama' }),
         K.pill('{cta}', [x, H * 0.6, W * 0.4, H * 0.065], { key: 'cta', size: 28 }),
         K.plate('kisi', [x, H * 0.69, w, H * 0.09], { align: 'left', size: 40, phone: true }),
@@ -636,7 +636,7 @@ export const PACK7 = [
         K.head('{dergi}', [W * 0.03, H * 0.015, W * 0.94, H * 0.17], { size: 240, maxLines: 1, lh: 0.9, tr: 20, key: 'dergi', name: 'Dergi adı' }),
         K.person('kisi', [W * 0.2, H * 0.1, W * 0.84, bt - H * 0.1 + H * 0.02]),
         K.head('{yil}', [W * 0.04, H * 0.24, W * 0.3, H * 0.08], { size: 80, maxLines: 1, align: 'left', upper: false, color: 'secondary', key: 'yil', name: 'Yıl' }),
-        K.head('{baslik}', [W * 0.04, H * 0.33, W * 0.32, H * 0.17], { size: 60, maxLines: 3, align: 'left', key: 'baslik', name: 'Kapak başlığı' }),
+        K.head('{baslik}', [W * 0.04, H * 0.33, W * 0.34, H * 0.17], { size: 46, maxLines: 3, align: 'left', key: 'baslik', name: 'Kapak başlığı' }),
         K.text('{alt}', [W * 0.04, H * 0.52, W * 0.3, H * 0.16], { size: 28, maxLines: 4, lh: 1.35, align: 'left', key: 'alt', name: 'Kapak yazıları' }),
         K.lk.panel(k.rect([0, bt, W, H - bt], { fill: 'dark@0.92', name: 'Ad bandı' })),
         K.head('{kisi}', [W * 0.05, bt + H * 0.018, W * 0.6, H * 0.07], { size: 56, maxLines: 1, align: 'left', name: 'Ad soyad' }),

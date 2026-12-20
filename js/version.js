@@ -1,6 +1,15 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.43.0';
+export const VERSION = '0.44.0';
 export const CHANGES = [
+  {
+    v: '0.44.0', date: '2026-12-20', title: '40 yeni kurumsal şablon (Dikkat çekici)',
+    items: [
+      'Şablonlar › Dikkat çekici grubuna emlak ofisi için 40 yeni düzen: ödül, podyum, sıralama, yeni danışman, satıldı/kiralandı, ilan, özel gün, bilgi, ekip, kampanya, dergi kapağı, tebrik belgesi',
+      'Her biri ayrı kompozisyon: daireden, yıldızdan ya da kemerden taşan kişi, altıgen, polaroid, kurdele, madalya, eğik şerit, dikey dev yazı',
+      'Tek kişi, ikili, üçlü, dörtlü ve altı kişilik ekip düzenleri; kişi alanları ofisteki kişilerden sırayla dolar, her biri ayrı seçilebilir',
+      'Her şablonda Görünüm seçimi: Neon, Cam, Krom, Altın, 3D. Renkler, fontlar ve logo müşteri kartından gelir',
+    ],
+  },
   {
     v: '0.43.0', date: '2026-12-20', title: 'Photoshop’a ve Illustrator’a gönder',
     items: [
