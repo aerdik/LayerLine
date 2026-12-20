@@ -166,19 +166,21 @@ export function glassPad(e, bw, bh) {
 // ——— Saf matematik ———
 // Mesafe alanı (iki geçişli chamfer): şeklin içindeki her pikselin en yakın dış piksele uzaklığı.
 // alpha: 0..1 dizisi. Dışarıda 0.
-export function distanceField(alpha, W, H, thr = 0.5) {
-  const D = new Float32Array(W * H), INF = 1e9, B = Math.SQRT2;
+export function distanceField(alpha, W, H, thr = 0.5, { edge = true } = {}) {
+  // edge: tuvalin dışı uzaklık kaynağı sayılır mı (şeklin içinden kenara uzaklıkta evet; şeklin dışından şekle uzaklıkta hayır,
+  // yoksa ışıklı kontur tuvalin kenarında kare bir çizgi çizer)
+  const D = new Float32Array(W * H), INF = 1e9, B = Math.SQRT2, o = edge ? 0 : INF;
   for (let i = 0; i < W * H; i++) D[i] = alpha[i] >= thr ? INF : 0;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x; let d = D[i]; if (!d) continue;
-    const l = x > 0 ? D[i - 1] + 1 : 1, u = y > 0 ? D[i - W] + 1 : 1;
-    const ul = x > 0 && y > 0 ? D[i - W - 1] + B : B, ur = x < W - 1 && y > 0 ? D[i - W + 1] + B : B;
+    const l = x > 0 ? D[i - 1] + 1 : o + 1, u = y > 0 ? D[i - W] + 1 : o + 1;
+    const ul = x > 0 && y > 0 ? D[i - W - 1] + B : o + B, ur = x < W - 1 && y > 0 ? D[i - W + 1] + B : o + B;
     d = Math.min(d, l, u, ul, ur); D[i] = d;
   }
   for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) {
     const i = y * W + x; let d = D[i]; if (!d) continue;
-    const r = x < W - 1 ? D[i + 1] + 1 : 1, dn = y < H - 1 ? D[i + W] + 1 : 1;
-    const dr = x < W - 1 && y < H - 1 ? D[i + W + 1] + B : B, dl = x > 0 && y < H - 1 ? D[i + W - 1] + B : B;
+    const r = x < W - 1 ? D[i + 1] + 1 : o + 1, dn = y < H - 1 ? D[i + W] + 1 : o + 1;
+    const dr = x < W - 1 && y < H - 1 ? D[i + W + 1] + B : o + B, dl = x > 0 && y < H - 1 ? D[i + W - 1] + B : o + B;
     d = Math.min(d, r, dn, dr, dl); D[i] = d;
   }
   // kenar yumuşaklığı: kısmi alfa yarım piksel içeri/dışarı kaydırır
@@ -480,7 +482,7 @@ function renderNeon(S, e, k) {
 function renderOutlineGlow(S, e, k) {
   const { W, H, a } = S, inv = new Float32Array(W * H);
   for (let i = 0; i < W * H; i++) inv[i] = 1 - a[i];
-  const Do = distanceField(inv, W, H), gap = e.gap * k, wd = Math.max(0.8, e.width * k);
+  const Do = distanceField(inv, W, H, 0.5, { edge: false }), gap = e.gap * k, wd = Math.max(0.8, e.width * k);
   const out = new ImageData(W, H), o = out.data, [r, g, b] = hexRgb(e.color);
   for (let i = 0; i < W * H; i++) {
     const d = Do[i]; if (!d) continue;

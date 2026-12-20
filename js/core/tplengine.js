@@ -328,7 +328,7 @@ export function buildTemplate(tpl, { W, H, client, fields = {}, preset = null })
   const safe = preset?.id === 'story' && !tpl.fullStory;
   const top = safe ? STORY_SAFE.top * u : 0, Hb = safe ? H - (STORY_SAFE.top + STORY_SAFE.bottom) * u : H;
   const r = Hb / W;
-  const ctx = { W, H: Hb, u, r, story: r >= 1.6, sq: r < 1.12, tall: r > 1.3, colors, fonts, preset, client, fullH: H };
+  const ctx = { W, H: Hb, u, r, story: r >= 1.6, sq: r < 1.12, tall: r > 1.3, colors, fonts, preset, client, fullH: H, fields };
   const kit = makeKit(ctx);
   if (tpl.series) {
     ctx.n = seriesPages(tpl, fields); ctx.TW = W; ctx.WT = W * ctx.n;

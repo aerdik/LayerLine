@@ -1,6 +1,15 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.40.1';
+export const VERSION = '0.41.0';
 export const CHANGES = [
+  {
+    v: '0.41.0', date: '2026-12-20', title: 'Dikkat çekici şablonlar',
+    items: [
+      'Şablonlar › Dikkat çekici: 12 yeni şablon (büyük fırsat, ışıklı duyuru, cam kart ilan, çapraz bant, dev rakam, Satıldı damgası, bölünmüş "Yeni", geri sayım, merak uyandıran soru, fiyat düştü, eğik şeritler, danışman tanıtım)',
+      'Her şablonda Görünüm seçimi: Neon, Cam, Krom, Altın, 3D. Aynı düzen beş farklı stile döner',
+      'Her parça ayrı katman: yazı, renk, font ve efekt (güç, renk, yön) tek tek değişir; renkler müşterinin marka renginden gelir',
+      'Işıklı kontur efektinde kenarda görünen kare çizgi düzeltildi',
+    ],
+  },
   {
     v: '0.40.1', date: '2026-12-20', title: 'Vesikalık olduğu gibi kalır',
     items: [
