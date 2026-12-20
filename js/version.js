@@ -1,6 +1,16 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.46.0';
+export const VERSION = '0.47.0';
 export const CHANGES = [
+  {
+    v: '0.47.0', date: '2026-12-20', title: '40 yeni kurumsal şablon (2. parti)',
+    items: [
+      'Dikkat çekici grubunda 40 yeni düzen (toplam 92): kartvizit, yöneticiden mesaj, açık ev, randevu, fiyat indi, müşteri yorumu, anahtar teslim',
+      'Ekip: yönetim kadrosu, 8 kişilik ekip, iç içe daireler, ayın danışmanı, terfi, iş yıl dönümü, ekibimize katıl',
+      'Bilgi: seminer, canlı yayın, bana sor, mit mi gerçek mi, karşılaştırma, adım adım, bölge rehberi, kredi, yatırım, başarı oranları, hizmetler, iletişim kartı',
+      'İlan: üç fotoğraf mozaiği, ince çerçeve, yan şerit, arsa bilgi ızgarası, ticari ofis, lüks kemer; özel günler: Ramazan, yeni yıl, milli bayram, 1000. müşteri',
+      'Hepsinde Görünüm seçimi (Neon, Cam, Krom, Altın, 3D); kişi alanları müşteri kartındaki kişilerden dolar',
+    ],
+  },
   {
     v: '0.46.0', date: '2026-12-20', title: 'Vesikalık kadrajı ve çerçevede kaydırma',
     items: [
