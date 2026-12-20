@@ -1,6 +1,17 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.54.0';
+export const VERSION = '0.55.0';
 export const CHANGES = [
+  {
+    v: '0.55.0', date: '2026-12-20', title: '40 yeni şablon: ürün görünümleri, tabelalar, semboller ve desenli zeminler',
+    items: [
+      'Ürün ve cihaz görünümleri: tablet, akıllı saat, logolu kupa, tişört, alışveriş çantası, kredi kartı, kaset, oyun kolu, fotoğraf makinesi, podcast mikrofonu',
+      'Tabelalar: neon tabela, mavi sokak levhası, otoyol yön tabelası, araç plakası, otobüs durağı reklamı, maç skorbordu',
+      'Semboller: fikir ampulü, roket, zirvede bayrak, satranç hamlesi, mıknatıs, güven kalkanı, elmas kesim, taç, büyüyen fidan, folyo balon rakam',
+      'Desenli zeminler ve kâğıtlar: vitray, mozaik karo, yama işi yorgan, üçgen yüzeyli zemin, origami ev, tarif kartı, kitap ayracı, katlanmış harita, sözleşme imzası',
+      'Diğerleri: fotokabin şeridi, kapı paspası, şişede mesaj, posta kutusu, dönme dolap',
+      'Hepsi Dikkat çekici grubunda, beş görünümle; toplam 415',
+    ],
+  },
   {
     v: '0.54.0', date: '2026-12-20', title: '40 yeni şablon: gündelik nesneler, ekranlar, tabelalar ve kâğıt işleri',
     items: [
