@@ -1,6 +1,16 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.50.0';
+export const VERSION = '0.51.0';
 export const CHANGES = [
+  {
+    v: '0.51.0', date: '2026-12-20', title: '40 yeni şablon: fotoğraf düzenleri, bilgi kartları, rehberler',
+    items: [
+      'Fotoğraf düzenleri: ipe asılı fotoğraflar, telefon ekranında ilan, pencereden bakış, galeri duvarı, üç kesişen daire, üç dikey şerit, köşe kurdelesi, üç kemer (ofis), bantlı fotoğraf',
+      'Bilgi kartları: daire tipleri tablosu, oda ölçüleri, özellik hapları, üç halka, ev ızgarası, enerji sınıfı (A–G), kira getirisi, aylık rapor, portföy çubukları, bölge haritası, güneş alan ev',
+      'Rehberler: ev alma yol haritası, taşınma listesi (pano), gerekli belgeler, emlak sözlüğü, doğru bilinen yanlış, ipucu notu, bu mu şu mu, ay takvimi, açık ev',
+      'Kutlamalar ve diğerleri: şeker bayramı, ulusal bayram, kadınlar günü, babalar günü, sevgililer günü, yaz kampanyası, yaz saatleri, kartvizit, danışmandan söz, tuğla duvar, asılı indirim etiketleri',
+      'Hepsi Dikkat çekici grubunda, beş görünümle; toplam 255',
+    ],
+  },
   {
     v: '0.50.0', date: '2026-12-20', title: '40 yeni şablon: ilan çeşitleri, sektörler, kutlamalar',
     items: [
