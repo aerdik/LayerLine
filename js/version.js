@@ -1,6 +1,15 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.44.1';
+export const VERSION = '0.44.2';
 export const CHANGES = [
+  {
+    v: '0.44.2', date: '2026-12-20', title: 'Tek düğme: Bilgisayara gönder',
+    items: [
+      'Dışa aktar, Projeler ve Google Drive ekranında tek düğme: Bilgisayara gönder',
+      'Drive › Layerline › Müşteri › Projeler › Proje adı klasörüne Photoshop (PSD), Illustrator (SVG ve PDF), önizleme, görseller ve Oku beni açık hâlde gider; yanında hepsinin zip’i de durur',
+      'Bilgisayarda zip’i açmadan .psd ya da .svg dosyasına çift tıklayıp devam edersin',
+      'Layerline dosyası "Layerline (uygulama)" alt klasöründe; yükleme bitince klasör ve dosya listesi, hata olursa hangi dosya olduğu yazar',
+    ],
+  },
   {
     v: '0.44.1', date: '2026-12-20', title: 'Gönder: klasörde önce açılabilir dosya',
     items: [

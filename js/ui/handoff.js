@@ -8,7 +8,7 @@ import { renderToCanvas } from '../core/render.js';
 import { getAsset } from '../core/store.js';
 import { getClient } from '../core/clients.js';
 import { fullResAssets } from './assets.js';
-import { TARGETS, IMG_DIR, APP_DIR, README, safeName, folderParts, nextVersion, versionName, imageFiles, plan, readme } from '../core/handoff.js';
+import { TARGETS, IMG_DIR, APP_DIR, zipName, README, safeName, folderParts, nextVersion, versionName, imageFiles, plan, readme } from '../core/handoff.js';
 import { buildProjectFiles } from './projectexport.js';
 
 const kvKey = id => 'handoffV:' + id;
@@ -38,6 +38,11 @@ export async function buildHandoff(doc, target, { version = 1, folder = [], onPr
   const images = imageFiles(doc, recs);
   for (const im of images) out.push({ name: im.name, mime: im.mime, data: recs.get(im.assetId).blob, dir: IMG_DIR, role: 'image', assetId: im.assetId });
   out.push({ name: README, mime: 'text/plain', data: new TextEncoder().encode(readme(doc, target, { version, images, folder, notes })), role: 'readme' });
+  // hepsi tek zip (içinde "Ad vN" klasörü)
+  onProgress('Zip hazırlanıyor…');
+  const top = `${base} v${version}`, entries = [];
+  for (const f of out) entries.push({ name: `${top}/${f.dir ? f.dir + '/' : ''}${f.name}`, data: f.data instanceof Uint8Array ? f.data : new Uint8Array(await f.data.arrayBuffer()) });
+  out.push({ name: zipName(base, version), mime: 'application/zip', data: makeZip(entries), role: 'zip', entries: entries.map(e => e.name) });
   return { files: out, notes, images };
 }
 
@@ -57,7 +62,7 @@ export async function sendToDrive(doc, target, clientName, { onProgress = () => 
   if (r.images.length) { imgFolder = await D.ensurePath([...parts, IMG_DIR]); imgKids = await D.driveChildren(imgFolder); }
   const props = { scope: 'handoff', projectId: String(doc.id || ''), target, version: String(version) };
   // önce açılabilir ana dosya (PSD ya da SVG/PDF), sonra önizleme, görseller, oku beni, en son uygulama dosyası
-  const rank = f => (f.role === 'main' ? (/\.(psd|svg|pdf)$/i.test(f.name) ? 0 : 1) : f.role === 'image' ? 2 : f.role === 'readme' ? 3 : 4);
+  const rank = f => (f.role === 'main' ? (/\.(psd|svg|pdf)$/i.test(f.name) ? 0 : 1) : f.role === 'image' ? 2 : f.role === 'readme' ? 3 : f.role === 'zip' ? 4 : 5);
   const todo = r.files.filter(f => f.role !== 'image' || !imgKids.some(k => k.appProperties?.assetId === f.assetId)).sort((a, b) => rank(a) - rank(b));
   let i = 0, appFolder = null; const skipped = r.files.length - todo.length, failed = [], sent = [];
   for (const f of todo) {
@@ -93,13 +98,12 @@ export async function handoffZip(doc, target, clientName, { onProgress = () => {
   const parts = folderParts(clientName, doc.name), base = safeName(doc.name);
   const version = (memo.get(kvKey(doc.id)) || 0) + 1;
   const r = await buildHandoff(doc, target, { version, folder: parts, onProgress });
-  const entries = [];
-  for (const f of r.files) entries.push({ name: `${base}/${f.dir ? f.dir + '/' : ''}${f.name}`, data: await bytesOf(f.data) });
+  const z = r.files.find(f => f.role === 'zip');
   memo.set(kvKey(doc.id), version);
-  return { file: new File([makeZip(entries)], `${base} v${version} (${TARGETS[target].app}).zip`, { type: 'application/zip' }), version, notes: r.notes };
+  return { file: new File([z.data], zipName(base, version), { type: 'application/zip' }), version, notes: r.notes, entries: z.entries };
 }
 
-export async function openHandoff(ed, target = 'ps', { doc = ed?.doc } = {}) {
+export async function openHandoff(ed, target = 'all', { doc = ed?.doc } = {}) {
   if (!doc) return toast('Önce bir çalışma aç');
   ed?.api?.flush?.();
   const t = TARGETS[target];
@@ -123,17 +127,17 @@ export async function openHandoff(ed, target = 'ps', { doc = ed?.doc } = {}) {
   const busy = on => { [goDrive, goZip, connectB].forEach(b => b && (b.disabled = on)); };
   const done = h('div', { class: 'col', id: 'ho-done', hidden: true });
 
-  const goDrive = btn(`${t.app}’a gönder (Drive)`, async () => {
+  const goDrive = btn(`${t.title} (Drive)`, async () => {
     busy(true);
     try {
       const r = await sendToDrive(doc, target, client?.name, { onProgress: x => { status.textContent = x; } });
       status.textContent = '';
       done.hidden = false;
       done.replaceChildren(
-        h('p', {}, `Gönderildi: sürüm ${r.version}. ${r.skipped ? r.skipped + ' görsel zaten klasördeydi, tekrar yüklenmedi.' : ''}`),
+        h('p', {}, `Drive’a yüklendi: sürüm ${r.version}. ${r.skipped ? r.skipped + ' görsel zaten klasördeydi, tekrar yüklenmedi.' : ''}`),
         h('p', { class: 'ho-where' }, 'Klasör: Drive › Layerline › ' + r.parts.join(' › ')),
         h('div', { class: 'ho-list', id: 'ho-sent' }, r.sent.map(n => h('div', { class: 'ho-row' }, h('b', {}, n)))),
-        h('p', { class: 'tiny' }, 'Bilgisayarda Google Drive klasöründe Layerline › ' + r.parts.join(' › ') + ' yolunu aç. Photoshop için .psd, Illustrator için .svg dosyasını aç; .layerline dosyasını açma, o yalnız uygulama için.'),
+        h('p', { class: 'tiny' }, 'Bilgisayarda Google Drive klasöründe Layerline › ' + r.parts.join(' › ') + ' yolunu aç. Photoshop için .psd, Illustrator için .svg dosyasını doğrudan aç, zip’i açman gerekmez. Layerline (uygulama) klasöründeki dosya yalnız bu uygulama içindir.'),
         btn('Drive’da klasörü aç', () => window.open(r.link, '_blank', 'noopener'), { icon: 'folder', cls: 'block', id: 'ho-open' }));
       if (r.notes.length) toast('Bazı efektler resim katmanı olarak gitti (cam, bulanıklık, 3D gibi)', { ms: 3600 });
     } catch (e) { status.textContent = 'Gönderilemedi: ' + (e?.message || e); }
@@ -162,10 +166,11 @@ export async function openHandoff(ed, target = 'ps', { doc = ed?.doc } = {}) {
     goZip.querySelector('span').textContent = connected ? 'Drive yerine zip olarak indir' : 'Zip olarak indir / paylaş';
   };
   drawPlan(); sync();
-  return sheet({ title: `${t.app}’a gönder`, body: h('div', { class: 'col', id: 'ho' },
+  return sheet({ title: t.title, body: h('div', { class: 'col', id: 'ho' },
     h('p', { class: 'tiny' }, target === 'ps'
       ? 'Bilgisayarda Photoshop’ta katman katman, kaldığın yerden devam etmek için. Uygulamadaki çalışman olduğu gibi kalır.'
-      : 'Bilgisayarda Illustrator’da katmanlar adıyla, yazılar düzenlenebilir devam etmek için. Uygulamadaki çalışman olduğu gibi kalır.'),
+      : target === 'ai' ? 'Bilgisayarda Illustrator’da katmanlar adıyla, yazılar düzenlenebilir devam etmek için. Uygulamadaki çalışman olduğu gibi kalır.'
+      : 'Tek dokunuşla Photoshop (PSD), Illustrator (SVG, PDF), görseller ve hepsinin zip’i Drive’daki proje klasörüne gider. Bilgisayarda klasörü açıp hiç çıkarmadan çalışmaya devam edersin.'),
     h('h4', {}, 'Nereye'), where,
     h('h4', {}, 'Giden dosyalar'), list,
     h('p', { class: 'tiny muted' }, 'Aynı projeyi tekrar gönderince aynı klasöre yeni sürüm numarasıyla eklenir, eskiler silinmez.'),

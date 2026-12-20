@@ -4,14 +4,17 @@
 // adına sürüm numarası eklenir (Proje v2.psd, Proje v3.psd…). Bu dosya yalnız planı ve metinleri üretir.
 import { psName } from './vexport.js';
 
+const PSD = { ext: 'psd', mime: 'image/vnd.adobe.photoshop', what: 'Photoshop dosyası, katman katman' };
+const SVG = { ext: 'svg', mime: 'image/svg+xml', what: 'Illustrator dosyası, katmanlar adıyla, yazılar düzenlenebilir' };
+const PDF = { ext: 'pdf', mime: 'application/pdf', what: 'Katmanlı PDF (yazılar çizgiye çevrili, her yerde aynı görünür)' };
 export const TARGETS = {
-  ps: { id: 'ps', app: 'Photoshop', main: [{ ext: 'psd', mime: 'image/vnd.adobe.photoshop', what: 'Photoshop dosyası, katman katman' }] },
-  ai: { id: 'ai', app: 'Illustrator', main: [
-    { ext: 'svg', mime: 'image/svg+xml', what: 'Illustrator dosyası, katmanlar adıyla, yazılar düzenlenebilir' },
-    { ext: 'pdf', mime: 'application/pdf', what: 'Katmanlı PDF (yazılar çizgiye çevrili, her yerde aynı görünür)' }] },
+  all: { id: 'all', app: 'Photoshop ve Illustrator', title: 'Bilgisayara gönder', main: [PSD, SVG, PDF] },
+  ps: { id: 'ps', app: 'Photoshop', title: 'Photoshop’a gönder', main: [PSD] },
+  ai: { id: 'ai', app: 'Illustrator', title: 'Illustrator’a gönder', main: [SVG, PDF] },
 };
 export const IMG_DIR = 'Görseller';
-export const APP_DIR = 'Layerline dosyası (yalnız uygulama için)';
+export const APP_DIR = 'Layerline (uygulama)';
+export const zipName = (base, v) => `${base} v${v} (tümü).zip`;
 export const README = 'OKU-BENI.txt';
 
 export const safeName = s => String(s || 'proje').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'proje';
@@ -50,6 +53,7 @@ export function plan(doc, target, { version = 1, images = [] } = {}) {
     ...t.main.map(m => ({ name: versionName(base, version, m.ext), what: m.what })),
     { name: versionName(base, version, 'png'), what: 'Önizleme' },
     { name: `${APP_DIR}/${versionName(base, version, 'layerline')}`, what: 'Yalnız Layerline açar; Photoshop ve Illustrator açmaz' },
+    { name: zipName(base, version), what: 'Hepsi tek zip içinde (yedek ya da başkasına göndermek için)' },
     ...(images.length ? [{ name: `${IMG_DIR}/ (${images.length} dosya)`, what: 'Fotoğraf, vesikalık ve logoların özgün hâli' }] : []),
     { name: README, what: 'Fontlar ve nasıl devam edileceği' },
   ];
@@ -77,6 +81,7 @@ export function readme(doc, target, { version = 1, images = [], folder = [], not
     `- "${base} vN.svg" : Illustrator. Katmanlar adıyla grup, yazılar düzenlenebilir, şekiller vektör.`,
     `- "${base} vN.pdf" : Katmanlı PDF. Yazılar çizgiye çevrildi, her bilgisayarda aynı görünür.`,
     `- "${base} vN.png" : Önizleme.`,
+    `- "${base} vN (tümü).zip" : Aynı dosyaların hepsi tek zip içinde. Bilgisayarda çalışmak için açman gerekmez; yanındaki dosyaları doğrudan aç.`,
     `- ${APP_DIR}/ : "${base} vN.layerline" yalnız Layerline’da açılır (Ayarlar › Yedekten geri yükle). Photoshop ve Illustrator bu dosyayı açmaz.`,
     `- ${IMG_DIR}/ : Fotoğrafların, vesikalıkların ve logoların özgün, kırpılmamış hâli.`,
     '- N sürüm numarasıdır. En büyük numara en yeni gönderimdir; eski sürümler silinmez.', '',
@@ -85,22 +90,24 @@ export function readme(doc, target, { version = 1, images = [], folder = [], not
     '   Drive klasöründe Layerline › ' + (folder.length ? folder.join(' › ') : 'Müşteri › Projeler › Proje adı') + '.',
     '   Kurulu değilse drive.google.com’dan klasörü sağ tıklayıp "Download" (İndir) ile indir.',
   ];
-  if (target === 'ps') L.push(
-    `2) "${base} v${version}.psd" dosyasını Photoshop’ta aç.`,
+  const psSteps = [
+    `Photoshop: "${base} v${version}.psd" dosyasını çift tıklayıp aç.`,
     '   Photoshop "Update" (Güncelle) diye sorarsa Güncelle’ye bas: yazılar düzenlenebilir olur.',
-    '3) Bir fotoğrafı yüksek çözünürlüklü özgünüyle değiştirmek için katmana sağ tıkla:',
+    '   Bir fotoğrafı yüksek çözünürlüklü özgünüyle değiştirmek için katmana sağ tıkla:',
     '   "Convert to Smart Object" (Akıllı nesneye dönüştür), sonra "Replace Contents" (İçeriği değiştir) ve',
     `   ${IMG_DIR} klasöründen dosyayı seç.`,
-    '4) Kaydederken "File > Save As" (Dosya > Farklı kaydet) ile yeni ad ver; Layerline’ın sürümleriyle karışmaz.');
-  else L.push(
-    `2) "${base} v${version}.svg" dosyasını Illustrator’da "File > Open" (Dosya > Aç) ile aç.`,
+    '   Kaydederken "File > Save As" (Dosya > Farklı kaydet) ile yeni ad ver; Layerline’ın sürümleriyle karışmaz.'];
+  const aiSteps = [
+    `Illustrator: "${base} v${version}.svg" dosyasını "File > Open" (Dosya > Aç) ile aç.`,
     '   Katmanlar panelinde ("Window > Layers" / Pencere > Katmanlar) her parça uygulamadaki adıyla durur.',
-    '3) Kendi .ai dosyan olarak saklamak için "File > Save As" (Dosya > Farklı kaydet) ve biçim olarak',
+    '   Kendi .ai dosyan olarak saklamak için "File > Save As" (Dosya > Farklı kaydet) ve biçim olarak',
     '   "Adobe Illustrator (ai)" seç.',
-    '4) Şablon yapmak için "File > Save As Template" (Dosya > Şablon olarak kaydet): .ait dosyası olur;',
+    '   Şablon yapmak için "File > Save As Template" (Dosya > Şablon olarak kaydet): .ait dosyası olur;',
     '   her açışta yeni, adsız bir kopya açılır, şablonun kendisi bozulmaz.',
-    '5) Fotoğrafı özgünüyle değiştirmek için resmi seç, "Window > Links" (Pencere > Bağlantılar) panelinde',
-    `   "Relink" (Yeniden bağla) düğmesine bas ve ${IMG_DIR} klasöründen dosyayı seç.`);
+    '   Fotoğrafı özgünüyle değiştirmek için resmi seç, "Window > Links" (Pencere > Bağlantılar) panelinde',
+    `   "Relink" (Yeniden bağla) düğmesine bas ve ${IMG_DIR} klasöründen dosyayı seç.`];
+  if (target !== 'ai') L.push('2) ' + psSteps[0], ...psSteps.slice(1));
+  if (target !== 'ps') L.push((target === 'all' ? '3) ' : '2) ') + aiSteps[0], ...aiSteps.slice(1));
   L.push('', 'GEREKLİ YAZI TİPLERİ (bilgisayarda kurulu değilse program başka font koyar)');
   if (!fonts.length) L.push('- Yazı yok.');
   for (const f of fonts) L.push(`- ${f.family} (${f.weights.join(', ')})  ·  ücretsiz indir: ${gfUrl(f.family)}  ·  Photoshop adı: ${f.ps.join(', ')}`);

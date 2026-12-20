@@ -239,8 +239,7 @@ function projectMenu(app, p, reload) {
       toast('Hazırlanıyor…', { ms: 1200 }); const blob = await buildBackup({ projectIds: [p.id] });
       await shareOrDownload([new File([blob], backupName('projects', p.name), { type: 'application/octet-stream' })], { title: p.name });
     }, { icon: 'share', cls: 'block', id: 'pm-file' }),
-    btn('Photoshop’a gönder (Drive klasörü)', async () => { s.close(); await app.openEditor(p.id); setTimeout(() => import('./commands.js').then(m => m.runCommand('send-ps')), 400); }, { icon: 'cloud', cls: 'block', id: 'pm-send-ps' }),
-    btn('Illustrator’a gönder (Drive klasörü)', async () => { s.close(); await app.openEditor(p.id); setTimeout(() => import('./commands.js').then(m => m.runCommand('send-ai')), 400); }, { icon: 'cloud', cls: 'block', id: 'pm-send-ai' }),
+    btn('Bilgisayara gönder (Photoshop + Illustrator)', async () => { s.close(); await app.openEditor(p.id); setTimeout(() => import('./commands.js').then(m => m.runCommand('send-pc')), 400); }, { icon: 'cloud', cls: 'block primary', id: 'pm-send-pc' }),
     btn('Photoshop / Illustrator için gönder', async () => { s.close(); await app.openEditor(p.id); setTimeout(() => import('./commands.js').then(m => m.runCommand('project-export')), 400); }, { icon: 'share', cls: 'block', id: 'pm-project' }),
     btn('Google Drive’a yedekle (yalnız Layerline açar)', async () => { s.close(); const d = await loadProject(p.id); const { openDrive } = await import('./account.js'); openDrive(app, { doc: d }); }, { icon: 'upload', cls: 'block', id: 'pm-drive' }),
     btn('Yeniden adlandır', async () => {
