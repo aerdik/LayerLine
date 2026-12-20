@@ -68,3 +68,14 @@ async function usePerson(ed, L, client, p, isPersonSlot) {
   if (!L.name || /fotoğraf|foto|kişi|resim/i.test(L.name)) ed.patch(L.id, { name: p.name || L.name });
   toast(`${p.name || 'Kişi'} yerleşti`, { kind: 'ok', ms: 1600 });
 }
+
+// Şablonda elle yapılan kadrajı bırak: kişinin kartındaki kadraj ayarı yeniden uygulanır
+export async function resetPersonFrame(ed, id) {
+  const L = ed.doc.layers.find(x => x.id === id); if (!L) return;
+  const client = await clientOf(ed.doc);
+  L.fitOwn = false; L.autoFill = true; L.fit = { zoom: 1, px: 0.5, py: 0.5 };
+  if (client) { const { rebind } = await import('./brandsheet.js'); await rebind(ed, client); }
+  else { const { refit } = await import('../core/tplengine.js'); refit(L); }
+  ed.commit(); ed.draw?.();
+  toast('Kişinin kadraj ayarı geri geldi', { kind: 'ok', ms: 1600 });
+}

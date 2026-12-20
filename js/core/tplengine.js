@@ -1,6 +1,7 @@
 // Şablon motoru: şablon katmanlarını müşteri kartına ve alan değerlerine bağlar.
 // Yazılar "{fiyat}" gibi yer tutucularla, renkler "primary" gibi marka rolleriyle saklanır;
 // müşteri değişince ya da alanlar güncellenince her şey yeniden dolar. DOM gerektirmez.
+import { frameFit } from './photoframe.js';
 import { uid, clamp, clone } from './util.js';
 import { hexToRgb, withAlpha, textOn, contrast, pickLogoVariant } from './brand.js';
 import { DEFAULT_COLORS, igHandle, webShort, personOf, sectorOf, cutoutOf } from './clients.js';
@@ -166,7 +167,10 @@ export function coverCrop(natW, natH, w, h, fit = {}) {
   return { x: (1 - cw) * px, y: (1 - ch) * py, w: cw, h: ch };
 }
 export function refit(L) { if (L.fit && L.assetId && L.natW) L.crop = coverCrop(L.natW, L.natH, L.w, L.h, L.fit); return L; }
-export function fillSlot(L, asset, { cut = false } = {}) {
+// frame: kişinin kayıtlı kadraj ayarı ({cx, cy, zoom}); katmanda elle ayar (fitOwn) varsa ona dokunulmaz.
+export function fillSlot(L, asset, { cut = false, frame = null } = {}) {
+  const changed = L.assetId !== asset.id;
+  if (changed) L.fitOwn = false; // başka fotoğraf geldi: eski elle ayar geçersiz
   L.assetId = asset.id; L.natW = asset.w; L.natH = asset.h;
   L.fit = { zoom: 1, px: 0.5, py: 0.5, ...(L.fit || {}) };
   if (L.cbox) {
@@ -180,6 +184,7 @@ export function fillSlot(L, asset, { cut = false } = {}) {
     }
     L.x = bx + bw / 2; L.y = by + bh / 2; L.w = bw; L.h = bh; L.cutShown = false;
   }
+  if (frame && !L.fitOwn) L.fit = frameFit(frame, asset.w, asset.h, L.w, L.h);
   refit(L);
   return L;
 }
@@ -435,7 +440,7 @@ export function applyBinding(doc, { client, defs = [], hooks = {} }) {
     if (L.type === 'image' && isPersonSlot(L.slot) && L.autoFill !== false) {
       const pp = personFor(L.slot), cut = L.cutout && cutoutOf(pp);
       if (cut) { fillSlot(L, { id: cut.assetId, w: cut.w, h: cut.h }, { cut: true }); L.needCut = false; }
-      else if (pp?.photo?.assetId) { fillSlot(L, { id: pp.photo.assetId, w: pp.photo.w, h: pp.photo.h }); L.needCut = false; }
+      else if (pp?.photo?.assetId) { fillSlot(L, { id: pp.photo.assetId, w: pp.photo.w, h: pp.photo.h }, { frame: pp.photo.frame || null }); L.needCut = false; }
     }
     // marka logosu
     if (L.brandLogo) setLogo(L, client, colors, fonts);
@@ -594,6 +599,7 @@ export function detachOnPatch(L, p) {
   if ('weight' in p) L.weightRole = null;
   if (('assetId' in p) && L.brandLogo) L.brandLogo = false;
   if ('assetId' in p && /^kisi\d*$/.test(L.slot || '')) L.autoFill = false;
+  if ('fit' in p && !('fitOwn' in p)) L.fitOwn = true; // elle kadraj: kişinin varsayılan ayarı bu şablonda artık uygulanmaz
   if ('visible' in p && L.brandLogo) L.userHidden = !p.visible;
   if (('x' in p || 'y' in p || 'size' in p || 'w' in p) && L.row) L.row = null;
   if (('x' in p || 'y' in p || 'w' in p || 'h' in p) && L.rowBox) L.rowBox = null;

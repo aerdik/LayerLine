@@ -1294,3 +1294,7 @@ html.ap-mode #app{position:static;height:auto;overflow:visible}
 .ho-row { display: flex; flex-direction: column; padding: 8px 10px; border-radius: 10px; background: var(--panel2, rgba(255,255,255,.05)); }
 .ho-row b { font-size: 13px; word-break: break-all; }
 .ho-row small { opacity: .7; font-size: 12px; }
+/* kadraj modu: çerçevedeki fotoğrafı içeride kaydır */
+.stage .frame-bar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; background: rgba(20,21,24,.92); border: 1px solid var(--line); color: var(--tx); padding: 6px 8px 6px 12px; border-radius: 12px; font-size: .82em; z-index: 5; max-width: calc(100% - 20px); box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+.stage .frame-bar.hidden { display: none; }
+.stage .frame-bar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

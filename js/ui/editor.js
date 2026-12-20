@@ -29,6 +29,7 @@ import { pinnedCommands, openAllTools, deskEmpty, deskSize, deskSizeId, autoOnOp
 import { buildPanels } from './panels.js';
 import { registerCommands, unregisterCommands, runCommand } from './commands.js';
 import { detachOnPatch, fillSlot, refit, emptySlots, flowBoxes } from '../core/tplengine.js';
+import { panFit, zoomFit } from '../core/photoframe.js';
 import { linkedOf, followTransform, relink, unlink } from '../core/stickers.js';
 import { onMaterialPatch, afterMaterialEdit } from '../core/materials.js';
 import { onTextSetPatch, afterTextSetEdit } from '../core/textsets.js';
@@ -68,6 +69,7 @@ export async function openEditor(app, doc) {
   const ctx = cv.getContext('2d');
   const zoomTag = h('div', { class: 'zoomtag' });
   const warnTag = h('div', { class: 'warn-tag hidden' });
+  const frameBar = h('div', { class: 'frame-bar hidden', id: 'frame-bar' }, h('span', {}, 'Kadraj: fotoğrafı sürükle, iki parmakla yakınlaştır'), btn('Doldur', () => frameFill(), { cls: 'sm', id: 'frame-fill' }), btn('Bitti', () => frameEdit(null), { icon: 'check', cls: 'sm primary', id: 'frame-done' }));
   const zonesB = iconBtn('frame', 'Instagram ölü alanlarını göster/gizle', () => { E.showZones = !E.showZones; app.setSetting('showZones', E.showZones); zonesB.setAttribute('aria-pressed', E.showZones); draw(); });
   zonesB.id = 'cmd-zones'; zonesB.setAttribute('aria-pressed', E.showZones);
   const gridB = iconBtn('grid', 'Üçte bir ızgarası', () => { E.showGrid = !E.showGrid; gridB.setAttribute('aria-pressed', E.showGrid); draw(); });
@@ -75,7 +77,7 @@ export async function openEditor(app, doc) {
   const fitB = iconBtn('zoomfit', 'Ekrana sığdır', () => fit()); fitB.id = 'cmd-fit';
   const zenB = iconBtn('eye', 'Panelleri gizle, tuvali büyüt', () => { root.classList.toggle('zen'); zenB.setAttribute('aria-pressed', root.classList.contains('zen')); setTimeout(resize, 30); });
   zenB.id = 'cmd-zen';
-  const stage = h('div', { class: 'stage' }, cv, zoomTag, warnTag, h('div', { class: 'floatbar' }, fitB, zonesB, gridB, zenB));
+  const stage = h('div', { class: 'stage' }, cv, zoomTag, warnTag, frameBar, h('div', { class: 'floatbar' }, fitB, zonesB, gridB, zenB));
   const toolFns = {
     add: () => openAdd(), photo: () => addPhoto(), text: () => addText(), shape: () => panels.openShapePicker(), logo: () => addPhoto('logo'),
     brand: () => openBrand(), layers: () => panels.showTab('layers', true), canvas: () => { select(null); panels.showTab('props', true); },
@@ -250,7 +252,8 @@ export async function openEditor(app, doc) {
     }
     // Seçim
     const L = E.msel ? null : selected();
-    if (L) {
+    if (L && E.frameEdit === L.id) drawFrameGhost(L);
+    else if (L) {
       const c = corners(L);
       ctx.strokeStyle = L.locked ? '#f5b74e' : '#4f8cff'; ctx.lineWidth = px(1.6);
       ctx.beginPath(); c.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); ctx.stroke();
@@ -290,7 +293,40 @@ export async function openEditor(app, doc) {
 
   // ---------- Seçim ve değişiklik ----------
   function selected() { return E.sel ? findLayer(E.doc, E.sel) : null; }
+  // ---------- Kadraj: çerçevedeki fotoğrafı içeride kaydır / yakınlaştır ----------
+  const framable = L => L && L.type === 'image' && L.fit && L.assetId && !L.locked && !L.cutShown;
+  function frameEdit(id) {
+    const L = id ? findLayer(E.doc, id) : null;
+    if (id && !framable(L)) { toast('Bu katmanda çerçeve yok. Kadraj, şablonun fotoğraf alanlarında çalışır.'); return; }
+    E.frameEdit = L ? L.id : null;
+    if (L && E.sel !== L.id) { E.sel = L.id; panels.refresh(); }
+    frameBar.classList.toggle('hidden', !L);
+    draw();
+  }
+  function frameFill() {
+    const L = E.frameEdit && findLayer(E.doc, E.frameEdit); if (!L) return;
+    patch(L.id, { fit: { zoom: 1, px: 0.5, py: 0.5 } }, 'fit' + L.id); draw();
+  }
+  // belge farkı → katmanın kendi eksenine (döndürme ve aynalama dahil)
+  function toLocal(L, dx, dy) {
+    const a = (-(L.rot || 0) * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a);
+    let lx = dx * c - dy * sn, ly = dx * sn + dy * c;
+    if (L.flipX) lx = -lx; if (L.flipY) ly = -ly;
+    return { x: lx, y: ly };
+  }
+  function framePt(L, d) { const q = toLocal(L, d.x - L.x, d.y - L.y); return { ax: q.x / Math.abs(L.w) + 0.5, ay: q.y / Math.abs(L.h) + 0.5 }; }
+  function drawFrameGhost(L) {
+    const a = E.assets.get ? E.assets.get(L.assetId) : null; const im = a?.img || a?.canvas || a;
+    const c = L.crop || { x: 0, y: 0, w: 1, h: 1 }; const w = Math.abs(L.w), hh = Math.abs(L.h);
+    const fw = w / c.w, fh = hh / c.h, ox = (0.5 - (c.x + c.w / 2)) * fw, oy = (0.5 - (c.y + c.h / 2)) * fh;
+    ctx.save(); ctx.translate(L.x, L.y); ctx.rotate(((L.rot || 0) * Math.PI) / 180); ctx.scale(L.flipX ? -1 : 1, L.flipY ? -1 : 1);
+    if (im && (im.width || im.naturalWidth)) { ctx.globalAlpha = 0.38; try { ctx.drawImage(im, ox - fw / 2, oy - fh / 2, fw, fh); } catch {} ctx.globalAlpha = 1; }
+    ctx.setLineDash([px(5), px(4)]); ctx.lineWidth = px(1.2); ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.strokeRect(ox - fw / 2, oy - fh / 2, fw, fh); ctx.setLineDash([]);
+    ctx.lineWidth = px(2); ctx.strokeStyle = '#ffb02e'; ctx.strokeRect(-w / 2, -hh / 2, w, hh);
+    ctx.restore();
+  }
   function select(id) {
+    if (E.frameEdit && id !== E.frameEdit) frameEdit(null);
     if (E.msel) { E.msel = null; E.sel = id; panels.refresh(); draw(); return; }
     if (E.sel === id) return;
     E.sel = id; panels.refresh(); draw();
@@ -589,6 +625,11 @@ export async function openEditor(app, doc) {
     const d = screenToDoc(E.view, p.sx, p.sy);
     const L = selected();
     E.down = { ...p, t: performance.now(), d };
+    if (E.frameEdit) {
+      const F = findLayer(E.doc, E.frameEdit);
+      if (F && pointInLayer(F, d.x, d.y, px(14))) { E.act = { type: 'fpan', id: F.id, d0: d, fit0: { ...F.fit }, moved: false }; return; }
+      frameEdit(null);
+    }
     if ((E.msel || e.shiftKey) && multiDown(e, p, d)) return;
     if (L && !L.locked) {
       const hk = hitHandle(L, d.x, d.y, px(HANDLE_R_PX), px(ROT_OFFSET_PX));
@@ -633,6 +674,14 @@ export async function openEditor(app, doc) {
     const a = E.act; if (!a) return;
     const d = screenToDoc(E.view, p.sx, p.sy);
     const far = E.down && Math.hypot(p.sx - E.down.sx, p.sy - E.down.sy) > 5;
+    if (a.type === 'fpan') {
+      if (!far && !a.moved) return;
+      a.moved = true;
+      const L = findLayer(E.doc, a.id); if (!L) return;
+      const q = toLocal(L, d.x - a.d0.x, d.y - a.d0.y);
+      L.fit = panFit(a.fit0, L.natW, L.natH, Math.abs(L.w), Math.abs(L.h), q.x / Math.abs(L.w), q.y / Math.abs(L.h)); refit(L);
+      draw(); return;
+    }
     if (a.type === 'move') {
       if (!far && !a.moved) return;
       a.moved = true;
@@ -683,6 +732,12 @@ export async function openEditor(app, doc) {
     const a = E.act; E.act = null; E.guides = [];
     if (!a) return draw();
     const tap = E.down && p && Math.hypot(p.sx - E.down.sx, p.sy - E.down.sy) < 8 && performance.now() - E.down.t < 400;
+    if (a.type === 'fpan') {
+      const L = findLayer(E.doc, a.id);
+      if (a.moved && L) { L.fitOwn = true; commit('fit' + a.id); panels.refresh(); }
+      else if (tap && L) { const now = performance.now(); if (E.lastTap && now - E.lastTap.t < 380 && E.lastTap.id === L.id) { E.lastTap = null; frameEdit(null); } else E.lastTap = { t: now, sx: p.sx, sy: p.sy, id: L.id }; }
+      return draw();
+    }
     if (a.type === 'move' && a.moved) { afterManual(findLayer(E.doc, a.id), 'move', a); for (const m of a.mates || []) { const o = findLayer(E.doc, m.id); afterManual(o, 'move', { x0: m.x0, y0: m.y0 }); } commit('move-' + a.id); }
     else if (a.type === 'resize' || a.type === 'rotate') { afterManual(findLayer(E.doc, a.id), a.type); commit(a.type + a.id); }
     else if (a.type === 'pan' && a.deselect && tap) select(null);
@@ -695,6 +750,7 @@ export async function openEditor(app, doc) {
         E.lastTap = null;
         if (L.type === 'text') panels.editText(L);
         else if ((L.slot && !L.assetId) || (L.brandLogo && !L.assetId)) api().replaceImage();
+        else if (framable(L)) frameEdit(L.id);
         else panels.showTab('props', true);
       } else E.lastTap = { t: now, sx: p.sx, sy: p.sy, id: L?.id };
     }
@@ -706,6 +762,11 @@ export async function openEditor(app, doc) {
     const mid = { sx: (a.sx + b.sx) / 2, sy: (a.sy + b.sy) / 2 };
     const dist = Math.hypot(a.sx - b.sx, a.sy - b.sy), ang = Math.atan2(b.sy - a.sy, b.sx - a.sx);
     const L = selected(); const prev = E.act;
+    if (E.frameEdit && L && L.id === E.frameEdit) {
+      if (prev && prev.type === 'fpan') { L.fit = { ...prev.fit0 }; refit(L); }
+      E.act = { type: 'fzoom', two: true, id: L.id, dist, mid, fit0: { ...L.fit }, hideHandles: true };
+      return;
+    }
     const onLayer = !E.msel && L && !L.locked && prev && prev.type === 'move' && prev.id === L.id;
     if (onLayer) {
       const st = findLayer(E.doc, prev.id);
@@ -719,6 +780,15 @@ export async function openEditor(app, doc) {
     const [p, q] = [...E.pointers.values()];
     const mid = { sx: (p.sx + q.sx) / 2, sy: (p.sy + q.sy) / 2 };
     const dist = Math.max(10, Math.hypot(p.sx - q.sx, p.sy - q.sy)), ang = Math.atan2(q.sy - p.sy, q.sx - p.sx);
+    if (a.type === 'fzoom') {
+      const L = findLayer(E.doc, a.id); if (!L) return;
+      const W = Math.abs(L.w), H = Math.abs(L.h);
+      const f0 = framePt(L, screenToDoc(E.view, a.mid.sx, a.mid.sy));
+      let f = zoomFit(a.fit0, L.natW, L.natH, W, H, dist / a.dist, f0.ax, f0.ay);
+      const q = toLocal(L, (mid.sx - a.mid.sx) / E.view.zoom, (mid.sy - a.mid.sy) / E.view.zoom);
+      f = panFit(f, L.natW, L.natH, W, H, q.x / W, q.y / H);
+      L.fit = f; refit(L); draw(); return;
+    }
     if (a.type === 'pinch') {
       let v = zoomAt(a.view, a.mid.sx, a.mid.sy, dist / a.dist, 0.03, 24);
       v = { ...v, ox: v.ox + (mid.sx - a.mid.sx), oy: v.oy + (mid.sy - a.mid.sy) };
@@ -743,17 +813,27 @@ export async function openEditor(app, doc) {
     if (tapAct) {
       // dokunuş: iki parmağın yaptığı minik değişikliği bırak, geri al / yinele
       if (a && a.type === 'ltransform') { const L = findLayer(E.doc, a.id); if (L) Object.assign(L, clone(a.before)); }
+      else if (a && a.type === 'fzoom') { const L = findLayer(E.doc, a.id); if (L) { L.fit = { ...a.fit0 }; refit(L); } }
       else if (a && a.type === 'pinch') E.view = { ...a.view };
       if (tapAct === 'undo') undo(); else redo();
       toast(tapAct === 'undo' ? 'Geri alındı (iki parmak dokunuşu)' : 'Yinelendi (üç parmak dokunuşu)', { ms: 900 });
       return draw();
     }
     if (a && a.type === 'ltransform') { afterManual(findLayer(E.doc, a.id), 'transform'); commit('lt' + a.id); }
+    if (a && a.type === 'fzoom') { const L = findLayer(E.doc, a.id); if (L) { L.fitOwn = true; commit('fit' + a.id); panels.refresh(); } }
     draw();
   }
   function onWheel(e) {
     e.preventDefault();
     const p = pt(e);
+    if (E.frameEdit) {
+      const L = findLayer(E.doc, E.frameEdit), d = screenToDoc(E.view, p.sx, p.sy);
+      if (L && pointInLayer(L, d.x, d.y, 0)) {
+        const f0 = framePt(L, d);
+        L.fit = zoomFit(L.fit, L.natW, L.natH, Math.abs(L.w), Math.abs(L.h), Math.exp(-(e.deltaY || 0) * 0.004), f0.ax, f0.ay); refit(L); L.fitOwn = true;
+        draw(); clearTimeout(E.wheelT); E.wheelT = setTimeout(() => commit('fit' + L.id), 300); return;
+      }
+    }
     if (e.ctrlKey || e.metaKey) E.view = zoomAt(E.view, p.sx, p.sy, Math.exp(-e.deltaY * 0.01), 0.03, 24);
     else E.view = { ...E.view, ox: E.view.ox - e.deltaX, oy: E.view.oy - e.deltaY };
     E.fitted = false; draw();
@@ -795,7 +875,7 @@ export async function openEditor(app, doc) {
     const act = shortcutMap(app.settings).get(keyName(e)) || (mod && k === 'y' ? 'redo' : null);
     if (act && KEY_ACTIONS[act]) { e.preventDefault(); KEY_ACTIONS[act](); return; }
     if (k === 'backspace' || k === 'delete') { e.preventDefault(); del(); }
-    else if (k === 'escape') { if (E.msel) endMulti(); else select(null); }
+    else if (k === 'escape') { if (E.frameEdit) frameEdit(null); else if (E.msel) endMulti(); else select(null); }
     else if (mod && k === 'a') { e.preventDefault(); selectAll(); }
     else if (mod && k === 'g') { e.preventDefault(); if (e.shiftKey) ungroupSel(); else groupSel(); }
     else if (k.startsWith('arrow')) {
@@ -829,7 +909,7 @@ export async function openEditor(app, doc) {
     return {
       get doc() { return E.doc; }, get view() { return { ...E.view, w: E.w, h: E.h, cover: { ...E.cover } }; }, selected, select, commit, patch, livePatch, draw, undo, redo, addText, addShape, addHide, addPhoto, duplicate, del, unlinkSel, openAdd: () => openAdd(), arrange, align, center: () => centerOfView(), openMaterials: o => import('./materials.js').then(m => m.openMaterials(api(), o)), openTextSets: o => import('./textsets.js').then(m => m.openTextSets(api(), o)),
       get multi() { return E.msel ? multiIds() : null; }, startMulti, endMulti, selectAll, alignSel, distributeSel, matchSel, groupSel, ungroupSel, savePartSel, placePart: p => placePartById(p),
-      syncTextBox, fit, openExport, rename, flush, refreshFonts: () => onFonts(), addPhotoFiles,
+      syncTextBox, fit, openExport, rename, flush, refreshFonts: () => onFonts(), addPhotoFiles, frameEdit, get framing() { return E.frameEdit || null; },
       replaceImage: async () => {
         const L = selected(); if (!L || !(L.type === 'image' || L.type === 'logo')) return;
         const [f] = await pickFiles({ accept: 'image/*' }); if (!f) return;

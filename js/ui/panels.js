@@ -420,7 +420,11 @@ export function buildPanels(E, ed) {
         slider({ label: 'Yakınlaştır', value: Math.round((f.zoom || 1) * 100), min: 100, max: 400, unit: '%', onInput: v => set('zoom', v / 100, true), onChange: v => set('zoom', v / 100) }),
         slider({ label: 'Yatay konum', value: Math.round((f.px ?? 0.5) * 100), min: 0, max: 100, unit: '%', onInput: v => set('px', v / 100, true), onChange: v => set('px', v / 100) }),
         slider({ label: 'Dikey konum', value: Math.round((f.py ?? 0.5) * 100), min: 0, max: 100, unit: '%', onInput: v => set('py', v / 100, true), onChange: v => set('py', v / 100) }),
-        btn('Ortala', () => ed.patch(L.id, { fit: { zoom: 1, px: 0.5, py: 0.5 } }), { cls: 'sm' })));
+        h('div', { class: 'btnrow' },
+          btn('Çerçevede kaydır', () => ed.frameEdit?.(L.id), { icon: 'move', cls: 'sm primary', id: 'set-frame-edit' }),
+          btn('Doldur (ortala)', () => ed.patch(L.id, { fit: { zoom: 1, px: 0.5, py: 0.5 } }), { cls: 'sm', id: 'set-frame-fill' }),
+          /^kisi\d*$/.test(L.slot || '') && L.fitOwn ? btn('Kişinin ayarına dön', () => import('./layerphoto.js').then(m => m.resetPersonFrame(ed, L.id)), { icon: 'user', cls: 'sm', id: 'set-frame-person' }) : null),
+        h('div', { class: 'tiny' }, 'Tuvalde fotoğrafa iki kez dokununca da kadraj açılır: sürükle, iki parmakla yakınlaştır. Dışa aktarmada fotoğraf kırpılmaz, bilgisayarda da kaydırabilirsin.')));
     } else {
       const c = L.crop || { x: 0, y: 0, w: 1, h: 1 };
       const natA = (L.natW * c.w) / (L.natH * c.h);

@@ -1,6 +1,16 @@
 // Sürüm ve değişiklik listesi. Her yeni sürümde en üste eklenir.
-export const VERSION = '0.45.0';
+export const VERSION = '0.46.0';
 export const CHANGES = [
+  {
+    v: '0.46.0', date: '2026-12-20', title: 'Vesikalık kadrajı ve çerçevede kaydırma',
+    items: [
+      'Kişi kartında vesikalık eklerken kadraj ekranı açılır: daire, portre ve kare çerçevede nasıl görüneceğini görürsün; sürükle, iki parmakla yakınlaştır, Yüzü bul, Kaydet',
+      'Orijinal fotoğraf değişmez; yalnız kadraj ayarı saklanır. Sonradan Kırp / kadrajı ayarla ile değiştirebilirsin',
+      'Bu ayar kişinin bütün şablonlarına gelir: fotoğraf çerçeveyi doldurur, yüz aynı yerde durur',
+      'Şablonda fotoğrafa iki kez dokun: çerçevenin dışında kalan kısım soluk görünür, fotoğrafı içeride sürükle, iki parmakla yakınlaştır, Doldur ya da Bitti',
+      'Şablonda yaptığın kadraj o şablonda kalır; Ayarlar › Çerçeve › Kişinin ayarına dön ile kişinin kayıtlı kadrajına dönersin',
+    ],
+  },
   {
     v: '0.45.0', date: '2026-12-20', title: 'Dışa aktarmada fotoğraflar kırpılmaz',
     items: [

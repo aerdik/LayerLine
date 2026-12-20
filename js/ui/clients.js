@@ -12,6 +12,7 @@ import { uid, debounce, formatDateTR } from '../core/util.js';
 import { registerCommands } from './commands.js';
 import { tradeLabel, tradeOf, tradeProfile, applyTrade } from '../core/trades.js';
 import { openTradePicker } from './tradepick.js';
+import { framedAvatar } from './photoframe.js';
 import { removeLogoBackground } from '../core/logomatte.js';
 
 const COLOR_LABELS = { primary: 'Ana renk', secondary: 'İkinci renk', accent: 'Vurgu', dark: 'Koyu', light: 'Açık', paper: 'Zemin' };
@@ -72,7 +73,8 @@ export function nameFromFile(fn) {
 function personAvatar(p, size = 44) {
   const el = h('span', { class: 'avatar', style: { width: size + 'px', height: size + 'px' } });
   const c = p?.photo?.assetId && assetCache.get(p.photo.assetId);
-  if (c) { const cv = document.createElement('canvas'); cv.width = cv.height = size * 2; const k = Math.max(cv.width / c.w, cv.height / c.h); cv.getContext('2d').drawImage(c.img, (cv.width - c.w * k) / 2, (cv.height - c.h * k) / 4, c.w * k, c.h * k); el.append(cv); }
+  if (c && p.photo.frame) { const cv = document.createElement('canvas'); framedAvatar(cv, p.photo, size); el.append(cv); }
+  else if (c) { const cv = document.createElement('canvas'); cv.width = cv.height = size * 2; const k = Math.max(cv.width / c.w, cv.height / c.h); cv.getContext('2d').drawImage(c.img, (cv.width - c.w * k) / 2, (cv.height - c.h * k) / 4, c.w * k, c.h * k); el.append(cv); }
   else el.append(icon('user'));
   return el;
 }
@@ -315,13 +317,24 @@ export async function openClientEditor(app, id, { fresh = false } = {}) {
     const tt = h('input', { class: 'inp', value: cur.title, placeholder: 'Ünvan (ör. Gayrimenkul Danışmanı)' });
     const ph = h('input', { class: 'inp', value: cur.phone, type: 'tel', inputmode: 'tel', placeholder: '0 5xx xxx xx xx' });
     const av = h('div', { class: 'row' }, personAvatar(cur, 64));
+    const frameB = btn('Kırp / kadrajı ayarla', () => adjustFrame(), { icon: 'frame', cls: 'sm', id: 'cl-person-frame' });
+    const frameNote = h('div', { class: 'tiny', id: 'cl-person-frame-note' });
+    const showFrame = () => { frameB.style.display = cur.photo?.assetId ? '' : 'none'; frameNote.textContent = cur.photo?.frame ? 'Kadraj ayarlı: şablonlarda bu ayarla yerleşir. Orijinal fotoğraf saklı.' : ''; };
+    async function adjustFrame() {
+      const { openPhotoFrame } = await import('./photoframe.js');
+      const fr = await openPhotoFrame(cur.photo, { name: nm.value.trim() });
+      if (!fr) return;
+      cur.photo = { ...cur.photo, frame: fr }; av.replaceChildren(personAvatar(cur, 64)); showFrame();
+    }
     const photoB = btn(cur.photo ? 'Fotoğrafı değiştir' : 'Fotoğraf ekle', async () => {
       const [f] = await pickFiles({ accept: 'image/*' }); if (!f) return;
       const a = await importPortrait(f); cur.photo = { assetId: a.id, w: a.w, h: a.h, alpha: !!a.alpha }; cur.cutout = null;
-      av.replaceChildren(personAvatar(cur, 64)); photoB.lastChild.textContent = 'Fotoğrafı değiştir';
+      av.replaceChildren(personAvatar(cur, 64)); photoB.lastChild.textContent = 'Fotoğrafı değiştir'; showFrame();
+      adjustFrame(); // yeni vesikalıkta kadraj ekranı hemen açılır
     }, { icon: 'image', cls: 'sm' });
+    showFrame();
     const commitP = () => { cur.name = nm.value.trim(); cur.title = tt.value.trim(); cur.phone = ph.value.trim(); const real = c.people.find(x => x.id === cur.id); if (real) Object.assign(real, cur); else c.people.push(cur); };
-    const s = sheet({ title: isNew ? 'Yeni kişi' : cur.name || 'Kişi', body: h('div', { class: 'col' }, h('div', { class: 'row wrap' }, av, photoB), field('Ad soyad', nm), field('Ünvan', tt), field('Telefon', ph),
+    const s = sheet({ title: isNew ? 'Yeni kişi' : cur.name || 'Kişi', body: h('div', { class: 'col' }, h('div', { class: 'row wrap' }, av, photoB, frameB), frameNote, field('Ad soyad', nm), field('Ünvan', tt), field('Telefon', ph),
       h('div', { class: 'tiny' }, 'Vesikalık yüklediğin gibi kullanılır. Şablonlarda kişinin zeminin önünde durmasını istersen arka planı kaldırılmış PNG yükle; şeffaflığı korunur.'),
       h('div', { class: 'btnrow' },
         btn('Kaydet', () => { commitP(); save(); drawPeople(); s.close(); }, { icon: 'check', cls: 'primary', id: 'cl-person-save' }),

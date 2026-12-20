@@ -1,5 +1,7 @@
 // "+ Ekle" menüsü: düzenlerken her an görünür. Şablonun üstüne ya da yanına serbestçe
 // yazı, fotoğraf, logo, şekil, çizgi/ok, ikon, hazır etiket ve müşteri bilgisi eklenir.
+import { frameFit, DEFAULT_FRAME } from '../core/photoframe.js';
+import { coverCrop } from '../core/tplengine.js';
 import { h, icon, toast, sheet, confirmBox } from './dom.js';
 import { listParts, deletePart, partAssetIds } from '../core/userparts.js';
 import { createImageLayer, addLayer, uniqueName } from '../core/doc.js';
@@ -191,9 +193,9 @@ export async function placePerson(ed, client, p, { mode = 'cut', colors = DEFAUL
       await loadAssets([p.photo.assetId]).catch(() => {});
       const ph = p.photo; const L = createImageLayer(doc, { assetId: ph.assetId, natW: ph.w, natH: ph.h, name: 'Vesikalık: ' + (p.name || 'kişi') });
       const sz = m * 0.26; L.w = L.h = sz; L.mask = 'ellipse';
-      // kare kırpma: yüz genelde üst kısımdadır
-      if (ph.h >= ph.w) { const ch = ph.w / ph.h; L.crop = { x: 0, w: 1, h: ch, y: Math.min(1 - ch, 0.08) }; }
-      else { const cw = ph.h / ph.w; L.crop = { y: 0, h: 1, w: cw, x: (1 - cw) / 2 }; }
+      // çerçeve: kişinin kadraj ayarı (yoksa yüz genelde üst kısımdadır); fotoğraf içinde kaydırılabilir
+      L.fit = frameFit(ph.frame || DEFAULT_FRAME, ph.w, ph.h, sz, sz);
+      L.crop = coverCrop(ph.w, ph.h, sz, sz, L.fit);
       L.x = cx; L.y = y - sz / 2; out.push(L); y = L.y + sz / 2 + m * 0.03;
     }
   }
